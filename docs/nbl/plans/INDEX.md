@@ -18,3 +18,10 @@
 | 2026-10-12 | [Folia-Inspired Warm Lyrics](./2026-10-11-folia-inspired-lyric-visualizer.md)                             | Superseded     | Previous blended treatment was rejected by the user; see the source-grounded Folia Drawn-Light lyric MV rework below.                                                              |
 | 2026-10-12 | [Folia Drawn-Light Lyric MV Rework](./2026-10-12-folia-lyric-mv-implementation.md)                        | Superseded     | First whole-song pass is merged and statically verified; user review rejected its visual fidelity. See the correction plan below.                                                  |
 | 2026-10-12 | [Folia MV Fidelity Correction](./2026-10-12-folia-mv-faithful-pass.md)                                    | Done           | Reworked lyric composition and stage behavior; merged as `96aebf1`, with 65 focused tests, lint, formatting, production build, and standalone TypeScript checks passing.           |
+| 2026-10-13 | [Audio Source Switch Flow](./2026-10-13-audio-source-switch-flow.md)                                      | Ready          | Approved design decomposed into TDD tasks for policy, resolver, playback ownership, dual-deck commit, UI, persistence, and runtime validation.                                      |
+
+## Active Design Review
+
+| Date       | Design                                                                                                      | Status               | Notes                                                                                      |
+| ---------- | ----------------------------------------------------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------ |
+| 2026-10-13 | [Audio Source Switch Flow](../specs/2026-10-13-audio-source-switch-flow-design.md)                          | Approved             | User approved the unified policy and two-phase switch design; implementation plan is ready.   |
