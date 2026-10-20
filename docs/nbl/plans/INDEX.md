@@ -1,5 +1,10 @@
 # Plan Index
 
+## 2026-10-20 Handwritten MV refinement
+
+[Editorial refinement implementation and evidence](2026-10-20-handwritten-mv-editorial-refinement.md): implementation and browser/static verification complete; local integration receipts are recorded in the plan. [Latest visual design](../specs/2026-10-19-handwritten-lyric-mv-design.md) includes the v4 update. Device/fullscreen/audio-output acceptance remains separate.
+
+
 | Date       | Plan                                                                                                      | Status         | Notes                                                                                                                                                                              |
 | ---------- | --------------------------------------------------------------------------------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2026-05-10 | [Phase 0 Infrastructure](./2026-05-10-phase0-infrastructure.md)                                           | Superseded     | Original process and infrastructure baseline.                                                                                                                                      |

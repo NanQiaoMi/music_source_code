@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-20 — Handwritten MV editorial refinement
+
+- Refined `cinematicLyricDrift` with three composed layouts, portrait sketch/text separation, balanced lyric phrases, calmer paper and stable completed ink paths.
+- Added continuous music-time camera motion and visible exit/arrival phases. Preserved outgoing LRC reveal until the canonical snapshot is ready; included translation and DPR in snapshot identity.
+- Fixed scaled-glyph spacing, long-word/grapheme wrapping, caption overlap, long interlude echoes, early reduced-motion vertical lyrics, and bounded text-layout/cache costs.
+- Hid immersive floating controls while retaining their mounted keyboard listeners and root audio ownership; manager routing remains authoritative. No storage fields, dependencies or protected V7 view files changed.
+- Verified 193 Vitest files / 1120 tests, TypeScript/TSX ESLint, changed-file Prettier, production build, standalone strict TypeScript, and production HTTP/browser smoke. Temporary QA routes return 404 after removal.
+- Reviewed desktop/portrait/wide frames, five palettes, reduced motion and actual native-media pause/seek/rates/queue/view continuity. Device/fullscreen/audio-output limits and a separate queue-end observation are recorded in the [implementation record](plans/2026-10-20-handwritten-mv-editorial-refinement.md).
+
+
 ## 2026-10-12
 
 ### Added

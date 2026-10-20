@@ -2,6 +2,11 @@
 
 This file tracks the current, evidence-based roadmap for MIMI Music Player. Older plans remain in `docs/nbl/plans/` and `docs/nbl/archive/`; this page should reflect the current state rather than historical assumptions.
 
+## 2026-10-20 Handwritten MV editorial refinement
+
+Completed implementation: [plan and evidence](plans/2026-10-20-handwritten-mv-editorial-refinement.md). Composed lyric/sketch layouts, portrait text fitting, restrained paper/ink, clock-based camera/transitions, canonical snapshot identity and immersive overlay visibility are implemented. Full Vitest (193 files / 1120 tests), TypeScript/TSX lint, production build and standalone TypeScript pass. Browser evidence covers actual renderer frames and native media controls; real devices, Electron, audible output and native fullscreen remain unverified. Queue-end reconciliation is a separately observed audio boundary, outside this MV change.
+
+
 ## 2026-05-25 Search Voice Feedback Follow-up
 
 Completed record: `docs/nbl/plans/2026-05-25-search-voice-feedback-follow-up.md`.
