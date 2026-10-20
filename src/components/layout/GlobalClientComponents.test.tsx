@@ -6,6 +6,7 @@ import { GlobalClientComponents } from "./GlobalClientComponents";
 
 const mocks = vi.hoisted(() => ({
   pathname: "/",
+  currentView: "home" as "home" | "player" | "lyrics" | "visualization" | "emotion",
   useAudioPlayer: vi.fn(),
   audioPlayerMounts: 0,
   audioPlayerUnmounts: 0,
@@ -16,6 +17,11 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({
   usePathname: () => mocks.pathname,
+}));
+
+vi.mock("@/store/uiStore", () => ({
+  useUIStore: (selector: (state: { currentView: string }) => unknown) =>
+    selector({ currentView: mocks.currentView }),
 }));
 
 vi.mock("next/dynamic", () => ({
@@ -64,7 +70,9 @@ vi.mock("@/components/shared/AchievementToast", () => ({
 }));
 vi.mock("@/components/interaction/GestureController", () => ({ GestureController: () => null }));
 vi.mock("@/components/interaction/GestureFeedback", () => ({ GestureFeedback: () => null }));
-vi.mock("@/components/widgets/AILinerNotes", () => ({ AILinerNotes: () => null }));
+vi.mock("@/components/widgets/AILinerNotes", () => ({
+  AILinerNotes: () => <div data-testid="ai-liner-notes" />,
+}));
 vi.mock("@/components/layout/TopEdgeSearchTrigger", () => ({ TopEdgeSearchTrigger: () => null }));
 vi.mock("@/components/sources/SourceManagementModal", () => ({
   SourceManagementModal: () => null,
@@ -77,6 +85,7 @@ describe("GlobalClientComponents player routing", () => {
 
   beforeEach(() => {
     mocks.pathname = "/";
+    mocks.currentView = "home";
     mocks.audioPlayerMounts = 0;
     mocks.audioPlayerUnmounts = 0;
     mocks.useAudioPlayer.mockClear();
@@ -110,6 +119,39 @@ describe("GlobalClientComponents player routing", () => {
     expect(mocks.audioPlayerUnmounts).toBe(0);
     expect(mocks.useMediaSession).toHaveBeenCalledTimes(1);
     expect(mocks.useElectron).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides immersive overlays while keeping the root audio owner mounted and restores them on exit", async () => {
+    mocks.currentView = "visualization";
+
+    await renderRoot();
+
+    expect(container.querySelector('[data-testid="floating-player"]')).toBeNull();
+    expect(container.querySelector('[data-testid="ai-liner-notes"]')).toBeNull();
+    expect(mocks.audioPlayerMounts).toBe(1);
+    expect(mocks.audioPlayerUnmounts).toBe(0);
+
+    mocks.currentView = "home";
+    await act(async () => root?.render(<GlobalClientComponents />));
+    await act(async () => Promise.resolve());
+
+    expect(container.querySelector('[data-testid="floating-player"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="ai-liner-notes"]')).not.toBeNull();
+    expect(mocks.audioPlayerMounts).toBe(1);
+    expect(mocks.audioPlayerUnmounts).toBe(0);
+  });
+
+  it("keeps the manager dock and auxiliary UI when visualization is persisted on manager routes", async () => {
+    mocks.pathname = "/data-manager/collections";
+    mocks.currentView = "visualization";
+
+    await renderRoot();
+
+    expect(container.querySelector('[data-testid="manager-player-dock"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="floating-player"]')).toBeNull();
+    expect(container.querySelector('[data-testid="ai-liner-notes"]')).not.toBeNull();
+    expect(mocks.audioPlayerMounts).toBe(1);
+    expect(mocks.audioPlayerUnmounts).toBe(0);
   });
 
   it("shows the fixed manager dock while keeping root playback hooks mounted", async () => {
