@@ -29,7 +29,8 @@
 
 ## Task 1: Baseline and visual inventory
 
-**Dependencies:** None  
+**Dependencies:** None
+
 **Parallelizable:** Yes (root, read-only while subagent audits)
 
 - [x] Read repository rules, current design/plans, renderer, timeline contracts, and prior visual evidence.
@@ -39,7 +40,8 @@
 
 ## Task 2: Composition, typography, and purposeful motion
 
-**Dependencies:** Task 1 baseline evidence  
+**Dependencies:** Task 1 baseline evidence
+
 **Parallelizable:** No (single production write owner)
 
 - [x] Add meaningful failing regressions for continuous camera/time determinism, safe readable bounds, and transition timing. Tests express observable behaviour rather than reproduce random constants.
@@ -52,7 +54,8 @@ Incremental completed integration: commit `c6dcdf3` initially hides FloatingPlay
 
 ## Task 3: Real renderer review and iteration
 
-**Dependencies:** Task 2  
+**Dependencies:** Task 2
+
 **Parallelizable:** No (root reviews actual outputs and returns concrete corrections)
 
 - [x] Capture before/after using the same song, music time, viewport, palette, and explicit parameter defaults. Corrected the harness's missing-number parameter bug before captures.
@@ -64,15 +67,16 @@ Incremental completed integration: commit `c6dcdf3` initially hides FloatingPlay
 
 ## Task 4: Regression, review, and local integration
 
-**Dependencies:** Task 3  
+**Dependencies:** Task 3
+
 **Parallelizable:** No (build must finish before standalone tsc)
 
 - [x] Remove both temporary routes and synthetic WAV before production checks; preserve their sources/assets and screenshots/QA logs outside committed code.
 - [x] Run TypeScript/TSX ESLint and changed-file Prettier, full Vitest, production build, then standalone `tsc --noEmit --incremental false --pretty false`. All pass. Standalone TSC exposed one fake Canvas test cast missed by the build; explicitly cast through `unknown`, then repeated its 3 tests/lint/format and standalone TSC successfully.
 - [x] Review canvas-state restore, cache bounds/invalidation, clock authority, per-frame allocations, lyric preservation and storage/view scope. Independent findings were resolved and root completed the final follow-up after the delegate usage limit.
 - [x] Update design, changelog, roadmap and plan with actual evidence and unexecuted device/audio checks.
-- [ ] Commit work on feature branch. Merge locally with `--no-ff` only after all applicable checks pass; never push or open a PR without a new explicit request.
-- [ ] Copy delivered MV files back to the original working checkout only after rechecking their recorded hashes; preserve all unrelated user edits. Run stable-branch regression and verify original unrelated hashes remain identical.
+- [x] Commit work on feature branch and merge locally with `--no-ff`. No remote operation. First merge included four Markdown hard-break trailing spaces because the staged-check exit was not propagated; this documentation follow-up fixes them without rewriting history and gates the final merge on a complete branch diff check.
+- [x] Copy delivered MV files back to the original working checkout after rechecking recorded hashes. Stable regression passes and unrelated original hashes remain identical. Original checkout repeats 18 relevant test files / 197 tests successfully.
 
 ## Acceptance and limitations
 
@@ -83,6 +87,14 @@ The central words and sketch must form a perceptible focal group in reviewed bro
 Evidence directory: `C:/Users/Legion/.codex/visualizations/2026/10/20/01a15796-8597-7832-a7dc-903e827b566b`.
 
 Final feature validation: `npm test -- --run --maxWorkers=4` (193 files / 1120 tests, exit 0); `npx eslint src --ext ts,tsx --max-warnings=99999` (exit 0); changed-source Prettier (exit 0); `npm run build` (exit 0); sequential `npx tsc --noEmit --incremental false --pretty false` (exit 0); `git diff --check` (exit 0). The bare `eslint src` attempt was interrupted because it selected the unrelated bundled/obfuscated JavaScript source scripts; it is not reported as a pass. No bundled scripts were changed. Next retains its existing multiple-lockfile and stale Browserslist notices. Production preview returned `/` and `/data-manager` 200, both removed `/dev/handwritten-*` routes 404, with no errors/warnings in the fresh production browser smoke.
+
+## Delivery receipt
+
+- Implementation commit: `76d06af`; validation record: `64104e7`; initial local master merge: `c94800f`. Feature branch: `feature/handwritten-mv-refinement-work`.
+- Master regression after the implementation merge: full Vitest 193 files / 1120 tests, production build, then standalone strict TypeScript all exit 0. The final receipt/whitespace follow-up changes this plan only; final integration verifies source identity and the entire branch diff.
+- Delivery copied 21 reviewed files and appended three MV documentation sections while preserving every original document byte. The original branch stays `feature/gesture-air-control-overhaul` at `c73a872`; its existing index and unrelated dirty changes were retained. Of the 58 recorded pre-existing changed/untracked files, no unrelated file hash or existence changed; delivered hashes match.
+- Original checkout regression: `npm test -- --run src/components/visualization/effects src/components/layout/GlobalClientComponents.test.tsx src/components/player/DataManagerPlayerDock.test.tsx --maxWorkers=4` passes 18 files / 197 tests; original port 3025 returns HTTP 200. The unrelated unfinished gesture work was not given a full-build acceptance claim.
+- Temporary QA routes/assets and test servers on 3032/3033 were removed/stopped. The unused cross-drive baseline worktree was archived recoverably; the reviewed same-drive feature worktree remains available. No push, PR or publication was performed.
 
 - `mv-before-after.png`, `mv-motion-preview.gif`, individual desktop/portrait/wide/palette frames, `browser-visual-qa.json`, `motion-samples.json`, `mixed-program.json`, and `native-playback-final.json` distinguish fixed-clock artwork checks from real media-element checks.
 - Browser artwork captures ended with no renderer exceptions or console errors. Leaving the MV exposes the pre-existing unconfigured AI-notes warning / local AI 401 requests; no AI configuration or credential was changed.
