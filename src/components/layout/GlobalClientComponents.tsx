@@ -53,7 +53,9 @@ export function GlobalClientComponents() {
       {isDataManagerRoute ? (
         <DataManagerPlayerDock />
       ) : (
-        !isImmersiveVisualization && <FloatingPlayer />
+        <div hidden={isImmersiveVisualization}>
+          <FloatingPlayer />
+        </div>
       )}
       <AchievementToastContainer />
       <GlassToastContainer />

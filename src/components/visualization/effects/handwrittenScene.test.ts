@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LyricFilmProfile } from "./lyricFilmProgram";
+import type { HandwrittenDoodleSpec } from "./handwrittenScene";
 import {
   resolveDoodleProgress,
   resolveHandwrittenCameraFrame,
@@ -41,11 +42,11 @@ describe("handwrittenScene", () => {
       expect(Math.abs(scene.tilt)).toBeLessThan(0.05);
     });
 
-    it("歌词镜头的涂鸦不会重复同一种图案", () => {
+    it("歌词镜头不依赖重复漂浮的小图标", () => {
       const scene = resolveHandwrittenScene(BASE_INPUT);
       const kinds = scene.doodles.map((doodle) => doodle.kind);
       expect(new Set(kinds).size).toBe(kinds.length);
-      expect(scene.doodles.length).toBeGreaterThanOrEqual(2);
+      expect(scene.doodles.length).toBeLessThanOrEqual(1);
     });
 
     it("重点标注覆盖 2–3 个连续单元且不越界", () => {
@@ -94,8 +95,18 @@ describe("handwrittenScene", () => {
     });
 
     it("涂鸦在延迟前为 0，画完后为 1", () => {
-      const scene = resolveHandwrittenScene(BASE_INPUT);
-      const doodle = scene.doodles[0]!;
+      const doodle: HandwrittenDoodleSpec = {
+        kind: "wave",
+        x: 0.5,
+        y: 0.5,
+        scale: 1,
+        rotation: 0,
+        delay: 0.25,
+        duration: 0.75,
+        color: "pencil",
+        layer: "back",
+        flip: false,
+      };
       const start = 10;
       expect(resolveDoodleProgress(doodle, start, start)).toBe(0);
       expect(
@@ -119,15 +130,15 @@ describe("handwrittenScene", () => {
   });
 
   describe("页面装饰与大幅线稿", () => {
-    it("每个镜头都有贴纸/胶带类实物装饰，坐标落在页面内且单页 ≤2 件", () => {
+    it("歌词页只留一个固定在页边的实体细节", () => {
       for (let index = 0; index < 12; index += 1) {
         const scene = resolveHandwrittenScene({
           ...BASE_INPUT,
           seed: `song-1:shot:${index}`,
         });
-        expect(scene.decorations.length).toBeGreaterThanOrEqual(1);
-        expect(scene.decorations.length).toBeLessThanOrEqual(2);
+        expect(scene.decorations.length).toBe(1);
         for (const decoration of scene.decorations) {
+          expect(decoration.kind).toBe("tape");
           expect(decoration.x).toBeGreaterThanOrEqual(0);
           expect(decoration.x).toBeLessThanOrEqual(1);
           expect(decoration.y).toBeGreaterThanOrEqual(0);
@@ -146,29 +157,23 @@ describe("handwrittenScene", () => {
       }
     });
 
-    it("涂鸦预算：歌词页 2–3 个，且第一笔是靠近文字、可指向文字的涂鸦", () => {
+    it("歌词页不再把小图标撒在文字块与四角", () => {
       for (let index = 0; index < 12; index += 1) {
         const scene = resolveHandwrittenScene({
           ...BASE_INPUT,
           seed: `song-1:shot:${index}`,
         });
-        expect(scene.doodles.length).toBeGreaterThanOrEqual(2);
-        expect(scene.doodles.length).toBeLessThanOrEqual(3);
-        const cluster = scene.doodles[0]!;
-        expect(Math.abs(cluster.x - scene.anchorX)).toBeLessThan(0.45);
-        expect(Math.abs(cluster.y - scene.anchorY)).toBeLessThan(0.2);
+        expect(scene.doodles.length).toBe(0);
       }
     });
 
-    it("页边小字有 2–3 条、含日期且落在页面内", () => {
+    it("歌词页没有与歌词无关的日期和随机角标", () => {
       for (let index = 0; index < 8; index += 1) {
         const scene = resolveHandwrittenScene({
           ...BASE_INPUT,
           seed: `song-1:shot:${index}`,
         });
-        expect(scene.notes.length).toBeGreaterThanOrEqual(2);
-        expect(scene.notes.length).toBeLessThanOrEqual(3);
-        expect(scene.notes.some((note) => note.kind === "date")).toBe(true);
+        expect(scene.notes.length).toBeLessThanOrEqual(1);
         for (const note of scene.notes) {
           expect(note.text.length).toBeGreaterThan(0);
           expect(note.x).toBeGreaterThanOrEqual(0);
@@ -197,15 +202,15 @@ describe("handwrittenScene", () => {
       }
     });
 
-    it("版式池包含多种形式（居中/左右/错落/倾斜/明信片/页边）", () => {
+    it("歌词页在编辑手稿、左右分栏与明信片三类构图间切换", () => {
       const layouts = new Set<string>();
       for (let index = 0; index < 60; index += 1) {
         layouts.add(
           resolveHandwrittenScene({ ...BASE_INPUT, seed: `layout-probe:${index}` }).layout
         );
       }
-      expect(layouts.size).toBeGreaterThanOrEqual(5);
-      expect(["diagonal", "postcard", "margin", "stagger"].some((kind) => layouts.has(kind))).toBe(
+      expect(layouts.size).toBe(3);
+      expect([...layouts].every((layout) => ["left", "right", "postcard"].includes(layout))).toBe(
         true
       );
     });
@@ -218,6 +223,112 @@ describe("handwrittenScene", () => {
         );
       }
       expect(variants.size).toBe(3);
+    });
+
+    it("歌词镜头只使用少数可复用的构图家族", () => {
+      const layouts = new Set<string>();
+      for (let index = 0; index < 80; index += 1) {
+        layouts.add(
+          resolveHandwrittenScene({ ...BASE_INPUT, seed: `composition:${index}` }).layout
+        );
+      }
+
+      expect(layouts.size).toBeLessThanOrEqual(3);
+      expect([...layouts].every((layout) => ["left", "right", "postcard"].includes(layout))).toBe(
+        true
+      );
+    });
+
+    it("歌词页的主体速写至少占画面高度的三分之一", () => {
+      const height = BASE_INPUT.height;
+      const scene = resolveHandwrittenScene(BASE_INPUT);
+      const illustration = scene.illustrations[0];
+      expect(illustration).toBeDefined();
+
+      // 速写局部路径约跨越两个 unit；用相对画布尺寸衡量，避免锁定某个随机 scale。
+      const projectedHeight = illustration!.scale * Math.min(BASE_INPUT.width, height) * 0.08 * 2;
+      expect(projectedHeight).toBeGreaterThanOrEqual(height / 3);
+    });
+
+    it("歌词页只保留一个边注、涂鸦和实体页饰作为视觉锚点", () => {
+      const scene = resolveHandwrittenScene(BASE_INPUT);
+
+      expect(scene.notes.length).toBeLessThanOrEqual(1);
+      expect(scene.doodles.length).toBeLessThanOrEqual(1);
+      expect(scene.decorations.length).toBeLessThanOrEqual(1);
+    });
+
+    it("歌词块的预留区域在宽屏与竖屏都留在安全边界内", () => {
+      for (const [width, height] of [
+        [1920, 1080],
+        [390, 844],
+        [2560, 1080],
+      ] as const) {
+        for (let index = 0; index < 40; index += 1) {
+          const scene = resolveHandwrittenScene({
+            ...BASE_INPUT,
+            width,
+            height,
+            seed: `bounds:${width}:${height}:${index}`,
+          });
+          const left = scene.anchorX - scene.maxWidthRatio / 2;
+          const right = scene.anchorX + scene.maxWidthRatio / 2;
+          expect(left).toBeGreaterThanOrEqual(0.04);
+          expect(right).toBeLessThanOrEqual(0.96);
+        }
+      }
+    });
+
+    it("竖屏把速写放在上半页、把主歌词横向铺开到下半页", () => {
+      const scene = resolveHandwrittenScene({
+        ...BASE_INPUT,
+        width: 390,
+        height: 844,
+      });
+      const sketch = scene.illustrations[0];
+
+      expect(scene.layout).toBe("postcard");
+      expect(scene.anchorX).toBe(0.5);
+      expect(scene.anchorY).toBeGreaterThanOrEqual(0.58);
+      expect(scene.anchorY).toBeLessThanOrEqual(0.66);
+      expect(scene.maxWidthRatio).toBeGreaterThanOrEqual(0.78);
+      expect(sketch?.x).toBe(0.5);
+      expect(sketch?.y).toBeLessThan(0.4);
+      expect(sketch?.scale).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it("为纯器乐段安排中央线稿主体与标题落款空间", () => {
+      const scene = resolveHandwrittenScene({ ...BASE_INPUT, shotKind: "instrumental" });
+      const sketch = scene.illustrations[0];
+
+      expect(scene.layout).toBe("center");
+      expect(scene.anchorX).toBe(0.5);
+      expect(sketch?.x).toBe(0.5);
+      expect(sketch?.y).toBeGreaterThanOrEqual(0.36);
+      expect(sketch?.y).toBeLessThanOrEqual(0.5);
+      expect(sketch?.scale).toBeGreaterThanOrEqual(3.5);
+    });
+  });
+
+  describe("相机的音乐时间连续性", () => {
+    it("不会在句群边界把镜头位移收回原点", () => {
+      const scene = resolveHandwrittenScene(BASE_INPUT);
+      const end = resolveHandwrittenCameraFrame(scene, 20, 10, 20, false, 1);
+
+      expect(Math.hypot(end.x, end.y)).toBeGreaterThan(0.05);
+    });
+
+    it("从不同时间顺序 seek 到同一时刻会得到同一镜头帧", () => {
+      const scene = resolveHandwrittenScene(BASE_INPUT);
+      const times = [10.2, 12.5, 19.8, 15.4];
+      const forward = times.map((time) =>
+        resolveHandwrittenCameraFrame(scene, time, 10, 20, false, 1)
+      );
+      const reverse = [...times]
+        .reverse()
+        .map((time) => resolveHandwrittenCameraFrame(scene, time, 10, 20, false, 1));
+
+      expect(reverse.reverse()).toEqual(forward);
     });
   });
 });

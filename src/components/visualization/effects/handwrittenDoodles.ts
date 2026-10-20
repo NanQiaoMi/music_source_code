@@ -73,10 +73,10 @@ interface CachedStroke {
   variant0: Point[];
   variant1: Point[];
   length: number;
-  path0: Path2D | null;
-  path1: Path2D | null;
-  ghostPath0: Path2D | null;
-  ghostPath1: Path2D | null;
+  inkPath0: Path2D | null;
+  inkPath1: Path2D | null;
+  ghostInkPath0: Path2D | null;
+  ghostInkPath1: Path2D | null;
 }
 
 interface GeometrySet {
@@ -90,14 +90,57 @@ interface GeometrySet {
  * 每种 unit 尺寸只计算一次手抖点列与 Path2D。落笔阶段复用点列做局部描边。
  */
 const geometryCache = new WeakMap<object, Map<string, GeometrySet>>();
+const MAX_GEOMETRY_VARIANTS_PER_DOODLE = 8;
 
-function buildPath(points: readonly Point[], unit: number): Path2D | null {
-  if (typeof Path2D === "undefined" || points.length < 2) return null;
-  const path = new Path2D();
-  path.moveTo(points[0]!.x * unit, points[0]!.y * unit);
+/** Bake a pressure profile into the outline so the finished stroke has tapered ends. */
+function buildInkRibbonPath(
+  points: readonly Point[],
+  unit: number,
+  width: number,
+  seed: string
+): Path2D | null {
+  if (typeof Path2D === "undefined" || points.length < 2 || width <= 0) return null;
+  const distances = [0];
   for (let index = 1; index < points.length; index += 1) {
-    path.lineTo(points[index]!.x * unit, points[index]!.y * unit);
+    const from = points[index - 1]!;
+    const to = points[index]!;
+    distances.push(distances[index - 1]! + Math.hypot(to.x - from.x, to.y - from.y));
   }
+  const totalLength = distances[distances.length - 1]!;
+  if (totalLength <= 0.0001) return null;
+  const isClosed =
+    Math.hypot(
+      points[0]!.x - points[points.length - 1]!.x,
+      points[0]!.y - points[points.length - 1]!.y
+    ) < 0.0001;
+
+  const left: Point[] = [];
+  const right: Point[] = [];
+  for (let index = 0; index < points.length; index += 1) {
+    const previous = points[Math.max(0, index - 1)]!;
+    const next = points[Math.min(points.length - 1, index + 1)]!;
+    const tangentLength = Math.hypot(next.x - previous.x, next.y - previous.y) || 1;
+    const normalX = -(next.y - previous.y) / tangentLength;
+    const normalY = (next.x - previous.x) / tangentLength;
+    const position = distances[index]! / totalLength;
+    const startTaper = isClosed ? 1 : Math.sqrt(clamp(position / 0.1, 0, 1));
+    const endTaper = isClosed ? 1 : Math.sqrt(clamp((1 - position) / 0.16, 0, 1));
+    const pressure = 0.84 + stableRandom(seed, `pressure-${index}`) * 0.32;
+    const halfWidth = (width * 0.5 * Math.min(startTaper, endTaper) * pressure) / unit;
+    const point = points[index]!;
+    left.push({ x: point.x + normalX * halfWidth, y: point.y + normalY * halfWidth });
+    right.push({ x: point.x - normalX * halfWidth, y: point.y - normalY * halfWidth });
+  }
+
+  const path = new Path2D();
+  path.moveTo(left[0]!.x * unit, left[0]!.y * unit);
+  for (let index = 1; index < left.length; index += 1) {
+    path.lineTo(left[index]!.x * unit, left[index]!.y * unit);
+  }
+  for (let index = right.length - 1; index >= 0; index -= 1) {
+    path.lineTo(right[index]!.x * unit, right[index]!.y * unit);
+  }
+  path.closePath();
   return path;
 }
 
@@ -105,6 +148,11 @@ function buildPath(points: readonly Point[], unit: number): Path2D | null {
 function roughen(points: readonly Point[], seed: string, amount: number, subdivide = 3): Point[] {
   if (points.length < 2) return [...points];
   const result: Point[] = [];
+  const isClosed =
+    Math.hypot(
+      points[0]!.x - points[points.length - 1]!.x,
+      points[0]!.y - points[points.length - 1]!.y
+    ) < 0.0001;
 
   for (let index = 0; index < points.length - 1; index += 1) {
     const from = points[index]!;
@@ -114,17 +162,25 @@ function roughen(points: readonly Point[], seed: string, amount: number, subdivi
     const length = Math.hypot(dx, dy) || 1;
     const normalX = -dy / length;
     const normalY = dx / length;
+    const before = index > 0 ? points[index - 1]! : isClosed ? points[points.length - 2]! : from;
+    const after = index + 2 < points.length ? points[index + 2]! : isClosed ? points[1]! : to;
 
     for (let step = 0; step < subdivide; step += 1) {
       const t = step / subdivide;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const smooth = (a: number, b: number, c: number, d: number) =>
+        0.5 *
+        (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
       const wobble = (stableRandom(seed, `wobble-${index}-${step}`) - 0.5) * amount * 2;
       result.push({
-        x: from.x + dx * t + normalX * wobble,
-        y: from.y + dy * t + normalY * wobble,
+        x: smooth(before.x, from.x, to.x, after.x) + normalX * wobble,
+        y: smooth(before.y, from.y, to.y, after.y) + normalY * wobble,
       });
     }
   }
   result.push(points[points.length - 1]!);
+  if (isClosed && result.length > 1) result[result.length - 1] = result[0]!;
   return result;
 }
 
@@ -144,38 +200,59 @@ function getGeometry(
   rawStrokes: readonly Point[][],
   unit: number,
   seed: string,
-  roughness: number
+  roughness: number,
+  strokeWidth: number
 ): GeometrySet {
   let set = geometryCache.get(owner);
   if (!set) {
     set = new Map();
     geometryCache.set(owner, set);
   }
-  const key = `${Math.round(unit)}:${rawStrokes.length}`;
+  const key = `${unit}:${strokeWidth}:${seed}:${roughness}:${rawStrokes.length}`;
   const cached = set.get(key);
-  if (cached) return cached;
+  if (cached) {
+    set.delete(key);
+    set.set(key, cached);
+    return cached;
+  }
 
   const strokes: CachedStroke[] = rawStrokes.map((raw, index) => {
     const variant0 = roughen(raw, `${seed}:0:${index}`, roughness);
     const variant1 = roughen(raw, `${seed}:1:${index}`, roughness);
-    const variant0Path = buildPath(variant0, unit);
-    const variant1Path = buildPath(variant1, unit);
-    const ghost0 = buildPath(
-      variant0.map((point) => ({ x: point.x + 0.5 / unit, y: point.y + 0.4 / unit })),
-      unit
+    const pressure = 0.82 + stableRandom(`${seed}:${index}`, "stroke-pressure") * 0.36;
+    const strokePressureWidth = strokeWidth * pressure;
+    const variant0Path = buildInkRibbonPath(
+      variant0,
+      unit,
+      strokePressureWidth,
+      `${seed}:0:${index}`
     );
-    const ghost1 = buildPath(
-      variant1.map((point) => ({ x: point.x + 0.5 / unit, y: point.y + 0.4 / unit })),
-      unit
+    const variant1Path = buildInkRibbonPath(
+      variant1,
+      unit,
+      strokePressureWidth,
+      `${seed}:1:${index}`
+    );
+    const ghost0 = buildInkRibbonPath(
+      variant0,
+      unit,
+      strokePressureWidth * 1.12,
+      `${seed}:ghost:0:${index}`
+    );
+    const ghost1 = buildInkRibbonPath(
+      variant1,
+      unit,
+      strokePressureWidth * 1.12,
+      `${seed}:ghost:1:${index}`
     );
     return {
       variant0,
       variant1,
       length: strokeLength(variant0),
-      path0: variant0Path,
-      path1: variant1Path,
-      ghostPath0: ghost0,
-      ghostPath1: ghost1,
+      inkPath0: variant0Path,
+      inkPath1: variant1Path,
+      ghostInkPath0: ghost0,
+      ghostInkPath1: ghost1,
     };
   });
 
@@ -184,6 +261,11 @@ function getGeometry(
     strokes,
     totalLength: strokes.reduce((sum, stroke) => sum + Math.max(0.001, stroke.length), 0),
   };
+  while (set.size >= MAX_GEOMETRY_VARIANTS_PER_DOODLE) {
+    const oldestKey = set.keys().next().value;
+    if (oldestKey === undefined) break;
+    set.delete(oldestKey);
+  }
   set.set(key, geometry);
   return geometry;
 }
@@ -252,26 +334,24 @@ function drawStrokeSet(
     const width = style.width * pressure;
 
     if (eased >= 0.999) {
-      const path = variant === 0 ? stroke.path0 : stroke.path1;
-      const ghostPath = variant === 0 ? stroke.ghostPath0 : stroke.ghostPath1;
+      const path = variant === 0 ? stroke.inkPath0 : stroke.inkPath1;
+      const ghostPath = variant === 0 ? stroke.ghostInkPath0 : stroke.ghostInkPath1;
       if (path) {
         if (quality < 2) {
-          // 先铺一层更宽、更淡的"墨晕"，让线条有粗细起伏与渗透感。
-          ctx.strokeStyle = withAlpha(style.color, style.alpha * 0.34);
-          ctx.lineWidth = Math.max(0.7, width * 1.35);
-          ctx.stroke(ghostPath ?? path);
+          // 只留一圈很轻的边缘湿润感，主轮廓保持清晰。
+          ctx.fillStyle = withAlpha(style.color, style.alpha * 0.12);
+          ctx.fill(ghostPath ?? path);
         }
-        ctx.strokeStyle = withAlpha(style.color, style.alpha);
-        ctx.lineWidth = width;
-        ctx.stroke(path);
+        ctx.fillStyle = withAlpha(style.color, style.alpha);
+        ctx.fill(path);
         continue;
       }
     }
 
     const points = variant === 0 ? stroke.variant0 : stroke.variant1;
     if (quality < 2) {
-      ctx.strokeStyle = withAlpha(style.color, style.alpha * 0.34);
-      ctx.lineWidth = Math.max(0.7, width * 1.35);
+      ctx.strokeStyle = withAlpha(style.color, style.alpha * 0.12);
+      ctx.lineWidth = Math.max(0.7, width * 1.12);
       strokePartial(ctx, points, unit, eased);
     }
     ctx.strokeStyle = withAlpha(style.color, style.alpha);
@@ -323,6 +403,32 @@ function heartPoints(): Point[] {
     points.push({ x, y });
   }
   return points;
+}
+
+/** Pointed, bowed leaf outline; the renderer smooths these guides into a soft ink contour. */
+function leafOutline(base: Point, tip: Point, halfWidth: number): Point[] {
+  const dx = tip.x - base.x;
+  const dy = tip.y - base.y;
+  const length = Math.hypot(dx, dy) || 1;
+  const normalX = -dy / length;
+  const normalY = dx / length;
+  const contour: Array<[number, number]> = [
+    [0, 0],
+    [0.16, 0.22],
+    [0.38, 0.62],
+    [0.66, 0.94],
+    [0.88, 0.52],
+    [1, 0],
+    [0.82, -0.42],
+    [0.56, -0.78],
+    [0.31, -0.58],
+    [0.12, -0.16],
+    [0, 0],
+  ];
+  return contour.map(([along, across]) => ({
+    x: base.x + dx * along + normalX * halfWidth * across,
+    y: base.y + dy * along + normalY * halfWidth * across,
+  }));
 }
 
 /** 各类涂鸦的原始折线（局部单位坐标，±1 左右）。 */
@@ -451,30 +557,11 @@ function doodleStrokes(kind: HandwrittenDoodleKind): Point[][] {
           { x: -0.18, y: -0.16 },
           { x: -0.12, y: -0.92 },
         ],
-        [
-          { x: -0.45, y: 0.36 },
-          { x: -0.8, y: 0.16 },
-          { x: -0.66, y: 0.08 },
-          { x: -0.32, y: 0.24 },
-        ],
-        [
-          { x: -0.31, y: 0.02 },
-          { x: -0.7, y: -0.22 },
-          { x: -0.52, y: -0.3 },
-          { x: -0.14, y: -0.1 },
-        ],
-        [
-          { x: -0.21, y: -0.36 },
-          { x: -0.52, y: -0.62 },
-          { x: -0.36, y: -0.72 },
-          { x: -0.05, y: -0.52 },
-        ],
-        [
-          { x: -0.34, y: 0.4 },
-          { x: 0.04, y: 0.56 },
-          { x: -0.08, y: 0.66 },
-          { x: -0.3, y: 0.56 },
-        ],
+        leafOutline({ x: -0.46, y: 0.36 }, { x: -0.91, y: 0.08 }, 0.11),
+        leafOutline({ x: -0.33, y: 0.08 }, { x: -0.79, y: -0.3 }, 0.105),
+        leafOutline({ x: -0.21, y: -0.26 }, { x: -0.61, y: -0.69 }, 0.1),
+        leafOutline({ x: -0.36, y: 0.43 }, { x: 0.08, y: 0.66 }, 0.095),
+        leafOutline({ x: -0.19, y: -0.48 }, { x: 0.25, y: -0.75 }, 0.085),
       ];
     case "arrow":
       return [
@@ -585,19 +672,20 @@ function doodleStrokes(kind: HandwrittenDoodleKind): Point[][] {
         ],
       ];
       for (let index = 0; index < 6; index += 1) {
-        const y = -0.5 + index * 0.24;
-        stalks.push([
-          { x: -0.02, y },
-          { x: -0.28, y: y - 0.16 },
-          { x: -0.32, y: y - 0.02 },
-          { x: -0.06, y: y + 0.06 },
-        ]);
-        stalks.push([
-          { x: 0.02, y: y + 0.06 },
-          { x: 0.28, y: y - 0.08 },
-          { x: 0.3, y: y + 0.06 },
-          { x: 0.05, y: y + 0.12 },
-        ]);
+        const y = -0.48 + index * 0.23;
+        const lean = ((index % 3) - 1) * 0.025;
+        stalks.push(
+          leafOutline(
+            { x: -0.025, y: y + 0.025 },
+            { x: -0.31 + lean, y: y - 0.18 - (index % 2) * 0.025 },
+            0.052 + (index % 2) * 0.006
+          ),
+          leafOutline(
+            { x: 0.018, y: y + 0.075 },
+            { x: 0.29 + lean * 0.6, y: y - 0.11 + (index % 2) * 0.035 },
+            0.05 + (index % 3) * 0.004
+          )
+        );
       }
       return stalks;
     }
@@ -1050,15 +1138,27 @@ function drawFilledDoodle(
 
 /** 绘制一张页边涂鸦；填充类淡入，线条类按落笔进度生长。 */
 export function drawHandwrittenDoodle(spec: HandwrittenDoodleSpec, options: DoodleOptions): void {
-  const { ctx, palette, width, height, unit, progress } = options;
-  const visible = clamp(progress, 0, 1);
+  const { ctx, palette, width, height } = options;
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    !Number.isFinite(spec.x) ||
+    !Number.isFinite(spec.y) ||
+    !Number.isFinite(spec.rotation) ||
+    !Number.isFinite(spec.scale)
+  ) {
+    return;
+  }
+  const unit = Number.isFinite(options.unit) ? clamp(options.unit, 1, 512) : 64;
+  const specScale = clamp(spec.scale, 0.2, 8);
+  const visible = Number.isFinite(options.progress) ? clamp(options.progress, 0, 1) : 0;
   if (visible <= 0) return;
   const quality = options.quality ?? 0;
 
   ctx.save();
   ctx.translate(width * spec.x, height * spec.y);
   ctx.rotate(spec.rotation);
-  ctx.scale(spec.flip ? -spec.scale : spec.scale, spec.scale);
+  ctx.scale(spec.flip ? -specScale : specScale, specScale);
 
   if (FILLED_KINDS.has(spec.kind)) {
     drawFilledDoodle(ctx, palette, spec.kind, unit, spec.color, visible);
@@ -1067,10 +1167,13 @@ export function drawHandwrittenDoodle(spec: HandwrittenDoodleSpec, options: Dood
   }
 
   const desiredWidth = Math.max(2.2, unit * 0.036);
-  const lineWidth = desiredWidth / Math.max(0.2, spec.scale);
+  const lineWidth = desiredWidth / specScale;
   // 手抖幅度在「单位形状空间」里（形状半径约 1），与画面尺寸/缩放无关，
   // 否则大插画的抖动会被 unit*scale 放大成乱线。
-  const roughness = 0.026 + stableRandom(spec.kind, "roughness") * 0.018;
+  const roughness =
+    spec.kind === "wheat"
+      ? 0.012 + stableRandom(spec.kind, "roughness") * 0.01
+      : 0.026 + stableRandom(spec.kind, "roughness") * 0.018;
   const rawStrokes = doodleStrokes(spec.kind);
   if (rawStrokes.length === 0) {
     ctx.restore();
@@ -1082,9 +1185,11 @@ export function drawHandwrittenDoodle(spec: HandwrittenDoodleSpec, options: Dood
     rawStrokes,
     unit,
     `${spec.kind}:${spec.x.toFixed(3)}:${spec.y.toFixed(3)}`,
-    roughness
+    roughness,
+    lineWidth
   );
   const boilVariant: 0 | 1 =
+    visible < 1 &&
     !options.reducedMotion &&
     options.timeMs !== undefined &&
     Math.floor(options.timeMs / 100) % 2 === 1

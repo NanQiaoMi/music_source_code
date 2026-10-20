@@ -186,56 +186,20 @@ export interface HandwrittenCameraFrame {
   rotation: number;
 }
 
-const PROFILE_LAYOUT: Record<
-  LyricFilmProfile,
-  { layout: HandwrittenLayoutKind; x: number; y: number }
-> = {
-  spotlight: { layout: "center", x: 0.5, y: 0.49 },
-  prism: { layout: "left", x: 0.36, y: 0.47 },
-  window: { layout: "right", x: 0.64, y: 0.5 },
-  caustic: { layout: "low", x: 0.48, y: 0.6 },
-  botanical: { layout: "high", x: 0.4, y: 0.42 },
-  astral: { layout: "high", x: 0.5, y: 0.42 },
-  motes: { layout: "center", x: 0.54, y: 0.52 },
-};
-
-/** 歌词镜头可用的版式池：既按 profile 取，也在少数镜头里换成更有构图感的形式。 */
-const LAYOUT_POOL: readonly HandwrittenLayoutKind[] = [
-  "center",
-  "left",
-  "right",
-  "low",
-  "high",
-  "stagger",
-  "diagonal",
-  "postcard",
-  "margin",
-];
-
-const PROFILE_DOODLES: Record<LyricFilmProfile, readonly HandwrittenDoodleKind[]> = {
-  spotlight: ["spark", "note", "star", "wave", "heart", "starCluster", "ribbon"],
-  prism: ["star", "wave", "spark", "note", "moon", "ribbon", "paperplane"],
-  window: ["cloud", "sun", "note", "rain", "star", "paperplane", "leaf"],
-  caustic: ["wave", "sun", "leaf", "sprig", "moon", "coffeeRing", "rain"],
-  botanical: ["leaf", "sprig", "flower", "sun", "cloud", "wheat", "mountain"],
-  astral: ["star", "spark", "note", "cloud", "heart", "moon", "starCluster"],
-  motes: ["sun", "spark", "note", "cloud", "moon", "coffeeRing", "paperplane"],
-};
-
 const PROFILE_ILLUSTRATIONS: Record<LyricFilmProfile, readonly HandwrittenDoodleKind[]> = {
-  spotlight: ["rays", "starCluster"],
-  prism: ["rays", "window"],
-  window: ["window", "leaf"],
-  caustic: ["ripple", "rain"],
+  spotlight: ["sprig", "wheat"],
+  prism: ["sprig", "wheat"],
+  window: ["sprig", "wheat"],
+  caustic: ["ripple", "sprig"],
   botanical: ["wheat", "sprig"],
-  astral: ["moon", "starCluster"],
-  motes: ["ripple", "paperplane"],
+  astral: ["moon", "sprig"],
+  motes: ["ripple", "wheat"],
 };
 
 const LAYOUT_MAX_WIDTH: Record<HandwrittenLayoutKind, number> = {
   center: 0.74,
-  left: 0.6,
-  right: 0.6,
+  left: 0.64,
+  right: 0.64,
   low: 0.7,
   high: 0.74,
   stagger: 0.68,
@@ -245,15 +209,15 @@ const LAYOUT_MAX_WIDTH: Record<HandwrittenLayoutKind, number> = {
 };
 
 const LAYOUT_TILT: Record<HandwrittenLayoutKind, number> = {
-  center: 0.004,
-  left: 0.014,
-  right: -0.012,
-  low: 0.009,
-  high: -0.007,
-  stagger: 0.018,
-  diagonal: 0.022,
-  postcard: 0.012,
-  margin: -0.016,
+  center: 0.002,
+  left: 0.004,
+  right: -0.004,
+  low: 0.003,
+  high: -0.003,
+  stagger: 0.004,
+  diagonal: 0.005,
+  postcard: 0.003,
+  margin: -0.004,
 };
 
 /** FNV-1a；与其它歌词模块保持同一套哈希，方便跨模块比较 seed。 */
@@ -279,16 +243,6 @@ function clamp(value: number, minimum: number, maximum: number): number {
 function pickStable<T>(options: readonly T[], seed: string | number, salt: string): T {
   const index = Math.floor(stableRandom(seed, salt) * options.length) % options.length;
   return options[index]!;
-}
-
-/** 稳定洗牌：同一镜头里的涂鸦种类不重复，同时保持可复现。 */
-function shuffleStable<T>(options: readonly T[], seed: string | number, salt: string): T[] {
-  const decorated = options.map((value, index) => ({
-    value,
-    rank: stableRandom(seed, `${salt}-${index}`),
-  }));
-  decorated.sort((left, right) => left.rank - right.rank);
-  return decorated.map((item) => item.value);
 }
 
 function resolveEmphasis(
@@ -320,101 +274,6 @@ function resolveEmphasis(
   return { unitIndex: target.index, unitCount, style, tone };
 }
 
-interface DoodlePlacement {
-  x: number;
-  y: number;
-  scale: number;
-}
-
-/**
- * 涂鸦位置：单页最多 2 个（器乐页 3 个），第一个贴着文字块外侧形成"焦点簇"，
- * 其余放页边。真实手账的涂鸦不是均匀撒点，而是贴着文字形成一坨。
- */
-function resolveDoodlePlacement(
-  index: number,
-  seed: string | number,
-  anchorX: number,
-  anchorY: number,
-  maxWidthRatio: number
-): DoodlePlacement {
-  if (index === 0) {
-    const side = stableRandom(seed, "cluster-side") > 0.5 ? 1 : -1;
-    const outside = maxWidthRatio * 0.5 + 0.05;
-    return {
-      x: clamp(anchorX + side * outside, 0.1, 0.9),
-      y: clamp(anchorY + (stableRandom(seed, "cluster-y") - 0.5) * 0.14, 0.12, 0.88),
-      scale: 0.4 + stableRandom(seed, "cluster-scale") * 0.2,
-    };
-  }
-
-  const farSpots: ReadonlyArray<{ x: number; y: number }> = [
-    { x: 0.1, y: 0.2 },
-    { x: 0.9, y: 0.18 },
-    { x: 0.1, y: 0.82 },
-    { x: 0.9, y: 0.8 },
-  ];
-  const far =
-    farSpots[Math.floor(stableRandom(seed, `far-${index}`) * farSpots.length) % farSpots.length]!;
-  return {
-    x: clamp(far.x + (stableRandom(seed, `fx-${index}`) - 0.5) * 0.05, 0.05, 0.95),
-    y: clamp(far.y + (stableRandom(seed, `fy-${index}`) - 0.5) * 0.05, 0.06, 0.94),
-    scale: 0.36 + stableRandom(seed, `fs-${index}`) * 0.2,
-  };
-}
-
-function resolveDoodles(
-  profile: LyricFilmProfile,
-  shotKind: LyricFilmShotKind,
-  seed: string | number,
-  reducedMotion: boolean,
-  anchorX: number,
-  anchorY: number,
-  maxWidthRatio: number
-): HandwrittenDoodleSpec[] {
-  const pool = (PROFILE_DOODLES[profile] ?? PROFILE_DOODLES.spotlight).filter(
-    (kind) => kind !== "tape" && kind !== "postageStamp"
-  );
-  const ordered = shuffleStable(pool, seed, "doodle-order");
-  const desired = shotKind === "lyrics" ? (stableRandom(seed, "doodle-count") < 0.4 ? 3 : 2) : 3;
-  const doodles: HandwrittenDoodleSpec[] = [];
-  const clusterSide = stableRandom(seed, "cluster-side") > 0.5 ? 1 : -1;
-
-  for (let index = 0; index < desired; index += 1) {
-    // 第一笔涂鸦承担"指向文字"的职责：箭头/圈/引线类优先，且靠近字块。
-    const pointAtText = index === 0 && stableRandom(seed, "doodle-point") < 0.6;
-    const kind: HandwrittenDoodleKind = pointAtText
-      ? "arrow"
-      : (ordered[index % Math.max(1, ordered.length)] ?? "spark");
-    const placement = resolveDoodlePlacement(index, seed, anchorX, anchorY, maxWidthRatio);
-    const colorRoll = stableRandom(seed, `doodle-color-${index}`);
-    const color: HandwrittenColorRole =
-      colorRoll < 0.56
-        ? "ink"
-        : colorRoll < 0.78
-          ? "pencil"
-          : colorRoll < 0.94
-            ? "accent"
-            : "highlight";
-    const rotation = (stableRandom(seed, `doodle-rotate-${index}`) - 0.5) * 0.34;
-
-    doodles.push({
-      kind,
-      x: placement.x,
-      y: placement.y,
-      scale: placement.scale,
-      rotation,
-      delay: reducedMotion ? 0 : 0.18 + stableRandom(seed, `doodle-delay-${index}`) * 0.9,
-      duration: reducedMotion ? 0.001 : 0.5 + stableRandom(seed, `doodle-duration-${index}`) * 0.6,
-      color,
-      layer: "back",
-      // 指向文字的箭头翻转到朝向文字的一侧。
-      flip: pointAtText ? clusterSide > 0 : stableRandom(seed, `doodle-flip-${index}`) > 0.5,
-    });
-  }
-
-  return doodles;
-}
-
 /** 大幅线稿放在文字相反的一侧，像手账页面另一边随手画下的插画。 */
 function resolveIllustrations(
   profile: LyricFilmProfile,
@@ -422,190 +281,64 @@ function resolveIllustrations(
   seed: string | number,
   anchorX: number,
   anchorY: number,
+  width: number,
+  height: number,
   reducedMotion: boolean
 ): HandwrittenIllustrationSpec[] {
   const pool = PROFILE_ILLUSTRATIONS[profile] ?? PROFILE_ILLUSTRATIONS.spotlight;
   const kind = pickStable(pool, seed, "illustration-kind");
+  const isTall = height / Math.max(1, width) > 1.3;
+  const isInstrumental = shotKind === "instrumental";
   const onLeft = anchorX > 0.5;
-  const baseX = onLeft ? 0.19 : 0.81;
-  const baseY = clamp(anchorY + (stableRandom(seed, "ill-y") - 0.5) * 0.16, 0.24, 0.78);
-  const isQuiet = shotKind !== "lyrics";
-  const scale = (isQuiet ? 1.7 : 0.92) + stableRandom(seed, "ill-scale") * (isQuiet ? 0.8 : 0.5);
+  const baseX = isTall || isInstrumental ? 0.5 : onLeft ? 0.2 : 0.8;
+  const baseY = isTall
+    ? 0.29
+    : isInstrumental
+      ? 0.43
+      : clamp(anchorY + (stableRandom(seed, "ill-y") - 0.5) * 0.06, 0.26, 0.74);
+  const scale = isTall ? 4.6 : isInstrumental ? 3.9 : shotKind === "lyrics" ? 2.22 : 2.5;
 
   return [
     {
       kind,
-      x: clamp(baseX + (stableRandom(seed, "ill-x") - 0.5) * 0.08, 0.08, 0.92),
+      x: baseX,
       y: baseY,
       scale,
-      rotation: (stableRandom(seed, "ill-rot") - 0.5) * 0.24,
-      color: stableRandom(seed, "ill-color") < 0.5 ? "pencil" : "ink",
-      delay: reducedMotion ? 0 : 0.1 + stableRandom(seed, "ill-delay") * 0.4,
-      duration: reducedMotion ? 0.001 : 1.9 + stableRandom(seed, "ill-dur") * 0.8,
+      rotation: (stableRandom(seed, "ill-rot") - 0.5) * (isTall ? 0.03 : 0.05),
+      color: "pencil",
+      delay: reducedMotion ? 0 : 0.2,
+      duration: reducedMotion ? 0.001 : 1.45,
       layer: "back",
-      flip: stableRandom(seed, "ill-flip") > 0.5,
+      flip: onLeft,
     },
   ];
 }
 
 /** 每页的实物装饰：胶带必须压住内容或纸边，再加 1 件其他实物；单页 ≤2 件。 */
-function resolveDecorations(
-  seed: string | number,
-  shotKind: LyricFilmShotKind,
-  anchorX: number,
-  anchorY: number,
-  reducedMotion: boolean
-): HandwrittenDecorationSpec[] {
-  const decorations: HandwrittenDecorationSpec[] = [];
-  const tapeOnText = shotKind === "lyrics" && stableRandom(seed, "tape-on-text") < 0.58;
-
-  decorations.push({
-    kind: "tape",
-    x: tapeOnText
-      ? clamp(anchorX + (stableRandom(seed, "tape-x") - 0.5) * 0.16, 0.16, 0.84)
-      : 0.2 + stableRandom(seed, "tape-x") * 0.6,
-    y: tapeOnText
-      ? clamp(anchorY - (0.04 + stableRandom(seed, "tape-y") * 0.035), 0.12, 0.86)
-      : 0.045 + stableRandom(seed, "tape-y") * 0.012,
-    scale: 0.5 + stableRandom(seed, "tape-scale") * 0.22,
-    rotation: (stableRandom(seed, "tape-rot") - 0.5) * 0.16,
-    flip: stableRandom(seed, "tape-flip") > 0.5,
-  });
-
-  // 第二件实物：在页边选一种，同类不重复；不再固定"胶带 + 印章"模板。
-  const roll = stableRandom(seed, "decoration-kind");
-  const side = anchorX > 0.5 ? 0.12 : 0.88;
-  const secondY = clamp(0.24 + stableRandom(seed, "decoration-y") * 0.56, 0.18, 0.82);
-  const captionPool = ["10.20", "夜航", "第 3 次听", "慢一点", "晴", "听完这句"];
-
-  if (roll < 0.2) {
-    decorations.push({
-      kind: "seal",
-      x: side > 0.5 ? 0.86 : 0.09,
-      y: 0.85 + stableRandom(seed, "seal-y") * 0.05,
-      scale: 0.44 + stableRandom(seed, "seal-scale") * 0.12,
-      rotation: -0.06 + stableRandom(seed, "seal-rot") * 0.08,
-      flip: false,
-      label: pickStable(["温光", "手书", "夜航", "浮字"], seed, "seal-label"),
-    });
-  } else if (roll < 0.4) {
-    decorations.push({
-      kind: "postageStamp",
-      x: side,
-      y: secondY,
-      scale: 0.85 + stableRandom(seed, "stamp-scale") * 0.2,
-      rotation: (stableRandom(seed, "stamp-rot") - 0.5) * 0.16,
-      flip: false,
-    });
-  } else if (roll < 0.56) {
-    decorations.push({
-      kind: "paperclip",
-      x: side > 0.5 ? 0.94 : 0.06,
-      y: secondY,
-      scale: 0.5 + stableRandom(seed, "clip-scale") * 0.2,
-      rotation: 0.3,
-      flip: false,
-    });
-  } else if (roll < 0.72) {
-    decorations.push({
-      kind: "fold",
-      x: 0.985,
-      y: 0.015,
-      scale: 0.9 + stableRandom(seed, "fold-scale") * 0.3,
-      rotation: 0,
-      flip: false,
-    });
-  } else if (roll < 0.88) {
-    decorations.push({
-      kind: "scrap",
-      x: clamp(side + (stableRandom(seed, "scrap-x") - 0.5) * 0.08, 0.1, 0.9),
-      y: clamp(secondY + (stableRandom(seed, "scrap-y") - 0.5) * 0.1, 0.16, 0.84),
-      scale: 0.72 + stableRandom(seed, "scrap-scale") * 0.3,
-      rotation: (stableRandom(seed, "scrap-rot") - 0.5) * 0.24,
-      flip: false,
-      caption: pickStable(captionPool, seed, "scrap-caption"),
-    });
-  } else {
-    decorations.push({
-      kind: "polaroid",
-      x: clamp(side + (stableRandom(seed, "pol-x") - 0.5) * 0.08, 0.12, 0.88),
-      y: clamp(secondY + (stableRandom(seed, "pol-y") - 0.5) * 0.08, 0.18, 0.8),
-      scale: 0.78 + stableRandom(seed, "pol-scale") * 0.26,
-      rotation: (stableRandom(seed, "pol-rot") - 0.5) * 0.2,
-      flip: false,
-      caption: pickStable(captionPool, seed, "pol-caption"),
-    });
-  }
-
-  void reducedMotion;
-  return decorations;
-}
-
-/** 页边小字：日期 / 页码 / 批注 / 符号，单页 2–3 条，全部由 seed 稳定决定。 */
-function resolveNotes(
-  seed: string | number,
-  shotKind: LyricFilmShotKind,
-  layout: HandwrittenLayoutKind,
-  anchorX: number,
-  anchorY: number,
-  reducedMotion: boolean
-): HandwrittenNoteSpec[] {
-  const notes: HandwrittenNoteSpec[] = [];
-  const dateText = `2026.${String(1 + Math.floor(stableRandom(seed, "note-month") * 12)).padStart(2, "0")}.${String(
-    1 + Math.floor(stableRandom(seed, "note-day") * 28)
-  ).padStart(2, "0")}`;
-  const captions = ["夜航手记", "循环播放", "听完再走", "雨停之后", "慢一点"];
-  const symbols = ["♪", "→", "☾", "✎"];
-
-  notes.push({
-    kind: "date",
-    x: 0.845 + stableRandom(seed, "note-date-x") * 0.05,
-    y: 0.1 + stableRandom(seed, "note-date-y") * 0.03,
-    text: dateText,
-    scale: 0.17 + stableRandom(seed, "note-date-scale") * 0.03,
-    rotation: -0.05 + stableRandom(seed, "note-date-rot") * 0.04,
-    tone: "pencil",
-  });
-
-  if (shotKind === "lyrics") {
-    notes.push({
-      kind: "caption",
-      x: clamp(anchorX + (layout === "right" ? -0.32 : 0.3), 0.1, 0.9),
-      y: clamp(anchorY + (stableRandom(seed, "note-cap-y") - 0.5) * 0.36, 0.14, 0.86),
-      text: pickStable(captions, seed, "note-caption"),
-      scale: 0.16 + stableRandom(seed, "note-cap-scale") * 0.03,
-      rotation: (stableRandom(seed, "note-cap-rot") - 0.5) * 0.12,
-      tone: stableRandom(seed, "note-cap-tone") < 0.6 ? "pencil" : "ink",
-    });
-  }
-
-  if (!reducedMotion) {
-    notes.push({
-      kind: "symbol",
-      x: 0.09 + stableRandom(seed, "note-symbol-x") * 0.05,
-      y: 0.2 + stableRandom(seed, "note-symbol-y") * 0.24,
-      text: pickStable(symbols, seed, "note-symbol"),
-      scale: 0.2 + stableRandom(seed, "note-symbol-scale") * 0.04,
-      rotation: (stableRandom(seed, "note-symbol-rot") - 0.5) * 0.14,
-      tone: "pencil",
-    });
-  }
-
-  return notes;
+function resolveDecorations(anchorX: number): HandwrittenDecorationSpec[] {
+  return [
+    {
+      kind: "tape",
+      x: anchorX < 0.5 ? 0.84 : 0.16,
+      y: 0.055,
+      scale: 0.34,
+      rotation: 0.018,
+      flip: anchorX > 0.5,
+    },
+  ];
 }
 
 function resolveLayout(
-  profile: LyricFilmProfile,
   shotKind: LyricFilmShotKind,
-  seed: string | number
+  seed: string | number,
+  width: number,
+  height: number
 ): HandwrittenLayoutKind {
-  if (shotKind !== "lyrics") {
-    return pickStable(["center", "high", "low"] as const, seed, "quiet-layout");
-  }
-  const roll = stableRandom(seed, "layout");
-  // 65% 用 profile 的默认版式，其余从版式池里选一个更有构图感的变体
-  if (roll < 0.65) return PROFILE_LAYOUT[profile]?.layout ?? "center";
-  return pickStable(LAYOUT_POOL, seed, "layout-pool");
+  if (height / Math.max(1, width) > 1.3) return "postcard";
+  if (shotKind === "intro" || shotKind === "outro") return "postcard";
+  if (shotKind === "instrumental") return "center";
+  if (shotKind === "interlude") return pickStable(["left", "right"] as const, seed, "layout");
+  return pickStable(["left", "right", "postcard"] as const, seed, "layout");
 }
 
 function rowArrangement(layout: HandwrittenLayoutKind): {
@@ -618,13 +351,13 @@ function rowArrangement(layout: HandwrittenLayoutKind): {
     case "diagonal":
       return { rowShift: 0.03, rowAlign: "left" };
     case "postcard":
-      return { rowShift: 0.012, rowAlign: "center" };
+      return { rowShift: 0.018, rowAlign: "left" };
     case "margin":
       return { rowShift: 0, rowAlign: "left" };
     case "left":
-      return { rowShift: 0, rowAlign: "left" };
+      return { rowShift: 0.014, rowAlign: "left" };
     case "right":
-      return { rowShift: 0, rowAlign: "right" };
+      return { rowShift: 0.014, rowAlign: "right" };
     default:
       return { rowShift: 0.006, rowAlign: "center" };
   }
@@ -645,27 +378,29 @@ export function resolveHandwrittenScene(input: {
   const safeWidth = Number.isFinite(input.width) && input.width > 0 ? input.width : 1;
   const safeHeight = Number.isFinite(input.height) && input.height > 0 ? input.height : 1;
   const seed = String(input.seed);
-  const base = PROFILE_LAYOUT[input.profile] ?? PROFILE_LAYOUT.spotlight;
-  const layout = resolveLayout(input.profile, input.shotKind, seed);
-  const arrangement = rowArrangement(layout);
-  const jitterX = (stableRandom(seed, "anchor-x") - 0.5) * 0.03;
-  const jitterY = (stableRandom(seed, "anchor-y") - 0.5) * 0.03;
-  const lightRoll = stableRandom(seed, "light-corner");
-  const light =
-    lightRoll < 0.48
-      ? { x: 0.18, y: 0.14 }
-      : lightRoll < 0.82
-        ? { x: 0.84, y: 0.12 }
-        : { x: 0.22, y: 0.86 };
-  const anchorX = clamp(base.x + jitterX, 0.24, 0.76);
-  const anchorY =
-    layout === "postcard"
-      ? clamp(0.68 + jitterY, 0.6, 0.76)
-      : layout === "margin"
-        ? clamp(0.3 + jitterY, 0.24, 0.4)
-        : // 横排主句略低于画面中线，给页眉与上方留白留出呼吸，避免"上重下空"
-          clamp(base.y + 0.035 + jitterY, 0.3, 0.72);
-  const maxWidthRatio = LAYOUT_MAX_WIDTH[layout];
+  const isTall = safeHeight / safeWidth > 1.3;
+  const layout = resolveLayout(input.shotKind, seed, safeWidth, safeHeight);
+  const arrangement = isTall
+    ? { rowShift: 0, rowAlign: "center" as const }
+    : rowArrangement(layout);
+  const anchorX =
+    isTall || input.shotKind === "instrumental"
+      ? 0.5
+      : layout === "left" || layout === "postcard"
+        ? 0.37
+        : 0.63;
+  const anchorY = isTall
+    ? 0.62
+    : input.shotKind === "instrumental"
+      ? 0.44
+      : input.shotKind === "intro" || input.shotKind === "outro"
+        ? 0.48
+        : 0.51;
+  const maxWidthRatio = isTall
+    ? 0.82
+    : input.shotKind === "instrumental"
+      ? 0.78
+      : LAYOUT_MAX_WIDTH[layout];
 
   return {
     seed,
@@ -673,36 +408,28 @@ export function resolveHandwrittenScene(input: {
     anchorX,
     anchorY,
     maxWidthRatio,
-    tilt: input.reducedMotion
-      ? 0
-      : LAYOUT_TILT[layout] + (stableRandom(seed, "tilt") - 0.5) * 0.014,
-    rowGapRatio: 1.42,
+    tilt: input.reducedMotion ? 0 : LAYOUT_TILT[layout],
+    rowGapRatio: 1.3,
     rowShift: arrangement.rowShift,
     rowAlign: arrangement.rowAlign,
-    activeScale: 0.98 + stableRandom(seed, "active-scale") * 0.14,
-    inkDensity: 0.86 + stableRandom(seed, "ink-density") * 0.18,
-    lightX: light.x + (stableRandom(seed, "light-x") - 0.5) * 0.06,
-    lightY: light.y + (stableRandom(seed, "light-y") - 0.5) * 0.05,
-    paperRotation: input.reducedMotion ? 0 : (stableRandom(seed, "paper-rotate") - 0.5) * 0.005,
-    doodles: resolveDoodles(
-      input.profile,
-      input.shotKind,
-      seed,
-      input.reducedMotion,
-      anchorX,
-      anchorY,
-      maxWidthRatio
-    ),
+    activeScale: 1.01 + stableRandom(seed, "active-scale") * 0.025,
+    inkDensity: 0.97 + stableRandom(seed, "ink-density") * 0.06,
+    lightX: layout === "right" ? 0.82 : 0.18,
+    lightY: 0.16,
+    paperRotation: input.reducedMotion ? 0 : (stableRandom(seed, "paper-rotate") - 0.5) * 0.0015,
+    doodles: [],
     illustrations: resolveIllustrations(
       input.profile,
       input.shotKind,
       seed,
       anchorX,
       anchorY,
+      safeWidth,
+      safeHeight,
       input.reducedMotion
     ),
-    decorations: resolveDecorations(seed, input.shotKind, anchorX, anchorY, input.reducedMotion),
-    notes: resolveNotes(seed, input.shotKind, layout, anchorX, anchorY, input.reducedMotion),
+    decorations: input.shotKind === "instrumental" ? [] : resolveDecorations(anchorX),
+    notes: [],
     emphasis: input.shotKind === "lyrics" ? resolveEmphasis(input.units, seed) : null,
     creditsVariant: pickStable(
       ["signature", "postcard", "vertical"] as const,
@@ -710,12 +437,11 @@ export function resolveHandwrittenScene(input: {
       "credits-variant"
     ),
     camera: {
-      startZoom: 1.004 + stableRandom(seed, "zoom-start") * 0.008,
-      endZoom:
-        1.016 + stableRandom(seed, "zoom-end") * 0.018 + (safeWidth > safeHeight ? 0.003 : 0),
-      driftX: input.reducedMotion ? 0 : 0.9 + stableRandom(seed, "drift-x") * 1.8,
-      driftY: input.reducedMotion ? 0 : 0.7 + stableRandom(seed, "drift-y") * 1.3,
-      rotation: input.reducedMotion ? 0 : (stableRandom(seed, "camera-rt") - 0.5) * 0.0022,
+      startZoom: 1.001 + stableRandom(seed, "zoom-start") * 0.002,
+      endZoom: 1.012 + stableRandom(seed, "zoom-end") * 0.006,
+      driftX: input.reducedMotion ? 0 : 0.35 + stableRandom(seed, "drift-x") * 0.55,
+      driftY: input.reducedMotion ? 0 : 0.3 + stableRandom(seed, "drift-y") * 0.45,
+      rotation: input.reducedMotion ? 0 : (stableRandom(seed, "camera-rt") - 0.5) * 0.0009,
       direction: stableRandom(seed, "camera-dir") > 0.5 ? 1 : -1,
     },
   };

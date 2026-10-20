@@ -22,18 +22,22 @@ interface PaperTextureEntry {
   cssWidth: number;
   cssHeight: number;
   dpr: number;
+  pixelCount: number;
 }
 
 const paperTextureCache = new Map<string, PaperTextureEntry>();
 const MAX_PAPER_CACHE_ENTRIES = 2;
+let paperTextureCachePixels = 0;
 
 interface ScreenOverlayEntry {
   canvas: HTMLCanvasElement;
   key: string;
+  pixelCount: number;
 }
 
 const screenOverlayCache = new Map<string, ScreenOverlayEntry>();
 const MAX_OVERLAY_CACHE_ENTRIES = 3;
+let screenOverlayCachePixels = 0;
 
 interface LightLayerState {
   light: HTMLCanvasElement;
@@ -49,6 +53,8 @@ let lightLayer: LightLayerState | null = null;
 
 /** 纹理比视口大一圈，留给镜头推近和轻微旋转，不会露出空白边。 */
 const PAPER_OVERSCAN = 1.12;
+const MAX_PAPER_TEXTURE_PIXELS = 24_000_000;
+const MAX_OVERLAY_PIXELS = 16_000_000;
 /** 光层分辨率比例：半分辨率足够软，填充面积降到 1/4。 */
 const LIGHT_LAYER_SCALE = 0.5;
 const LIGHT_UPDATE_INTERVAL_MS = 90;
@@ -59,10 +65,29 @@ const GRAIN_INTERVAL_MS = 84;
 let grainTiles: HTMLCanvasElement[] | null = null;
 const grainPatternCache = new WeakMap<CanvasRenderingContext2D, CanvasPattern[]>();
 
-let bokehSpriteCache: { warm: HTMLCanvasElement; dark: HTMLCanvasElement } | null = null;
+const bokehSpriteCache = new Map<string, { warm: HTMLCanvasElement; dark: HTMLCanvasElement }>();
+const MAX_BOKEH_SPRITE_PALETTES = 5;
 
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
+}
+
+function finiteClamp(value: number, minimum: number, maximum: number, fallback: number): number {
+  return Number.isFinite(value) ? clamp(value, minimum, maximum) : fallback;
+}
+
+function pixelRatioForBudget(
+  width: number,
+  height: number,
+  requestedRatio: number,
+  maxPixels: number
+): number {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return 0;
+  let ratio = Math.min(requestedRatio, Math.sqrt(maxPixels / (width * height)));
+  const pixelArea = (value: number) =>
+    Math.max(2, Math.ceil(width * value)) * Math.max(2, Math.ceil(height * value));
+  while (pixelArea(ratio) > maxPixels) ratio *= 0.99;
+  return ratio;
 }
 
 /** mulberry32：纹理生成需要可复现的随机数，不用 Math.random。 */
@@ -136,9 +161,26 @@ function buildPaperTexture(
 ): HTMLCanvasElement | null {
   if (typeof document === "undefined") return null;
 
-  const pixelRatio = clamp(dpr, 1, 3);
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width < 1 ||
+    height < 1 ||
+    width > 4096 ||
+    height > 4096
+  ) {
+    return null;
+  }
+
   const cssWidth = width * PAPER_OVERSCAN;
   const cssHeight = height * PAPER_OVERSCAN;
+  const requestedPixelRatio = finiteClamp(dpr, Number.EPSILON, 3, 1);
+  const pixelRatio = pixelRatioForBudget(
+    cssWidth,
+    cssHeight,
+    requestedPixelRatio,
+    MAX_PAPER_TEXTURE_PIXELS
+  );
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(2, Math.ceil(cssWidth * pixelRatio));
   canvas.height = Math.max(2, Math.ceil(cssHeight * pixelRatio));
@@ -158,10 +200,10 @@ function buildPaperTexture(
   desk.addColorStop(1, withAlpha(palette.desk, 0.82));
   ctx.fillStyle = desk;
   ctx.fillRect(0, 0, w, h);
-  for (let index = 0; index < 220; index += 1) {
-    ctx.fillStyle = withAlpha(palette.shadow, 0.05 + random() * 0.08);
+  for (let index = 0; index < 64; index += 1) {
+    ctx.fillStyle = withAlpha(palette.shadow, 0.018 + random() * 0.025);
     ctx.beginPath();
-    ctx.arc(random() * w, random() * h, 0.5 + random() * 2.4, 0, Math.PI * 2);
+    ctx.arc(random() * w, random() * h, 0.4 + random() * 0.8, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -187,9 +229,9 @@ function buildPaperTexture(
   );
   ctx.strokeStyle = withAlpha(palette.desk, 1);
   for (const [lineWidth, alpha] of [
-    [Math.max(26, pageWidth * 0.022), 0.42],
-    [Math.max(12, pageWidth * 0.01), 0.32],
-    [Math.max(4, pageWidth * 0.004), 0.24],
+    [Math.max(12, pageWidth * 0.012), 0.18],
+    [Math.max(5, pageWidth * 0.005), 0.11],
+    [Math.max(2, pageWidth * 0.002), 0.07],
   ] as const) {
     ctx.globalAlpha = alpha;
     ctx.lineWidth = lineWidth;
@@ -211,13 +253,13 @@ function buildPaperTexture(
   ctx.fillRect(0, 0, w, h);
 
   // 5. 大块晕染：纸张吸水不均、陈放泛黄（幅度压得很低，只做纸的"呼吸"）。
-  for (let index = 0; index < 18; index += 1) {
+  for (let index = 0; index < 8; index += 1) {
     const cx = pageX + random() * pageWidth;
     const cy = pageY + random() * pageHeight;
     const radius = (0.1 + random() * 0.36) * maxDim;
     const tone = index % 3 === 0 ? palette.paperLight : palette.paperDeep;
     const bloom = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
-    bloom.addColorStop(0, withAlpha(tone, 0.03 + random() * 0.05));
+    bloom.addColorStop(0, withAlpha(tone, 0.012 + random() * 0.022));
     bloom.addColorStop(1, withAlpha(tone, 0));
     ctx.fillStyle = bloom;
     ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
@@ -231,8 +273,8 @@ function buildPaperTexture(
       pageY + pageHeight * (index === 0 ? 0.28 : 0.68) + (random() - 0.5) * pageHeight * 0.1;
     const radius = maxDim * (0.05 + random() * 0.04);
     const wash = ctx.createRadialGradient(cx, cy, radius * 0.1, cx, cy, radius);
-    wash.addColorStop(0, withAlpha(index === 0 ? palette.highlight : palette.accent, 0.05));
-    wash.addColorStop(0.55, withAlpha(index === 0 ? palette.highlight : palette.accent, 0.025));
+    wash.addColorStop(0, withAlpha(index === 0 ? palette.highlight : palette.accent, 0.03));
+    wash.addColorStop(0.55, withAlpha(index === 0 ? palette.highlight : palette.accent, 0.012));
     wash.addColorStop(1, withAlpha(index === 0 ? palette.highlight : palette.accent, 0));
     ctx.fillStyle = wash;
     ctx.save();
@@ -255,9 +297,9 @@ function buildPaperTexture(
   }
 
   // 6. 纸纤维：短线段，方向偏水平，细而淡，远看是纸的质地而不是划痕。
-  //    数量按纹理宽度缩放，保证 1920 视口下 ≥600 根。
+  //    保留少量低对比细纤维，避免毛屑感抢过歌词。
   ctx.lineCap = "round";
-  const fiberCount = Math.round(620 * (w / 1920));
+  const fiberCount = Math.round(130 * (w / 1920));
   for (let index = 0; index < fiberCount; index += 1) {
     const x = pageX + random() * pageWidth;
     const y = pageY + random() * pageHeight;
@@ -265,10 +307,10 @@ function buildPaperTexture(
     const angle = (random() - 0.5) * 0.5 + (random() < 0.08 ? Math.PI / 2 : 0);
     ctx.strokeStyle = withAlpha(
       index % 5 === 0 ? palette.paperLight : palette.fiber,
-      0.18 + random() * 0.3
+      0.1 + random() * 0.18
     );
-    ctx.globalAlpha = 0.5 + random() * 0.5;
-    ctx.lineWidth = 0.4 + random() * 0.7;
+    ctx.globalAlpha = 0.38 + random() * 0.38;
+    ctx.lineWidth = 0.32 + random() * 0.42;
     ctx.beginPath();
     ctx.moveTo(x, y);
     ctx.lineTo(x + Math.cos(angle) * length, y + Math.sin(angle) * length);
@@ -277,13 +319,13 @@ function buildPaperTexture(
   ctx.globalAlpha = 1;
 
   // 7. 细小杂点与纸屑。
-  const speckCount = Math.round(2400 * (w / 1920));
+  const speckCount = Math.round(300 * (w / 1920));
   for (let index = 0; index < speckCount; index += 1) {
     const x = pageX + random() * pageWidth;
     const y = pageY + random() * pageHeight;
-    const radius = 0.3 + random() * 0.9;
+    const radius = 0.24 + random() * 0.42;
     ctx.fillStyle = palette.fiber;
-    ctx.globalAlpha = 0.2 + random() * 0.45;
+    ctx.globalAlpha = 0.15 + random() * 0.25;
     ctx.beginPath();
     ctx.arc(x, y, radius, 0, Math.PI * 2);
     ctx.fill();
@@ -291,16 +333,16 @@ function buildPaperTexture(
   ctx.globalAlpha = 1;
 
   // 8. 深色纸屑：少量暗点，避免整张纸过于均匀。
-  for (let index = 0; index < 70; index += 1) {
+  for (let index = 0; index < 18; index += 1) {
     const x = pageX + random() * pageWidth;
     const y = pageY + random() * pageHeight;
-    ctx.fillStyle = withAlpha(palette.shadow, 0.05 + random() * 0.07);
+    ctx.fillStyle = withAlpha(palette.shadow, 0.018 + random() * 0.025);
     ctx.beginPath();
     ctx.ellipse(
       x,
       y,
-      0.6 + random() * 1.8,
-      0.5 + random() * 1.2,
+      0.45 + random() * 0.9,
+      0.35 + random() * 0.7,
       random() * Math.PI,
       0,
       Math.PI * 2
@@ -315,8 +357,8 @@ function buildPaperTexture(
     const radius = maxDim * (0.05 + random() * 0.05);
     const stain = ctx.createRadialGradient(cx, cy, radius * 0.55, cx, cy, radius);
     stain.addColorStop(0, withAlpha(palette.paperDeep, 0));
-    stain.addColorStop(0.72, withAlpha(palette.paperDeep, 0.09));
-    stain.addColorStop(0.9, withAlpha(palette.paperDeep, 0.13));
+    stain.addColorStop(0.72, withAlpha(palette.paperDeep, 0.04));
+    stain.addColorStop(0.9, withAlpha(palette.paperDeep, 0.065));
     stain.addColorStop(1, withAlpha(palette.paperDeep, 0));
     ctx.fillStyle = stain;
     ctx.beginPath();
@@ -328,19 +370,19 @@ function buildPaperTexture(
   const drawCrease = (x1: number, y1: number, x2: number, y2: number) => {
     const crease = ctx.createLinearGradient(x1, y1, x2, y2);
     crease.addColorStop(0, withAlpha(palette.shadow, 0));
-    crease.addColorStop(0.45, withAlpha(palette.shadow, 0.07));
-    crease.addColorStop(0.5, withAlpha(palette.shadow, 0.1));
-    crease.addColorStop(0.55, withAlpha(palette.shadow, 0.07));
+    crease.addColorStop(0.45, withAlpha(palette.shadow, 0.014));
+    crease.addColorStop(0.5, withAlpha(palette.shadow, 0.022));
+    crease.addColorStop(0.55, withAlpha(palette.shadow, 0.014));
     crease.addColorStop(1, withAlpha(palette.shadow, 0));
     ctx.strokeStyle = crease;
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 1.15;
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
     ctx.stroke();
 
-    ctx.strokeStyle = withAlpha(palette.paperLight, 0.2);
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = withAlpha(palette.paperLight, 0.08);
+    ctx.lineWidth = 0.55;
     ctx.beginPath();
     ctx.moveTo(x1 + 2.4, y1 + 2.4);
     ctx.lineTo(x2 + 2.4, y2 + 2.4);
@@ -361,7 +403,7 @@ function buildPaperTexture(
     maxDim * 0.8
   );
   innerShade.addColorStop(0, withAlpha(palette.shadow, 0));
-  innerShade.addColorStop(1, withAlpha(palette.shadow, palette.dark ? 0.14 : 0.1));
+  innerShade.addColorStop(1, withAlpha(palette.shadow, palette.dark ? 0.08 : 0.045));
   ctx.fillStyle = innerShade;
   ctx.fillRect(0, 0, w, h);
   ctx.restore();
@@ -378,17 +420,17 @@ function buildPaperTexture(
     7
   );
   ctx.strokeStyle = withAlpha(palette.desk, 0.72);
-  ctx.lineWidth = 1.8;
+  ctx.lineWidth = 1.2;
   ctx.stroke();
-  ctx.strokeStyle = withAlpha(palette.paperLight, 0.5);
-  ctx.lineWidth = 0.8;
+  ctx.strokeStyle = withAlpha(palette.paperLight, 0.3);
+  ctx.lineWidth = 0.65;
   ctx.translate(-0.8, -0.6);
   ctx.stroke();
   ctx.restore();
 
-  ctx.strokeStyle = withAlpha(palette.paperLight, 0.55);
-  ctx.lineWidth = 0.8;
-  for (let index = 0; index < 130; index += 1) {
+  ctx.strokeStyle = withAlpha(palette.paperLight, 0.28);
+  ctx.lineWidth = 0.55;
+  for (let index = 0; index < 48; index += 1) {
     const fromTop = random() > 0.5;
     const x = pageX + random() * pageWidth;
     const y = fromTop ? pageY + random() * 6 : pageY + pageHeight - random() * 6;
@@ -409,8 +451,14 @@ function getPaperTexture(
   height: number,
   dpr: number
 ): PaperTextureEntry | null {
-  const pixelRatio = Math.round(clamp(dpr, 1, 3) * 10) / 10;
-  const key = `${paletteIndex}:${Math.ceil(width)}x${Math.ceil(height)}:${pixelRatio}`;
+  const requestedPixelRatio = Math.round(finiteClamp(dpr, 1, 3, 1) * 10) / 10;
+  const pixelRatio = pixelRatioForBudget(
+    width * PAPER_OVERSCAN,
+    height * PAPER_OVERSCAN,
+    requestedPixelRatio,
+    MAX_PAPER_TEXTURE_PIXELS
+  );
+  const key = `${paletteIndex}:${width}x${height}:${pixelRatio}`;
   const cached = paperTextureCache.get(key);
   if (cached) return cached;
 
@@ -422,12 +470,21 @@ function getPaperTexture(
     cssWidth: width * PAPER_OVERSCAN,
     cssHeight: height * PAPER_OVERSCAN,
     dpr: pixelRatio,
+    pixelCount: canvas.width * canvas.height,
   };
-  if (paperTextureCache.size >= MAX_PAPER_CACHE_ENTRIES) {
+  while (
+    paperTextureCache.size > 0 &&
+    (paperTextureCache.size >= MAX_PAPER_CACHE_ENTRIES ||
+      paperTextureCachePixels + entry.pixelCount > MAX_PAPER_TEXTURE_PIXELS)
+  ) {
     const oldestKey = paperTextureCache.keys().next().value;
-    if (oldestKey) paperTextureCache.delete(oldestKey);
+    if (oldestKey === undefined) break;
+    const oldest = paperTextureCache.get(oldestKey);
+    if (oldest) paperTextureCachePixels -= oldest.pixelCount;
+    paperTextureCache.delete(oldestKey);
   }
   paperTextureCache.set(key, entry);
+  paperTextureCachePixels += entry.pixelCount;
   return entry;
 }
 
@@ -446,9 +503,11 @@ function getScreenOverlay(
   dpr: number
 ): HTMLCanvasElement | null {
   if (typeof document === "undefined") return null;
-  const pixelRatio = Math.round(clamp(dpr, 1, 3) * 10) / 10;
-  const vignetteBucket = Math.round(clamp(vignette, 0, 1) * 20);
-  const key = `${paletteIndex}:${Math.round(width)}x${Math.round(height)}:${vignetteBucket}:${quality}:${pixelRatio}`;
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) return null;
+  const requestedPixelRatio = Math.round(finiteClamp(dpr, 1, 3, 1) * 10) / 10;
+  const pixelRatio = pixelRatioForBudget(width, height, requestedPixelRatio, MAX_OVERLAY_PIXELS);
+  const vignetteBucket = Math.round(finiteClamp(vignette, 0, 1, 0) * 20);
+  const key = `${paletteIndex}:${width}x${height}:${vignetteBucket}:${quality}:${pixelRatio}`;
   const cached = screenOverlayCache.get(key);
   if (cached) return cached.canvas;
 
@@ -459,8 +518,8 @@ function getScreenOverlay(
   if (!ctx) return null;
   ctx.scale(pixelRatio, pixelRatio);
 
-  // 净压暗强度：vignette 设置 0–1 映射到 0–0.18，避免旧版 0.22–0.29 的"棕滤镜"。
-  const strength = (vignetteBucket / 20) * 0.18;
+  // 轻微压暗只帮助收边，不让整张纸被棕色暗角染色。
+  const strength = (vignetteBucket / 20) * 0.075;
   if (strength > 0.005) {
     const edgeX = Math.max(40, width * 0.052);
     const edgeY = Math.max(40, height * 0.056);
@@ -491,11 +550,24 @@ function getScreenOverlay(
     ctx.fillRect(width - edgeX, 0, edgeX, height);
   }
 
-  if (screenOverlayCache.size >= MAX_OVERLAY_CACHE_ENTRIES) {
+  const entry: ScreenOverlayEntry = {
+    canvas,
+    key,
+    pixelCount: canvas.width * canvas.height,
+  };
+  while (
+    screenOverlayCache.size > 0 &&
+    (screenOverlayCache.size >= MAX_OVERLAY_CACHE_ENTRIES ||
+      screenOverlayCachePixels + entry.pixelCount > MAX_OVERLAY_PIXELS)
+  ) {
     const oldestKey = screenOverlayCache.keys().next().value;
-    if (oldestKey) screenOverlayCache.delete(oldestKey);
+    if (oldestKey === undefined) break;
+    const oldest = screenOverlayCache.get(oldestKey);
+    if (oldest) screenOverlayCachePixels -= oldest.pixelCount;
+    screenOverlayCache.delete(oldestKey);
   }
-  screenOverlayCache.set(key, { canvas, key });
+  screenOverlayCache.set(key, entry);
+  screenOverlayCachePixels += entry.pixelCount;
   return canvas;
 }
 
@@ -538,10 +610,20 @@ export interface HandwrittenPaperOptions {
 
 /** 绘制纸面 + 光场。纸面跟随镜头；光与暗角在屏幕空间合成。 */
 export function drawHandwrittenPaperSurface(options: HandwrittenPaperOptions): void {
-  const { ctx, width, height, palette, camera, scene } = options;
+  const safeWidth = finiteClamp(options.width, 1, 4096, 1);
+  const safeHeight = finiteClamp(options.height, 1, 4096, 1);
+  const safeOptions = {
+    ...options,
+    width: safeWidth,
+    height: safeHeight,
+    glowIntensity: finiteClamp(options.glowIntensity, 0, 1.6, 0),
+    grain: finiteClamp(options.grain, 0, 1, 0),
+    vignette: finiteClamp(options.vignette, 0, 1, 0),
+  };
+  const { ctx, width, height, palette, camera, scene } = safeOptions;
   const quality = options.quality ?? 0;
-  const dpr = clamp(ctx.canvas.width / Math.max(1, width), 1, 3);
-  const texture = getPaperTexture(palette, options.paletteIndex, width, height, dpr);
+  const dpr = finiteClamp(ctx.canvas.width / Math.max(1, width), 1, 3, 1);
+  const texture = getPaperTexture(palette, safeOptions.paletteIndex, width, height, dpr);
 
   ctx.save();
   applyHandwrittenCamera(ctx, camera, scene.paperRotation, width, height);
@@ -555,13 +637,13 @@ export function drawHandwrittenPaperSurface(options: HandwrittenPaperOptions): v
   }
   ctx.restore();
 
-  drawLightLayers(options, quality);
+  drawLightLayers(safeOptions, quality);
   const overlay = getScreenOverlay(
     palette,
-    options.paletteIndex,
+    safeOptions.paletteIndex,
     width,
     height,
-    options.vignette,
+    safeOptions.vignette,
     quality,
     dpr
   );
@@ -570,9 +652,9 @@ export function drawHandwrittenPaperSurface(options: HandwrittenPaperOptions): v
     ctx,
     width,
     height,
-    options.musicTime * 1000,
-    options.grain,
-    options.reducedMotion,
+    Number.isFinite(options.musicTime) ? options.musicTime * 1000 : 0,
+    safeOptions.grain,
+    safeOptions.reducedMotion,
     quality
   );
 }
@@ -585,12 +667,13 @@ function drawLightLayers(options: HandwrittenPaperOptions, quality: number): voi
   const { ctx, width, height, palette, scene, reducedMotion, musicTime } = options;
   if (typeof document === "undefined") return;
 
-  const glow = clamp(options.glowIntensity, 0, 1.6);
+  const glow = finiteClamp(options.glowIntensity, 0, 1.6, 0);
   if (glow <= 0.02) return;
-  const time = musicTime * clamp(options.motionSpeed, 0.15, 2.5);
+  const safeMusicTime = Number.isFinite(musicTime) ? musicTime : 0;
+  const time = safeMusicTime * finiteClamp(options.motionSpeed, 0.15, 2.5, 1);
   const interval = quality >= 2 ? 260 : quality === 1 ? 150 : LIGHT_UPDATE_INTERVAL_MS;
-  const tick = Math.floor((musicTime * 1000) / interval);
-  const key = `${options.paletteIndex}:${Math.round(width)}x${Math.round(height)}`;
+  const tick = Math.floor((safeMusicTime * 1000) / interval);
+  const key = `${options.paletteIndex}:${width}x${height}`;
   const layerScale = quality >= 2 ? 0.36 : quality === 1 ? 0.44 : LIGHT_LAYER_SCALE;
   const layerWidth = Math.max(64, Math.round(width * layerScale));
   const layerHeight = Math.max(64, Math.round(height * layerScale));
@@ -632,8 +715,8 @@ function drawLightLayers(options: HandwrittenPaperOptions, quality: number): voi
       const radius = Math.max(layerWidth, layerHeight) * 0.44;
 
       const sun = lightCtx.createRadialGradient(lx, ly, 0, lx, ly, radius * 0.92);
-      sun.addColorStop(0, withAlpha(palette.lightWarm, clamp(0.17 * glow, 0, 0.3)));
-      sun.addColorStop(0.26, withAlpha(palette.lightWarm, clamp(0.075 * glow, 0, 0.15)));
+      sun.addColorStop(0, withAlpha(palette.lightWarm, clamp(0.075 * glow, 0, 0.14)));
+      sun.addColorStop(0.26, withAlpha(palette.lightWarm, clamp(0.035 * glow, 0, 0.07)));
       sun.addColorStop(1, withAlpha(palette.lightWarm, 0));
       lightCtx.fillStyle = sun;
       lightCtx.fillRect(0, 0, layerWidth, layerHeight);
@@ -648,13 +731,13 @@ function drawLightLayers(options: HandwrittenPaperOptions, quality: number): voi
         ly - radius * 0.16,
         radius * 0.5
       );
-      sun2.addColorStop(0, withAlpha(palette.lightWarm, clamp(0.09 * glow, 0, 0.18)));
+      sun2.addColorStop(0, withAlpha(palette.lightWarm, clamp(0.03 * glow, 0, 0.07)));
       sun2.addColorStop(1, withAlpha(palette.lightWarm, 0));
       lightCtx.fillStyle = sun2;
       lightCtx.fillRect(0, 0, layerWidth, layerHeight);
 
       const core = lightCtx.createRadialGradient(lx, ly, 0, lx, ly, radius * 0.3);
-      core.addColorStop(0, withAlpha(palette.lightWarm, clamp(0.14 * glow, 0, 0.26)));
+      core.addColorStop(0, withAlpha(palette.lightWarm, clamp(0.05 * glow, 0, 0.1)));
       core.addColorStop(1, withAlpha(palette.lightWarm, 0));
       lightCtx.save();
       lightCtx.translate(lx, ly);
@@ -670,8 +753,8 @@ function drawLightLayers(options: HandwrittenPaperOptions, quality: number): voi
       lightCtx.rotate(-0.42);
       lightCtx.scale(3.2, 0.34);
       const streak = lightCtx.createRadialGradient(0, 0, 0, 0, 0, radius * 0.72);
-      streak.addColorStop(0, withAlpha(palette.lightWarm, clamp(0.09 * glow, 0, 0.18)));
-      streak.addColorStop(0.55, withAlpha(palette.lightWarm, clamp(0.03 * glow, 0, 0.07)));
+      streak.addColorStop(0, withAlpha(palette.lightWarm, clamp(0.025 * glow, 0, 0.05)));
+      streak.addColorStop(0.55, withAlpha(palette.lightWarm, clamp(0.01 * glow, 0, 0.025)));
       streak.addColorStop(1, withAlpha(palette.lightWarm, 0));
       lightCtx.fillStyle = streak;
       lightCtx.fillRect(-radius, -radius, radius * 2, radius * 2);
@@ -693,7 +776,7 @@ function drawLightLayers(options: HandwrittenPaperOptions, quality: number): voi
             height * 0.5 * scaleY
           );
           band.addColorStop(0, withAlpha(palette.lightWarm, 0));
-          band.addColorStop(0.5, withAlpha(palette.lightWarm, clamp(0.05 * glow, 0, 0.1)));
+          band.addColorStop(0.5, withAlpha(palette.lightWarm, clamp(0.018 * glow, 0, 0.04)));
           band.addColorStop(1, withAlpha(palette.lightWarm, 0));
           lightCtx.fillStyle = band;
           lightCtx.fillRect(
@@ -717,8 +800,8 @@ function drawLightLayers(options: HandwrittenPaperOptions, quality: number): voi
         shadeY,
         shadeRadius
       );
-      shadeGradient.addColorStop(0, withAlpha(palette.shadow, 0.1));
-      shadeGradient.addColorStop(0.55, withAlpha(palette.shadow, 0.045));
+      shadeGradient.addColorStop(0, withAlpha(palette.shadow, 0.045));
+      shadeGradient.addColorStop(0.55, withAlpha(palette.shadow, 0.02));
       shadeGradient.addColorStop(1, withAlpha(palette.shadow, 0));
       shadeCtx.fillStyle = shadeGradient;
       shadeCtx.fillRect(0, 0, layerWidth, layerHeight);
@@ -762,14 +845,18 @@ export function drawHandwrittenDust(
   paused: boolean,
   quality = 0
 ): void {
-  const glow = clamp(intensity, 0, 1.6);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) return;
+  const glow = finiteClamp(intensity, 0, 1.6, 0);
   if (glow <= 0.05) return;
   const sprites = getBokehSprites(palette);
   if (!sprites) return;
-  const time = reducedMotion || paused ? 0 : musicTime * clamp(motionSpeed, 0.15, 2.5);
+  const time =
+    reducedMotion || paused
+      ? 0
+      : finiteClamp(musicTime, 0, 1e9, 0) * finiteClamp(motionSpeed, 0.15, 2.5, 1);
   const maxDim = Math.max(width, height);
-  const moteCount = quality >= 2 ? 10 : quality === 1 ? 18 : 28;
-  const bokehCount = quality >= 1 ? 2 : 4;
+  const moteCount = quality >= 2 ? 4 : quality === 1 ? 8 : 14;
+  const bokehCount = quality >= 2 ? 0 : quality === 1 ? 1 : 2;
 
   ctx.save();
   ctx.globalCompositeOperation = "screen";
@@ -783,9 +870,10 @@ export function drawHandwrittenDust(
     const x = baseX + Math.sin(time * 0.23 + index) * (8 + depth * 16) + drift * 0.35;
     const y = baseY - ((drift * 0.5 + depth * 180) % (height + 160)) + 80;
     const size = (1.4 + depth * 3.4) * (0.7 + glow * 0.4);
-    const alpha = (0.09 + depth * 0.14) * glow * (0.65 + Math.sin(time * 0.9 + index * 1.7) * 0.35);
+    const alpha =
+      (0.035 + depth * 0.06) * glow * (0.75 + Math.sin(time * 0.9 + index * 1.7) * 0.25);
     if (alpha <= 0.01) continue;
-    ctx.globalAlpha = clamp(alpha, 0, 0.34);
+    ctx.globalAlpha = clamp(alpha, 0, 0.12);
     ctx.drawImage(sprites.warm, x - size * 2, y - size * 2, size * 4, size * 4);
   }
 
@@ -795,7 +883,7 @@ export function drawHandwrittenDust(
       const x = stableRandom(seed, "x") * width + Math.sin(time * 0.07 + index) * 40;
       const y = stableRandom(seed, "y") * height + Math.cos(time * 0.05 + index) * 26;
       const size = maxDim * (0.05 + stableRandom(seed, "size") * 0.09);
-      ctx.globalAlpha = 0.045 * glow;
+      ctx.globalAlpha = 0.012 * glow;
       ctx.drawImage(sprites.warm, x - size, y - size, size * 2, size * 2);
     }
   }
@@ -813,9 +901,10 @@ export function drawHandwrittenLightLeak(
   progress: number,
   strength: number
 ): void {
-  const clamped = clamp(progress, 0, 1);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) return;
+  const clamped = finiteClamp(progress, 0, 1, 0);
   if (clamped <= 0 || clamped >= 1) return;
-  const coverage = Math.sin(Math.PI * clamped) * clamp(strength, 0, 1);
+  const coverage = Math.sin(Math.PI * clamped) * finiteClamp(strength, 0, 1, 0);
   if (coverage <= 0.01) return;
   const x = width * (-0.25 + clamped * 1.5);
   const radius = Math.max(width, height) * 0.72;
@@ -826,15 +915,15 @@ export function drawHandwrittenLightLeak(
   ctx.rotate(-0.32);
   ctx.scale(1.7, 0.85);
   const leak = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
-  leak.addColorStop(0, withAlpha(palette.lightWarm, 0.3 * coverage));
-  leak.addColorStop(0.45, withAlpha(palette.lightWarm, 0.09 * coverage));
+  leak.addColorStop(0, withAlpha(palette.lightWarm, 0.12 * coverage));
+  leak.addColorStop(0.45, withAlpha(palette.lightWarm, 0.04 * coverage));
   leak.addColorStop(1, withAlpha(palette.lightWarm, 0));
   ctx.fillStyle = leak;
   ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
   ctx.restore();
 }
 
-function buildGrainTile(): HTMLCanvasElement | null {
+function buildGrainTile(frameIndex: number): HTMLCanvasElement | null {
   if (typeof document === "undefined") return null;
   try {
     const canvas = document.createElement("canvas");
@@ -844,12 +933,13 @@ function buildGrainTile(): HTMLCanvasElement | null {
     if (!ctx) return null;
 
     const image = ctx.createImageData(GRAIN_TILE_SIZE, GRAIN_TILE_SIZE);
+    const random = createRandom(hashHandwrittenSeed(`paper-grain:v1:${frameIndex}`));
     for (let index = 0; index < image.data.length; index += 4) {
-      const value = Math.floor(Math.random() * 255);
+      const value = Math.floor(random() * 255);
       image.data[index] = value;
       image.data[index + 1] = value;
       image.data[index + 2] = value;
-      image.data[index + 3] = Math.floor(Math.random() * 12);
+      image.data[index + 3] = Math.floor(random() * 12);
     }
     ctx.putImageData(image, 0, 0);
     return canvas;
@@ -865,7 +955,7 @@ function getGrainPatterns(ctx: CanvasRenderingContext2D): CanvasPattern[] | null
   if (!grainTiles) {
     const built: HTMLCanvasElement[] = [];
     for (let index = 0; index < GRAIN_TILE_FRAMES; index += 1) {
-      const tile = buildGrainTile();
+      const tile = buildGrainTile(index);
       if (!tile) return null;
       built.push(tile);
     }
@@ -892,10 +982,11 @@ function drawFilmGrain(
   const patterns = getGrainPatterns(ctx);
   if (!patterns?.length) return;
 
-  const frame = reducedMotion ? 0 : Math.floor(timeMs / GRAIN_INTERVAL_MS) % patterns.length;
+  const tick = Number.isFinite(timeMs) ? Math.floor(timeMs / GRAIN_INTERVAL_MS) : 0;
+  const frame = reducedMotion ? 0 : ((tick % patterns.length) + patterns.length) % patterns.length;
   ctx.save();
   ctx.globalCompositeOperation = "overlay";
-  ctx.globalAlpha = clamp(intensity * (quality === 1 ? 0.7 : 1), 0, 0.4);
+  ctx.globalAlpha = clamp(intensity * (quality === 1 ? 0.24 : 0.32), 0, 0.12);
   ctx.fillStyle = patterns[frame]!;
   ctx.fillRect(0, 0, width, height);
   ctx.restore();
@@ -920,11 +1011,28 @@ function buildBokehSprite(color: string): HTMLCanvasElement | null {
 function getBokehSprites(
   palette: HandwrittenPalette
 ): { warm: HTMLCanvasElement; dark: HTMLCanvasElement } | null {
-  if (!bokehSpriteCache) {
-    const warm = buildBokehSprite(palette.lightWarm);
-    const dark = buildBokehSprite(palette.shadow);
-    if (!warm || !dark) return null;
-    bokehSpriteCache = { warm, dark };
+  const key = `${palette.lightWarm}|${palette.shadow}`;
+  const cached = bokehSpriteCache.get(key);
+  if (cached) {
+    bokehSpriteCache.delete(key);
+    bokehSpriteCache.set(key, cached);
+    return cached;
   }
-  return bokehSpriteCache;
+
+  const warm = buildBokehSprite(palette.lightWarm);
+  const dark = buildBokehSprite(palette.shadow);
+  if (warm && dark) {
+    const sprites = { warm, dark };
+    if (bokehSpriteCache.size >= MAX_BOKEH_SPRITE_PALETTES) {
+      const oldestKey = bokehSpriteCache.keys().next().value;
+      if (oldestKey !== undefined) bokehSpriteCache.delete(oldestKey);
+    }
+    bokehSpriteCache.set(key, sprites);
+    return sprites;
+  }
+
+  if (!warm || !dark) {
+    return null;
+  }
+  return { warm, dark };
 }

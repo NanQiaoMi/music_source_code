@@ -87,9 +87,13 @@ function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
 }
 
+function safeScaleBoost(value: number | undefined): number {
+  return Number.isFinite(value) && value! > 0 ? Math.min(value!, 2.5) : 1;
+}
+
 /** 单元书写进度：纯函数，便于测试时间边界。 */
 export function resolveWritingProgress(start: number, end: number, musicTime: number): number {
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return 0;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || !Number.isFinite(musicTime)) return 0;
   const duration = end - start;
   if (duration <= 0.0001) return musicTime >= end ? 1 : 0;
   const raw = clamp((musicTime - start) / duration, 0, 1);
@@ -111,7 +115,8 @@ function glyphJitter(
     dx: (stableRandom(seed, "glyph-dx") - 0.5) * fontSize * 0.02,
     dy: (stableRandom(seed, "glyph-dy") - 0.5) * fontSize * 0.03,
     rotation: (stableRandom(seed, "glyph-rot") - 0.5) * 0.022,
-    scale: 0.94 + stableRandom(seed, "glyph-scale") * 0.12,
+    // Keep hand jitter inside the reserved advance cell; emphasis scaleBoost owns the expansion.
+    scale: 0.94 + stableRandom(seed, "glyph-scale") * 0.06,
   };
 }
 
@@ -136,11 +141,17 @@ interface GlyphSprite {
   /** CSS 像素下的尺寸（drawImage 目标尺寸） */
   width: number;
   height: number;
+  /** 离屏画布像素量，用于限制长期缓存的显存占用。 */
+  pixelCount: number;
   key: string;
 }
 
 const glyphSpriteCache = new Map<string, GlyphSprite>();
 const MAX_GLYPH_SPRITES = 520;
+const MAX_GLYPH_CACHE_PIXELS = 18_000_000;
+const MAX_GLYPH_SPRITE_PIXELS = 1_500_000;
+const MAX_GLYPH_SPRITE_DIMENSION = 4096;
+let glyphSpriteCachePixels = 0;
 
 /**
  * 字形 sprite：每个字只烘焙一次，内含墨积、边缘渗墨、干笔飞白与三叠印笔压。
@@ -156,24 +167,50 @@ function getGlyphSprite(
   style: GlyphStyle,
   pixelRatio: number
 ): GlyphSprite | null {
-  if (typeof document === "undefined" || fontSize <= 0 || !text) return null;
-  const spriteScale = fontSize > 120 ? 1 : clamp(Math.round(pixelRatio), 1, 2);
-  const key = `${style}|${text}|${Math.round(fontSize * 2) / 2}|${fontFamily}|${color}|${spriteScale}`;
+  if (
+    typeof document === "undefined" ||
+    !Number.isFinite(fontSize) ||
+    fontSize <= 0 ||
+    fontSize > 512 ||
+    !text
+  ) {
+    return null;
+  }
+  const safePixelRatio = Number.isFinite(pixelRatio) ? clamp(Math.round(pixelRatio), 1, 2) : 1;
+  const spriteScale = fontSize > 120 ? 1 : safePixelRatio;
+  // Baking uses the exact CSS font size below, so the key must preserve that exact input too.
+  const key = `${style}|${text}|${fontSize}|${fontFamily}|${color}|${spriteScale}`;
   const cached = glyphSpriteCache.get(key);
-  if (cached) return cached;
+  if (cached) {
+    glyphSpriteCache.delete(key);
+    glyphSpriteCache.set(key, cached);
+    return cached;
+  }
 
   const pad = Math.ceil(fontSize * 0.22);
   const measure = document.createElement("canvas");
   const measureCtx = measure.getContext("2d");
   if (!measureCtx) return null;
   measureCtx.font = `500 ${fontSize}px ${fontFamily}`;
-  const textWidth = Math.max(1, Math.ceil(measureCtx.measureText(text).width));
+  const measuredWidth = measureCtx.measureText(text).width;
+  if (!Number.isFinite(measuredWidth) || measuredWidth <= 0 || measuredWidth > 1024) return null;
+  const textWidth = Math.max(1, Math.ceil(measuredWidth));
   const width = Math.ceil(textWidth + pad * 2);
   const height = Math.ceil(fontSize * 1.42 + pad * 2);
+  const pixelWidth = Math.max(2, Math.ceil(width * spriteScale));
+  const pixelHeight = Math.max(2, Math.ceil(height * spriteScale));
+  const pixelCount = pixelWidth * pixelHeight;
+  if (
+    pixelWidth > MAX_GLYPH_SPRITE_DIMENSION ||
+    pixelHeight > MAX_GLYPH_SPRITE_DIMENSION ||
+    pixelCount > MAX_GLYPH_SPRITE_PIXELS
+  ) {
+    return null;
+  }
 
   const canvas = document.createElement("canvas");
-  canvas.width = Math.max(2, Math.ceil(width * spriteScale));
-  canvas.height = Math.max(2, Math.ceil(height * spriteScale));
+  canvas.width = pixelWidth;
+  canvas.height = pixelHeight;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   ctx.scale(spriteScale, spriteScale);
@@ -187,7 +224,7 @@ function getGlyphSprite(
     // 1) 边缘渗墨：只在这一步用 shadowBlur（离屏一次性），运行时零阴影。
     ctx.save();
     ctx.shadowColor = withAlpha(color, 0.55);
-    ctx.shadowBlur = Math.max(1.1, fontSize * 0.032);
+    ctx.shadowBlur = Math.max(0.75, fontSize * 0.018);
     ctx.fillStyle = color;
     ctx.fillText(text, centerX, centerY);
     ctx.restore();
@@ -195,15 +232,13 @@ function getGlyphSprite(
     // 2) 主笔 + 三叠印笔压（偏移、低透明度重描）。
     ctx.fillStyle = color;
     ctx.fillText(text, centerX, centerY);
-    ctx.globalAlpha = 0.28;
+    ctx.globalAlpha = 0.12;
     ctx.fillText(text, centerX + fontSize * 0.02, centerY + fontSize * 0.02);
-    ctx.globalAlpha = 0.14;
-    ctx.fillText(text, centerX - fontSize * 0.015, centerY - fontSize * 0.018);
     ctx.globalAlpha = 1;
 
     // 3) 墨积：随机加深的墨点，让字内部有浓淡而不是实心色块。
     ctx.globalCompositeOperation = "source-atop";
-    for (let index = 0; index < 5; index += 1) {
+    for (let index = 0; index < 3; index += 1) {
       const poolX = centerX + (stableRandom(text, `pool-x-${index}`) - 0.5) * width * 0.78;
       const poolY = centerY + (stableRandom(text, `pool-y-${index}`) - 0.5) * fontSize * 0.9;
       const radius = fontSize * (0.015 + stableRandom(text, `pool-r-${index}`) * 0.035);
@@ -218,18 +253,18 @@ function getGlyphSprite(
 
     // 4) 干笔飞白：在墨迹上"刮"出纸色小点与细线。
     ctx.globalCompositeOperation = "destination-out";
-    for (let index = 0; index < 16; index += 1) {
+    for (let index = 0; index < 9; index += 1) {
       const spotX = centerX + (stableRandom(text, `dry-x-${index}`) - 0.5) * width * 0.86;
       const spotY = centerY + (stableRandom(text, `dry-y-${index}`) - 0.5) * fontSize * 1.0;
       const radius = fontSize * (0.006 + stableRandom(text, `dry-r-${index}`) * 0.018);
-      ctx.globalAlpha = 0.1 + stableRandom(text, `dry-a-${index}`) * 0.22;
+      ctx.globalAlpha = 0.07 + stableRandom(text, `dry-a-${index}`) * 0.14;
       ctx.beginPath();
       ctx.arc(spotX, spotY, radius, 0, TAU);
       ctx.fill();
     }
     ctx.lineCap = "round";
-    for (let index = 0; index < 4; index += 1) {
-      ctx.globalAlpha = 0.07 + stableRandom(text, `streak-a-${index}`) * 0.1;
+    for (let index = 0; index < 2; index += 1) {
+      ctx.globalAlpha = 0.04 + stableRandom(text, `streak-a-${index}`) * 0.07;
       ctx.strokeStyle = "rgba(0, 0, 0, 1)";
       ctx.lineWidth = fontSize * (0.008 + stableRandom(text, `streak-w-${index}`) * 0.018);
       const startX = centerX + (stableRandom(text, `streak-x-${index}`) - 0.5) * width * 0.7;
@@ -247,15 +282,15 @@ function getGlyphSprite(
     ctx.fillStyle = color;
     ctx.globalAlpha = 0.82;
     ctx.fillText(text, centerX, centerY);
-    ctx.globalAlpha = 0.36;
+    ctx.globalAlpha = 0.18;
     ctx.fillText(text, centerX + fontSize * 0.012, centerY - fontSize * 0.012);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "destination-out";
-    for (let index = 0; index < 20; index += 1) {
+    for (let index = 0; index < 12; index += 1) {
       const spotX = centerX + (stableRandom(text, `pencil-x-${index}`) - 0.5) * width * 0.94;
       const spotY = centerY + (stableRandom(text, `pencil-y-${index}`) - 0.5) * fontSize;
       const radius = fontSize * (0.008 + stableRandom(text, `pencil-r-${index}`) * 0.02);
-      ctx.globalAlpha = 0.16 + stableRandom(text, `pencil-a-${index}`) * 0.25;
+      ctx.globalAlpha = 0.1 + stableRandom(text, `pencil-a-${index}`) * 0.18;
       ctx.beginPath();
       ctx.arc(spotX, spotY, radius, 0, TAU);
       ctx.fill();
@@ -264,9 +299,19 @@ function getGlyphSprite(
     ctx.globalAlpha = 1;
   }
 
-  const sprite: GlyphSprite = { canvas, width, height, key };
-  if (glyphSpriteCache.size > MAX_GLYPH_SPRITES) glyphSpriteCache.clear();
+  const sprite: GlyphSprite = { canvas, width, height, pixelCount, key };
+  while (
+    glyphSpriteCache.size >= MAX_GLYPH_SPRITES ||
+    glyphSpriteCachePixels + pixelCount > MAX_GLYPH_CACHE_PIXELS
+  ) {
+    const oldestKey = glyphSpriteCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    const oldest = glyphSpriteCache.get(oldestKey);
+    if (oldest) glyphSpriteCachePixels -= oldest.pixelCount;
+    glyphSpriteCache.delete(oldestKey);
+  }
   glyphSpriteCache.set(key, sprite);
+  glyphSpriteCachePixels += pixelCount;
   return sprite;
 }
 
@@ -283,6 +328,17 @@ function drawInkGlyph(
   const { palette, fontFamily, musicTime, mode } = options;
   const quality = options.quality ?? 0;
   const fontSize = glyph.fontSize;
+  if (
+    !Number.isFinite(fontSize) ||
+    fontSize <= 0 ||
+    fontSize > 512 ||
+    !Number.isFinite(glyph.x) ||
+    !Number.isFinite(glyph.y) ||
+    !Number.isFinite(glyph.width) ||
+    glyph.width <= 0
+  ) {
+    return;
+  }
   const jitter = glyphJitter(glyph.seed, fontSize);
   const inkColor = options.inkColor ?? palette.ink;
   const density = clamp(options.inkDensity ?? 1, 0.8, 1.15);
@@ -292,7 +348,7 @@ function drawInkGlyph(
   const justFinished = mode === "active" && fullyWritten && finishedAge >= 0 && finishedAge < 0.32;
   const settling = mode === "active" && finishedAge >= 0 && finishedAge < SETTLE_SECONDS;
   const settleScale = settling ? 1.012 - (finishedAge / SETTLE_SECONDS) * 0.012 : 1;
-  const boost = glyph.scaleBoost ?? 1;
+  const boost = safeScaleBoost(glyph.scaleBoost);
 
   ctx.save();
   ctx.translate(glyph.x + glyph.width * 0.5 + jitter.dx, glyph.y + jitter.dy);
@@ -417,12 +473,17 @@ function buildEmphasisBox(
 ): EmphasisBox {
   const first = glyphs[start]!;
   const last = glyphs[end]!;
+  const firstScale = safeScaleBoost(first.scaleBoost);
+  const lastScale = safeScaleBoost(last.scaleBoost);
+  const left = first.x + (first.width - first.width * firstScale) * 0.5;
+  const right = last.x + (last.width + last.width * lastScale) * 0.5;
+  const height = Math.max(first.fontSize * firstScale, last.fontSize * lastScale);
   return {
-    x: first.x,
+    x: left,
     y: (first.y + last.y) * 0.5,
-    width: last.x + last.width - first.x,
-    height: Math.max(first.fontSize, last.fontSize),
-    fontSize: Math.max(first.fontSize, last.fontSize),
+    width: right - left,
+    height,
+    fontSize: height,
     rotation: glyphJitter(first.seed, first.fontSize).rotation,
   };
 }

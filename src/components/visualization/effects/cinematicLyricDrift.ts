@@ -44,6 +44,25 @@ import {
 } from "./lyricFilmLyrics";
 import { resolveLyricFilmCreditsFrame, segmentLyricFilmGraphemes } from "./lyricFilmComposition";
 import {
+  layoutHandwrittenPlainText,
+  prepareHandwrittenUnits,
+  wrapHandwrittenPhrase,
+  type HandwrittenLayoutLine as PlainTextLayoutLine,
+} from "./handwrittenLayout";
+import {
+  blendHandwrittenCamera,
+  buildHandwrittenSnapshotRenderKey,
+  canFitHandwrittenVerticalColumn,
+  resolveHandwrittenReducedMotionReveal,
+  resolveHandwrittenReducedMotionShot,
+  resolveHandwrittenRevealOpacity,
+  resolveHandwrittenRowMode,
+  resolveHandwrittenSnapshotTime,
+  resolveHandwrittenTranslationTime,
+  resolveHandwrittenTransitionFrame,
+  shouldRenderHandwrittenOutgoingLive,
+} from "./handwrittenMotion";
+import {
   resolveHandwrittenFont,
   resolveHandwrittenPalette,
   withAlpha,
@@ -85,8 +104,8 @@ interface TransitionSnapshot {
   canvas: HTMLCanvasElement;
   width: number;
   height: number;
-  /** 抓取快照时的音乐时间：偏离当前时间太多就重抓，保证 seek 后画面正确 */
-  musicTime: number;
+  /** Stable absolute music time used to render the frozen outgoing page. */
+  canonicalMusicTime: number;
 }
 
 interface HandwrittenRuntimeState extends LyricPlaybackClockState {
@@ -129,6 +148,8 @@ interface ContentFrame {
   settings: HandwrittenSettings;
   reducedMotion: boolean;
   quality: QualityTier;
+  /** Snapshot frames contain only this outgoing shot's lyrics, even at its final boundary. */
+  restrictLyricsToShot?: boolean;
   heroFontSize: number;
   scene: HandwrittenSceneConfig;
   title: string;
@@ -146,6 +167,7 @@ interface HandwrittenLayoutItem {
   width: number;
   start: number;
   end: number;
+  scaleBoost?: number;
 }
 
 interface HandwrittenLayoutLine {
@@ -182,6 +204,21 @@ interface MeasuredText {
   graphemes: string[];
   widths: number[];
   totalWidth: number;
+}
+
+interface HandwrittenCaptionBlock {
+  text: string;
+  lines: PlainTextLayoutLine[];
+}
+
+interface HandwrittenCaptionLayout {
+  blocks: HandwrittenCaptionBlock[];
+  fontSize: number;
+  lineHeight: number;
+  blockGap: number;
+  gap: number;
+  contentHeight: number;
+  reservedHeight: number;
 }
 
 /** 装饰绘制只需要这些字段，待机画面不必伪造完整的 ContentFrame。 */
@@ -413,7 +450,7 @@ function measureGraphemeWidths(
   fontFamily: string,
   fontSize: number
 ): MeasuredText {
-  const key = `${Math.round(fontSize * 10)}|${fontFamily}|${text}`;
+  const key = [fontSize, fontFamily, text].join("|");
   const cached = state.measureCache.get(key);
   if (cached) return cached;
 
@@ -442,7 +479,7 @@ function measureTextWidth(
   fontFamily: string,
   fontSize: number
 ): number {
-  const key = `w|${Math.round(fontSize * 10)}|${fontFamily}|${text}`;
+  const key = ["w", fontSize, fontFamily, text].join("|");
   const cached = state.measureCache.get(key);
   if (cached) return cached.totalWidth;
 
@@ -456,20 +493,9 @@ function measureTextWidth(
   return width;
 }
 
-/** 行首禁则：中文标点不能落到下一行行首，否则像排版错误的印刷品。 */
-function startsWithClosingPunctuation(text: string): boolean {
-  return /^[\u3001\u3002\uff01\uff1f\uff0c\uff1b\uff1a,.!?;:)\]}>\u300b\u3009\u300f\u201d\u2019\u2026\u2014]/u.test(
-    text
-  );
-}
-
-function endsWithOpeningPunctuation(text: string): boolean {
-  return /[([{\u3010\u300a\u300c\u300e\u201c\u2018]$/u.test(text);
-}
-
 /**
- * 手写排版：按行宽贪心断行，保留每个字词的时间戳；比通用排版更允许
- * 「一行到底」的手写节奏，也不强制把短句拆成两行。
+ * 手写排版：按实测字宽平衡词组，强调字组的放大宽度预先占位，
+ * 超宽英文词才拆到 grapheme，原始 LRC 时间区间随单元一起保留。
  */
 function layoutHandwrittenText(
   state: HandwrittenRuntimeState,
@@ -478,22 +504,28 @@ function layoutHandwrittenText(
   shot: LyricFilmShot,
   fontFamily: string,
   fontSize: number,
-  maxWidth: number
+  maxWidth: number,
+  emphasis: { unitIndex: number; unitCount: number; scaleBoost: number } | null = null
 ): HandwrittenLineLayout {
-  const cacheKey = [shot.id, row.id, Math.round(maxWidth), Math.round(fontSize), fontFamily].join(
-    "|"
-  );
+  const cacheKey = [
+    shot.id,
+    row.id,
+    row.text,
+    row.startTime,
+    row.revealEndTime,
+    row.lineIndex,
+    maxWidth,
+    fontSize,
+    fontFamily,
+    emphasis ? [emphasis.unitIndex, emphasis.unitCount, emphasis.scaleBoost].join(":") : "none",
+  ].join("|");
   const cached = state.layoutCache.get(cacheKey);
   if (cached) return cached;
 
   const timedUnits = estimateLineUnits(row.text, row.startTime, row.revealEndTime, row.lineIndex);
-  let resolvedFont = fontSize;
-  let items: HandwrittenLayoutItem[] = timedUnits.map((unit) => ({
-    text: unit.text,
-    width: measureTextWidth(state, ctx, unit.text, fontFamily, resolvedFont),
-    start: unit.start,
-    end: unit.end,
-  }));
+  const items = prepareHandwrittenUnits(timedUnits, maxWidth, (text) =>
+    measureTextWidth(state, ctx, text, fontFamily, fontSize)
+  );
   if (items.length === 0) {
     const empty: HandwrittenLineLayout = {
       lines: [],
@@ -505,52 +537,16 @@ function layoutHandwrittenText(
     return empty;
   }
 
-  const widestItem = items.reduce((widest, item) => Math.max(widest, item.width), 0);
-  if (widestItem > maxWidth) {
-    resolvedFont = Math.max(MIN_FONT_SIZE, (fontSize * maxWidth) / widestItem);
-    items = timedUnits.map((unit) => ({
-      text: unit.text,
-      width: measureTextWidth(state, ctx, unit.text, fontFamily, resolvedFont),
-      start: unit.start,
-      end: unit.end,
-    }));
-  }
-
-  const lines: HandwrittenLayoutLine[] = [];
-  let currentItems: HandwrittenLayoutItem[] = [];
-  let currentWidth = 0;
-
-  for (const item of items) {
-    const wouldOverflow = currentWidth + item.width > maxWidth && currentItems.length > 0;
-    const keepWithPrevious =
-      startsWithClosingPunctuation(item.text) ||
-      endsWithOpeningPunctuation(currentItems[currentItems.length - 1]?.text ?? "");
-    if (wouldOverflow && !keepWithPrevious) {
-      lines.push({ items: currentItems, width: currentWidth, y: 0 });
-      currentItems = [];
-      currentWidth = 0;
-    }
-    currentItems.push(item);
-    currentWidth += item.width;
-  }
-  if (currentItems.length > 0) lines.push({ items: currentItems, width: currentWidth, y: 0 });
-
-  // 避免「最后一行只剩一个字」的孤字：整句只超出一点点时并回一行。
-  if (lines.length > 1 && lines[lines.length - 1]!.items.length === 1) {
-    const mergedWidth = items.reduce((sum, item) => sum + item.width, 0);
-    if (mergedWidth <= maxWidth * 1.12) {
-      lines.length = 0;
-      lines.push({ items: [...items], width: mergedWidth, y: 0 });
-    }
-  }
-
-  const lineHeight = resolvedFont * 1.36;
+  const lines: HandwrittenLayoutLine[] = wrapHandwrittenPhrase(items, maxWidth, emphasis).map(
+    (line) => ({ ...line, y: 0 })
+  );
+  const lineHeight = fontSize * 1.36;
   const totalHeight = lines.length * lineHeight;
   lines.forEach((line, index) => {
     line.y = (index - (lines.length - 1) / 2) * lineHeight;
   });
 
-  const layout: HandwrittenLineLayout = { lines, fontSize: resolvedFont, lineHeight, totalHeight };
+  const layout: HandwrittenLineLayout = { lines, fontSize, lineHeight, totalHeight };
   if (state.layoutCache.size > MAX_LAYOUT_CACHE) state.layoutCache.clear();
   state.layoutCache.set(cacheKey, layout);
   return layout;
@@ -594,59 +590,17 @@ function buildGlyph(
   return { text, x, y, width, fontSize, start, end, seed, reveal };
 }
 
-/** 镜头编号 / 页面页脚：像手账一样在角落写一行小字。 */
-function drawPageNote(
-  ctx: CanvasRenderingContext2D,
-  frame: ContentFrame,
-  text: string,
-  x: number,
-  y: number,
-  fontSize: number,
-  alpha: number,
-  align: "left" | "right"
-): void {
-  if (alpha <= 0.01 || !text) return;
-  const measured = measureGraphemeWidths(frame.state, ctx, text, frame.fontFamily, fontSize);
-  let cursor = align === "right" ? x - measured.totalWidth : x;
-  const glyphs = measured.graphemes.map((grapheme, index) => {
-    const width = measured.widths[index] ?? 0;
-    const glyph = buildGlyph(
-      grapheme,
-      cursor,
-      y,
-      width,
-      fontSize,
-      0,
-      1,
-      `${frame.shot.seed}:note:${index}:${grapheme}`,
-      1
-    );
-    cursor += width;
-    return glyph;
-  });
-  drawHandwrittenInkLine(glyphs, {
-    pixelRatio: frame.pixelRatio,
-
-    ctx,
-    palette: frame.palette,
-    fontFamily: frame.fontFamily,
-    musicTime: frame.musicTime,
-    mode: "active",
-    alpha,
-    tilt: 0,
-    centerX: align === "right" ? x - measured.totalWidth * 0.5 : x + measured.totalWidth * 0.5,
-    centerY: y,
-    glow: 0,
-    reducedMotion: true,
-    emphasis: null,
-    inkColor: withAlpha(frame.palette.ink, 0.7),
-    quality: frame.quality,
-  });
-}
-
-function rowMode(groupIndex: number, focusGroupIndex: number): InkMode {
-  if (groupIndex === focusGroupIndex) return "active";
-  return groupIndex < focusGroupIndex ? "past" : "future";
+function rowMode(
+  groupIndex: number,
+  focusGroupIndex: number,
+  program: LyricFilmProgram,
+  musicTime: number
+): InkMode {
+  return resolveHandwrittenRowMode(
+    musicTime,
+    program.lineGroups[groupIndex]?.start ?? Infinity,
+    program.lineGroups[focusGroupIndex]?.start ?? Infinity
+  );
 }
 
 /** 短中文句子是否适合竖排：2–8 个字符且以中日韩文字为主。 */
@@ -665,11 +619,13 @@ function drawVerticalColumn(
   ctx: CanvasRenderingContext2D,
   row: LyricFilmLyricRow,
   scene: HandwrittenSceneConfig,
-  heroFontSize: number
-): void {
+  heroFontSize: number,
+  reservedBottomSpace: number
+): number | null {
   const { shot, musicTime, width, height, fontFamily, palette, reducedMotion } = frame;
+  const mode = resolveHandwrittenRowMode(musicTime, row.startTime, row.startTime);
   const units = estimateLineUnits(row.text, row.startTime, row.revealEndTime, row.lineIndex);
-  if (units.length === 0) return;
+  if (units.length === 0) return null;
 
   interface VerticalUnit {
     text: string;
@@ -688,9 +644,11 @@ function drawVerticalColumn(
       });
     });
   }
-  if (verticalUnits.length === 0) return;
+  if (verticalUnits.length === 0) return null;
 
-  const maxColumnHeight = height * 0.72;
+  const safeTop = height * 0.12;
+  const safeBottom = height * 0.88 - reservedBottomSpace;
+  const maxColumnHeight = Math.max(0, safeBottom - safeTop);
   const fontSize = clamp(
     Math.min(heroFontSize * 0.94, maxColumnHeight / (verticalUnits.length * 1.06)),
     18,
@@ -710,8 +668,8 @@ function drawVerticalColumn(
   );
   const top = clamp(
     centerY - columnHeight / 2,
-    height * 0.12,
-    Math.max(height * 0.12, height * 0.88 - columnHeight)
+    safeTop,
+    Math.max(safeTop, safeBottom - columnHeight)
   );
   const glyphs = verticalUnits.map((unit, index) =>
     buildGlyph(
@@ -723,7 +681,7 @@ function drawVerticalColumn(
       unit.start,
       unit.end,
       `${shot.seed}:${row.id}:v:${index}:${unit.text}`,
-      reducedMotion ? 1 : undefined
+      resolveHandwrittenReducedMotionReveal(reducedMotion, mode)
     )
   );
 
@@ -757,7 +715,7 @@ function drawVerticalColumn(
     palette,
     fontFamily,
     musicTime,
-    mode: "active",
+    mode,
     alpha: frame.alpha,
     tilt: scene.tilt * 0.5,
     centerX,
@@ -771,6 +729,7 @@ function drawVerticalColumn(
     quality: frame.quality,
     timeMs: frame.timeMs,
   });
+  return top + columnHeight;
 }
 
 /**
@@ -782,7 +741,10 @@ function drawLyricRows(frame: ContentFrame, ctx: CanvasRenderingContext2D): void
     frame;
   if (shot.kind !== "lyrics") return;
 
-  const rows = resolveLyricFilmLyricRows(program, shot, musicTime);
+  const resolvedRows = resolveLyricFilmLyricRows(program, shot, musicTime);
+  const rows = frame.restrictLyricsToShot
+    ? resolvedRows.filter((row) => shot.lineGroupIndices.includes(row.groupIndex))
+    : resolvedRows;
   if (rows.length === 0) return;
 
   const shotGroups = [...new Set(shot.lineGroupIndices)].sort((a, b) => a - b);
@@ -795,30 +757,68 @@ function drawLyricRows(frame: ContentFrame, ctx: CanvasRenderingContext2D): void
 
   const focusRows = rows.filter((row) => row.groupIndex === focusGroupIndex);
   const activeText = focusRows[0]?.text ?? rows[0]?.text ?? "";
-  const heroFontSize = resolveHeroFontSize(frame.settings, width, height, scene);
+  let heroFontSize = resolveHeroFontSize(frame.settings, width, height, scene);
   const maxWidth = Math.max(120, Math.min(width * scene.maxWidthRatio, width * 0.9));
   const centerX = clamp(scene.anchorX * width, maxWidth / 2 + 8, width - maxWidth / 2 - 8);
+  let translationLayout = resolveTranslationLayout(frame, ctx, heroFontSize, maxWidth);
 
   const focusRow = focusRows[0];
-  const focusLayout = focusRow
-    ? layoutHandwrittenText(frame.state, ctx, focusRow, shot, fontFamily, heroFontSize, maxWidth)
-    : null;
-  const sceneWithUnits = focusLayout
+  const focusUnits = focusRow
+    ? prepareHandwrittenUnits(
+        estimateLineUnits(
+          focusRow.text,
+          focusRow.startTime,
+          focusRow.revealEndTime,
+          focusRow.lineIndex
+        ),
+        maxWidth,
+        (text) => measureTextWidth(frame.state, ctx, text, fontFamily, heroFontSize)
+      )
+    : [];
+  const sceneWithUnits = focusRow
     ? resolveHandwrittenScene({
         seed: shot.seed,
         profile: shot.profile,
         shotKind: shot.kind,
         width,
         height,
-        units: focusLayout.lines.flatMap((line) => line.items.map((item) => item.text)),
+        units: focusUnits.map((item) => item.text),
         reducedMotion,
       })
     : scene;
   const emphasis = sceneWithUnits.emphasis;
-
-  if (focusRows.length === 1 && shouldUseVerticalColumn(activeText)) {
-    drawVerticalColumn(frame, ctx, focusRows[0]!, sceneWithUnits, heroFontSize);
-    drawTranslation(frame, ctx, centerX, scene.anchorY * height, heroFontSize, true);
+  const verticalUnitCount = focusRow
+    ? estimateLineUnits(
+        focusRow.text,
+        focusRow.startTime,
+        focusRow.revealEndTime,
+        focusRow.lineIndex
+      )
+        .flatMap((unit) => segmentLyricFilmGraphemes(unit.text))
+        .filter((grapheme) => grapheme.trim()).length
+    : 0;
+  const verticalFits = canFitHandwrittenVerticalColumn(
+    height,
+    verticalUnitCount,
+    translationLayout.reservedHeight
+  );
+  if (
+    width / Math.max(1, height) >= 1.25 &&
+    focusRows.length === 1 &&
+    shouldUseVerticalColumn(activeText) &&
+    verticalFits
+  ) {
+    const columnBottom = drawVerticalColumn(
+      frame,
+      ctx,
+      focusRows[0]!,
+      sceneWithUnits,
+      heroFontSize,
+      translationLayout.reservedHeight
+    );
+    if (columnBottom !== null) {
+      drawTranslation(frame, ctx, centerX, columnBottom, translationLayout);
+    }
     return;
   }
 
@@ -826,23 +826,58 @@ function drawLyricRows(frame: ContentFrame, ctx: CanvasRenderingContext2D): void
     (a, b) => (program.lineGroups[a]?.start ?? 0) - (program.lineGroups[b]?.start ?? 0) || a - b
   );
 
-  const groups: GroupLayout[] = sortedGroupIndexes.map((groupIndex) => {
-    const mode = rowMode(groupIndex, focusGroupIndex);
-    const font = mode === "active" ? heroFontSize : heroFontSize * 0.34;
-    const groupRows = rows.filter((row) => row.groupIndex === groupIndex);
-    const rowLayouts: RowLayout[] = [];
-    let height = 0;
+  const buildGroups = (): GroupLayout[] =>
+    sortedGroupIndexes.map((groupIndex) => {
+      const mode = rowMode(groupIndex, focusGroupIndex, program, musicTime);
+      const font = mode === "active" ? heroFontSize : heroFontSize * 0.34;
+      const groupRows = rows.filter((row) => row.groupIndex === groupIndex);
+      const rowLayouts: RowLayout[] = [];
+      let height = 0;
 
-    groupRows.forEach((row, rowIndex) => {
-      const layout = layoutHandwrittenText(frame.state, ctx, row, shot, fontFamily, font, maxWidth);
-      if (layout.lines.length === 0) return;
-      const rowHeight = layout.totalHeight + (rowIndex > 0 ? font * 0.36 : 0);
-      rowLayouts.push({ row, mode, layout, rowHeight });
-      height += rowHeight;
+      groupRows.forEach((row, rowIndex) => {
+        const rowEmphasis =
+          mode === "active" && groupIndex === focusGroupIndex && rowIndex === 0 && emphasis
+            ? { ...emphasis, scaleBoost: 1.12 }
+            : null;
+        const layout = layoutHandwrittenText(
+          frame.state,
+          ctx,
+          row,
+          shot,
+          fontFamily,
+          font,
+          maxWidth,
+          rowEmphasis
+        );
+        if (layout.lines.length === 0) return;
+        const rowHeight = layout.totalHeight + (rowIndex > 0 ? font * 0.36 : 0);
+        rowLayouts.push({ row, mode, layout, rowHeight });
+        height += rowHeight;
+      });
+
+      return { groupIndex, rows: rowLayouts, height, font, centerY: 0 };
     });
 
-    return { groupIndex, rows: rowLayouts, height, font, centerY: 0 };
-  });
+  // Tall pages reserve their upper half for the sketch. Fit the complete text block,
+  // including adjacent lines and translation, before positioning it in the lower half.
+  const topLimit = height * (height / Math.max(1, width) > 1.3 ? 0.48 : 0.12);
+  let groups = buildGroups();
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const requiredHeight =
+      groups.reduce((sum, group) => sum + group.height, 0) +
+      Math.max(0, groups.length - 1) * heroFontSize * 0.42;
+    const availableHeight = Math.max(
+      1,
+      height * 0.88 - topLimit - translationLayout.reservedHeight
+    );
+    if (requiredHeight <= availableHeight || heroFontSize <= MIN_FONT_SIZE) break;
+    heroFontSize = Math.max(
+      MIN_FONT_SIZE,
+      heroFontSize * Math.min(0.9, Math.sqrt(availableHeight / requiredHeight) * 0.96)
+    );
+    translationLayout = resolveTranslationLayout(frame, ctx, heroFontSize, maxWidth);
+    groups = buildGroups();
+  }
 
   const focusGroup = groups.find((group) => group.groupIndex === focusGroupIndex);
   if (!focusGroup) return;
@@ -871,9 +906,16 @@ function drawLyricRows(frame: ContentFrame, ctx: CanvasRenderingContext2D): void
   }));
   const blockTop = Math.min(...extents.map((extent) => extent.top));
   const blockBottom = Math.max(...extents.map((extent) => extent.bottom));
+  const bottomLimit = height * 0.88 - translationLayout.reservedHeight;
+  const minimumShift = topLimit - blockTop;
+  const maximumShift = bottomLimit - blockBottom;
   let shiftY = 0;
-  if (blockTop < height * 0.12) shiftY = height * 0.12 - blockTop;
-  else if (blockBottom > height * 0.88) shiftY = height * 0.88 - blockBottom;
+  if (maximumShift >= minimumShift) {
+    shiftY = clamp(0, minimumShift, maximumShift);
+  } else {
+    // Preserve readable top bounds when an unusually dense group cannot fit with its caption.
+    shiftY = minimumShift;
+  }
   if (shiftY !== 0) {
     groups.forEach((group) => {
       group.centerY += shiftY;
@@ -883,8 +925,8 @@ function drawLyricRows(frame: ContentFrame, ctx: CanvasRenderingContext2D): void
   const drawOrder = [...groups].sort((left, right) => {
     const rank = (mode: InkMode) => (mode === "past" ? 0 : mode === "future" ? 1 : 2);
     return (
-      rank(rowMode(left.groupIndex, focusGroupIndex)) -
-      rank(rowMode(right.groupIndex, focusGroupIndex))
+      rank(rowMode(left.groupIndex, focusGroupIndex, program, musicTime)) -
+      rank(rowMode(right.groupIndex, focusGroupIndex, program, musicTime))
     );
   });
 
@@ -899,7 +941,7 @@ function drawLyricRows(frame: ContentFrame, ctx: CanvasRenderingContext2D): void
       const alpha =
         frame.alpha *
         (mode === "active" ? 1 : mode === "past" ? 0.26 * fade : 0.5) *
-        smoothstep(clamp((musicTime - shot.startTime) / 0.24, 0, 1));
+        resolveHandwrittenRevealOpacity(reducedMotion, musicTime - shot.startTime);
       const blockCenterY = rowTop + rowLayout.rowHeight / 2;
       rowTop += rowLayout.rowHeight;
 
@@ -920,9 +962,10 @@ function drawLyricRows(frame: ContentFrame, ctx: CanvasRenderingContext2D): void
 
         let cursor = lineLeft;
         const glyphs = line.items.map((item, itemIndex) => {
+          const reservedAdvance = item.width * (item.scaleBoost ?? 1);
           const glyph = buildGlyph(
             item.text,
-            cursor,
+            cursor + (reservedAdvance - item.width) * 0.5,
             lineCenterY,
             item.width,
             layout.fontSize,
@@ -930,16 +973,17 @@ function drawLyricRows(frame: ContentFrame, ctx: CanvasRenderingContext2D): void
             item.end,
             `${shot.seed}:${row.id}:${lineIndex}:${itemIndex}:${item.text}`
           );
-          // 逐字 advance 抖动 ±5%：真实手写不会每个字都精确等距。
+          if (item.scaleBoost) glyph.scaleBoost = item.scaleBoost;
+          // 逐字 advance 抖动 ±2.5%：真实手写有呼吸，但仍保留明确的字组间距。
           const advanceJitter =
-            (stableRandom(glyph.seed, "advance") - 0.5) * layout.fontSize * 0.05;
-          cursor += item.width + advanceJitter;
+            (stableRandom(glyph.seed, "advance") - 0.5) * layout.fontSize * 0.025;
+          cursor += reservedAdvance + advanceJitter;
           return glyph;
         });
 
         if (reducedMotion) {
           glyphs.forEach((glyph) => {
-            glyph.reveal = mode === "future" ? 0 : 1;
+            glyph.reveal = resolveHandwrittenReducedMotionReveal(reducedMotion, mode);
           });
         }
 
@@ -959,14 +1003,6 @@ function drawLyricRows(frame: ContentFrame, ctx: CanvasRenderingContext2D): void
                 style: emphasis.style,
               }
             : null;
-
-        // 焦点字放大 1.25×：一行里有一个字比别的字大，眼睛才有落点。
-        if (mode === "active" && isFocusGroupRow && glyphs.length > 1) {
-          const heroIndex = rowEmphasis ? rowEmphasis.unitIndex : 0;
-          const hero = glyphs[Math.min(heroIndex, glyphs.length - 1)];
-          if (hero) hero.scaleBoost = 1.25;
-          if (emphasis && !rowEmphasis && glyphs[0]) glyphs[0].scaleBoost = 1.12;
-        }
 
         const options: InkLineOptions = {
           pixelRatio: frame.pixelRatio,
@@ -993,88 +1029,201 @@ function drawLyricRows(frame: ContentFrame, ctx: CanvasRenderingContext2D): void
     });
   });
 
-  drawTranslation(frame, ctx, centerX, anchorY, heroFontSize, false);
+  drawTranslation(frame, ctx, centerX, blockBottom + shiftY, translationLayout);
+}
+
+function resolveTranslationLayout(
+  frame: ContentFrame,
+  ctx: CanvasRenderingContext2D,
+  heroFontSize: number,
+  maxWidth: number
+): HandwrittenCaptionLayout {
+  const subtitles = resolveLyricFilmTranslation(
+    frame.state.translationGroups,
+    frame.program.lineGroups,
+    resolveHandwrittenTranslationTime(
+      frame.musicTime,
+      frame.shot.endTime,
+      frame.restrictLyricsToShot === true
+    )
+  );
+  const fontSize = Math.max(MIN_FONT_SIZE, heroFontSize * 0.23);
+  const safeWidth = Math.max(120, Math.min(maxWidth, frame.width * 0.9));
+  const blocks = (subtitles ?? []).slice(0, 2).map((text) => ({
+    text,
+    lines: layoutHandwrittenPlainText(text, safeWidth, (grapheme) =>
+      measureTextWidth(frame.state, ctx, grapheme, frame.fontFamily, fontSize)
+    ),
+  }));
+  const lineHeight = fontSize * 1.18;
+  const blockGap = fontSize * 0.26;
+  const contentHeight =
+    blocks.reduce((sum, block) => sum + block.lines.length * lineHeight, 0) +
+    Math.max(0, blocks.length - 1) * blockGap;
+  const gap = heroFontSize * 0.16;
+
+  return {
+    blocks,
+    fontSize,
+    lineHeight,
+    blockGap,
+    gap,
+    contentHeight,
+    reservedHeight: blocks.length > 0 ? gap + contentHeight : 0,
+  };
 }
 
 function drawTranslation(
   frame: ContentFrame,
   ctx: CanvasRenderingContext2D,
   centerX: number,
-  anchorY: number,
-  heroFontSize: number,
-  vertical: boolean
+  lyricBlockBottom: number,
+  layout: HandwrittenCaptionLayout
 ): void {
-  const subtitles = resolveLyricFilmTranslation(
-    frame.state.translationGroups,
-    frame.program.lineGroups,
-    frame.musicTime
-  );
-  if (!subtitles?.length) return;
+  if (layout.blocks.length === 0) return;
 
-  const fontSize = Math.max(MIN_FONT_SIZE, heroFontSize * 0.23);
-  const baseY = vertical ? anchorY + heroFontSize * 1.9 : anchorY + heroFontSize * 0.95;
-  subtitles.slice(0, 2).forEach((text, index) => {
-    const y = baseY + index * fontSize * 1.34;
-    drawCenteredInkLine(
-      ctx,
+  let top = lyricBlockBottom + layout.gap;
+  layout.blocks.forEach((block, blockIndex) => {
+    const blockHeight = block.lines.length * layout.lineHeight;
+    const centerY = top + blockHeight / 2;
+    drawHandwrittenLayoutBlock(
       frame,
-      text,
+      ctx,
+      block.lines,
       centerX,
-      y,
-      fontSize,
-      frame.alpha * 0.68,
-      withAlpha(frame.palette.ink, 0.58),
-      `${frame.shot.seed}:translation:${index}`
+      centerY,
+      layout.fontSize,
+      frame.alpha * 0.76,
+      withAlpha(frame.palette.ink, 0.78),
+      `${frame.shot.seed}:translation:${blockIndex}`
     );
+    top += blockHeight + layout.blockGap;
   });
 }
 
-/** 片头署名：在页面下方用手写体轻轻写下「曲名 · 艺人」。 */
+/** 片头把曲名作为主字组、艺人作为落款，避免回到一行轻淡的小字幕。 */
 function drawIntroSignature(frame: ContentFrame, ctx: CanvasRenderingContext2D): void {
-  const { shot, musicTime, width, height, palette, fontFamily, scene } = frame;
-  const text = [frame.title.trim(), frame.artist.trim()].filter(Boolean).join(" · ");
-  if (!text) return;
-  const elapsed = musicTime - shot.startTime;
-  if (elapsed < 0.3) return;
-  const fontSize = clamp(Math.min(width, height) * 0.028, 14, 34);
-  const measured = measureGraphemeWidths(frame.state, ctx, text, fontFamily, fontSize);
-  const centerX = width * 0.5;
-  const centerY = height * (scene.layout === "high" ? 0.8 : 0.84);
-  let cursor = centerX - measured.totalWidth * 0.5;
-  const glyphs = measured.graphemes.map((grapheme, index) => {
-    const width = measured.widths[index] ?? 0;
-    const glyph = buildGlyph(
-      grapheme,
-      cursor,
-      centerY,
-      width,
-      fontSize,
-      shot.startTime + 0.25 + index * 0.07,
-      shot.startTime + 0.5 + index * 0.07,
-      `${shot.seed}:signature:${index}`
-    );
-    cursor += width;
-    return glyph;
-  });
-  drawHandwrittenInkLine(glyphs, {
-    pixelRatio: frame.pixelRatio,
+  const { shot, musicTime, width, height, palette, scene, reducedMotion } = frame;
+  const title = frame.title.trim();
+  const artist = frame.artist.trim();
+  const heroText = title || artist;
+  if (!heroText) return;
 
+  const heroFontSize = resolveHeroFontSize(frame.settings, width, height, scene);
+  const maxWidth = Math.max(120, width * Math.min(0.82, Math.max(0.68, scene.maxWidthRatio)));
+  const titleSize = clamp(heroFontSize * 0.78, 24, 132);
+  const titleLines = layoutHandwrittenPlainText(heroText, maxWidth, (grapheme) =>
+    measureTextWidth(frame.state, ctx, grapheme, frame.fontFamily, titleSize)
+  );
+  const titleHeight = titleLines.length * titleSize * 1.16;
+  const signature = title && artist ? artist : "";
+  const signatureSize = signature ? clamp(titleSize * 0.34, 14, 34) : 0;
+  const signatureLines = signature
+    ? layoutHandwrittenPlainText(signature, maxWidth, (grapheme) =>
+        measureTextWidth(frame.state, ctx, grapheme, frame.fontFamily, signatureSize)
+      )
+    : [];
+  const signatureHeight = signatureLines.length * signatureSize * 1.16;
+  const signatureGap = signature ? titleSize * 0.34 : 0;
+  const blockHeight = titleHeight + signatureGap + signatureHeight;
+  const preferredCenterY = height * (height / Math.max(1, width) > 1.3 ? 0.66 : scene.anchorY);
+  const centerY = clamp(
+    preferredCenterY,
+    height * 0.12 + blockHeight / 2,
+    height * 0.88 - blockHeight / 2
+  );
+  const titleCenterY = centerY - (signatureHeight + signatureGap) / 2;
+  const elapsed = musicTime - shot.startTime;
+  const titleAlpha = frame.alpha * (reducedMotion ? 0.98 : smoothstep(elapsed / 0.2));
+  drawHandwrittenLayoutBlock(
+    frame,
     ctx,
-    palette,
-    fontFamily,
-    musicTime,
-    mode: "active",
-    alpha: frame.alpha * 0.8,
-    tilt: scene.tilt * 0.6,
-    centerX,
-    centerY,
-    glow: 0.5,
-    reducedMotion: frame.reducedMotion,
-    emphasis: null,
-    inkColor: withAlpha(palette.ink, 0.72),
-    quality: frame.quality,
-    timeMs: frame.timeMs,
-  });
+    titleLines,
+    width * 0.5,
+    titleCenterY,
+    titleSize,
+    titleAlpha,
+    withAlpha(palette.ink, 0.94),
+    `${shot.seed}:intro-title`
+  );
+
+  if (signatureLines.length > 0) {
+    const signatureCenterY = titleCenterY + titleHeight / 2 + signatureGap + signatureHeight / 2;
+    const signatureAlpha =
+      frame.alpha * (reducedMotion ? 0.76 : smoothstep((elapsed - 0.26) / 0.42) * 0.78);
+    drawHandwrittenLayoutBlock(
+      frame,
+      ctx,
+      signatureLines,
+      width * 0.5,
+      signatureCenterY,
+      signatureSize,
+      signatureAlpha,
+      withAlpha(palette.inkSoft, 0.92),
+      `${shot.seed}:intro-artist`
+    );
+  }
+}
+
+/** Instrumental pages carry a centered sketch and a small metadata signature, never fabricated lyrics. */
+function drawInstrumentalSubject(frame: ContentFrame, ctx: CanvasRenderingContext2D): void {
+  const { shot, musicTime, width, height, palette, scene, reducedMotion } = frame;
+  const title = frame.title.trim();
+  const artist = frame.artist.trim();
+  const heroText = title || artist;
+  if (!heroText) return;
+
+  const heroFontSize = resolveHeroFontSize(frame.settings, width, height, scene);
+  const maxWidth = Math.max(120, Math.min(width * 0.82, width * scene.maxWidthRatio));
+  const titleSize = clamp(heroFontSize * 0.62, 22, 108);
+  const titleLines = layoutHandwrittenPlainText(heroText, maxWidth, (grapheme) =>
+    measureTextWidth(frame.state, ctx, grapheme, frame.fontFamily, titleSize)
+  );
+  const titleHeight = titleLines.length * titleSize * 1.16;
+  const signature = title && artist ? artist : "";
+  const signatureSize = signature ? clamp(titleSize * 0.34, 14, 30) : 0;
+  const signatureLines = signature
+    ? layoutHandwrittenPlainText(signature, maxWidth, (grapheme) =>
+        measureTextWidth(frame.state, ctx, grapheme, frame.fontFamily, signatureSize)
+      )
+    : [];
+  const signatureHeight = signatureLines.length * signatureSize * 1.16;
+  const signatureGap = signature ? titleSize * 0.28 : 0;
+  const blockHeight = titleHeight + signatureGap + signatureHeight;
+  const preferredCenterY = height * (height / Math.max(1, width) > 1.3 ? 0.78 : 0.79);
+  const centerY = clamp(
+    preferredCenterY,
+    height * 0.58 + blockHeight / 2,
+    height * 0.9 - blockHeight / 2
+  );
+  const titleCenterY = centerY - (signatureHeight + signatureGap) / 2;
+  const elapsed = musicTime - shot.startTime;
+  const entrance = reducedMotion ? 1 : smoothstep(elapsed / 0.48);
+  drawHandwrittenLayoutBlock(
+    frame,
+    ctx,
+    titleLines,
+    width * 0.5,
+    titleCenterY,
+    titleSize,
+    frame.alpha * entrance * 0.94,
+    withAlpha(palette.ink, 0.94),
+    `${shot.seed}:instrument-title`
+  );
+
+  if (signatureLines.length > 0) {
+    drawHandwrittenLayoutBlock(
+      frame,
+      ctx,
+      signatureLines,
+      width * 0.5,
+      titleCenterY + titleHeight / 2 + signatureGap + signatureHeight / 2,
+      signatureSize,
+      frame.alpha * entrance * 0.78,
+      withAlpha(palette.inkSoft, 0.88),
+      `${shot.seed}:instrument-artist`
+    );
+  }
 }
 
 function drawCenteredInkLine(
@@ -1125,6 +1274,66 @@ function drawCenteredInkLine(
     inkColor,
     quality: frame.quality,
   });
+}
+
+function drawHandwrittenLayoutBlock(
+  frame: ContentFrame,
+  ctx: CanvasRenderingContext2D,
+  lines: readonly PlainTextLayoutLine[],
+  centerX: number,
+  centerY: number,
+  fontSize: number,
+  alpha: number,
+  inkColor: string,
+  seed: string
+): number {
+  if (alpha <= 0.01 || lines.length === 0) return 0;
+  const lineHeight = fontSize * 1.16;
+  const blockHeight = lines.length * lineHeight;
+  const firstLineCenter = centerY - blockHeight / 2 + lineHeight / 2;
+
+  lines.forEach((line, lineIndex) => {
+    let cursor = centerX - line.width / 2;
+    const glyphs = line.items.map((item, itemIndex) => {
+      const reservedAdvance = item.width * (item.scaleBoost ?? 1);
+      const glyph = buildGlyph(
+        item.text,
+        cursor + (reservedAdvance - item.width) * 0.5,
+        firstLineCenter + lineIndex * lineHeight,
+        item.width,
+        fontSize,
+        item.start,
+        item.end,
+        `${seed}:${lineIndex}:${itemIndex}:${item.text}`,
+        1
+      );
+      if (item.scaleBoost) glyph.scaleBoost = item.scaleBoost;
+      cursor += reservedAdvance;
+      return glyph;
+    });
+
+    drawHandwrittenInkLine(glyphs, {
+      pixelRatio: frame.pixelRatio,
+      ctx,
+      palette: frame.palette,
+      fontFamily: frame.fontFamily,
+      musicTime: frame.musicTime,
+      mode: "active",
+      alpha,
+      tilt: 0,
+      centerX,
+      centerY: firstLineCenter + lineIndex * lineHeight,
+      glow: 0.25,
+      reducedMotion: frame.reducedMotion,
+      emphasis: null,
+      inkColor,
+      inkDensity: frame.scene.inkDensity,
+      quality: frame.quality,
+      timeMs: frame.timeMs,
+    });
+  });
+
+  return blockHeight;
 }
 
 /** 竖排标题：片尾「落款」变体用。 */
@@ -1182,20 +1391,27 @@ function drawEndingCredits(frame: ContentFrame, ctx: CanvasRenderingContext2D): 
   const displayAlbum = album.trim();
   if (!displayTitle && !displayArtist && !displayAlbum) return;
 
-  const credits = resolveLyricFilmCreditsFrame(
-    shot.startTime,
-    shot.endTime,
-    musicTime,
-    displayTitle,
-    Boolean(displayArtist),
-    Boolean(displayAlbum),
-    frame.reducedMotion
-  );
+  const titleGraphemes = segmentLyricFilmGraphemes(displayTitle);
+  const credits = frame.reducedMotion
+    ? {
+        cardOpacity: 1,
+        titleVisibleGraphemes: titleGraphemes.length,
+        artistOpacity: displayArtist ? 1 : 0,
+        albumOpacity: displayAlbum ? 1 : 0,
+      }
+    : resolveLyricFilmCreditsFrame(
+        shot.startTime,
+        shot.endTime,
+        musicTime,
+        displayTitle,
+        Boolean(displayArtist),
+        Boolean(displayAlbum),
+        false
+      );
   if (credits.cardOpacity <= 0.01) return;
 
   const heroFontSize = resolveHeroFontSize(frame.settings, width, height, scene);
   const alpha = frame.alpha * clamp(credits.cardOpacity, 0, 1);
-  const titleGraphemes = segmentLyricFilmGraphemes(displayTitle);
   const elapsed = musicTime - shot.startTime;
   const duration = Math.max(0.001, shot.endTime - shot.startTime);
   const sealProgress = clamp((elapsed - Math.min(2.4, duration * 0.34)) / 0.55, 0, 1);
@@ -1257,16 +1473,6 @@ function drawEndingCredits(frame: ContentFrame, ctx: CanvasRenderingContext2D): 
         quality: frame.quality,
       });
     }
-    drawPageNote(
-      ctx,
-      frame,
-      "温光浮字 · 手书",
-      width * 0.5,
-      height * 0.82,
-      clamp(Math.min(width, height) * 0.017, 10, 19),
-      alpha * 0.4,
-      "left"
-    );
     return;
   }
 
@@ -1356,17 +1562,6 @@ function drawEndingCredits(frame: ContentFrame, ctx: CanvasRenderingContext2D): 
       quality: frame.quality,
     });
   }
-
-  drawPageNote(
-    ctx,
-    frame,
-    "温光浮字 · 手书",
-    width * 0.5,
-    height * 0.8,
-    clamp(Math.min(width, height) * 0.018, 10, 20),
-    alpha * 0.42,
-    "left"
-  );
 }
 
 /** 大幅铅笔线稿：给留白的一侧一个主体，像手账里配的小插画。 */
@@ -1379,7 +1574,7 @@ function drawShotIllustrations(frame: ContentFrame, ctx: CanvasRenderingContext2
       : clamp((musicTime - shot.startTime - illustration.delay) / illustration.duration, 0, 1);
     if (progress <= 0) continue;
     ctx.save();
-    ctx.globalAlpha = alpha * (illustration.color === "pencil" ? 0.52 : 0.36);
+    ctx.globalAlpha = alpha * (illustration.color === "pencil" ? 0.66 : 0.36);
     drawHandwrittenDoodle(illustration, {
       ctx,
       palette,
@@ -1737,56 +1932,6 @@ function drawDecorations(frame: DecorationFrame, ctx: CanvasRenderingContext2D):
   }
 }
 
-/** 页边小字：日期、批注、符号。它们不是歌词，而是"这页纸被使用过"的证据。 */
-function drawMarginalia(frame: ContentFrame, ctx: CanvasRenderingContext2D): void {
-  const { scene, width, height, palette, fontFamily, alpha } = frame;
-  if (scene.notes.length === 0) return;
-  const heroSize = resolveHeroFontSize(frame.settings, width, height, scene);
-
-  for (const note of scene.notes) {
-    const fontSize = clamp(heroSize * note.scale, 10, 24);
-    const text = note.text;
-    if (!text) continue;
-    const measured = measureGraphemeWidths(frame.state, ctx, text, fontFamily, fontSize);
-    const centerX = note.x * width;
-    const centerY = note.y * height;
-    let cursor = centerX - measured.totalWidth * 0.5;
-    const glyphs = measured.graphemes.map((grapheme, index) => {
-      const width = measured.widths[index] ?? 0;
-      const glyph = buildGlyph(
-        grapheme,
-        cursor,
-        centerY,
-        width,
-        fontSize,
-        0,
-        1,
-        `${scene.seed}:note:${note.kind}:${index}`,
-        1
-      );
-      cursor += width;
-      return glyph;
-    });
-    drawHandwrittenInkLine(glyphs, {
-      ctx,
-      palette,
-      fontFamily,
-      musicTime: frame.musicTime,
-      mode: "active",
-      alpha: alpha * (note.tone === "pencil" ? 0.34 : 0.46) * 0.9,
-      tilt: note.rotation,
-      centerX,
-      centerY,
-      glow: 0,
-      reducedMotion: true,
-      emphasis: null,
-      inkColor: note.tone === "pencil" ? palette.pencil : withAlpha(palette.inkSoft, 0.9),
-      quality: frame.quality,
-      pixelRatio: frame.pixelRatio,
-    });
-  }
-}
-
 function reduceEntrance(
   decoration: HandwrittenDecorationSpec,
   elapsed: number,
@@ -1835,8 +1980,7 @@ function drawTextWash(frame: ContentFrame, ctx: CanvasRenderingContext2D): void 
 
 /** 间奏/器乐镜头：把上一句已经写下的歌词留作淡淡的「余韵」。 */
 function drawInterludeEcho(frame: ContentFrame, ctx: CanvasRenderingContext2D): void {
-  const { program, shot, musicTime, width, height, scene, palette, fontFamily, reducedMotion } =
-    frame;
+  const { program, shot, musicTime, width, height, scene, palette, reducedMotion } = frame;
   const previousGroup = [...program.lineGroups]
     .reverse()
     .find((group) => group.start <= shot.startTime + 0.05);
@@ -1847,101 +1991,39 @@ function drawInterludeEcho(frame: ContentFrame, ctx: CanvasRenderingContext2D): 
     ?.trim();
   if (!text) return;
 
-  const fontSize = clamp(resolveHeroFontSize(frame.settings, width, height, scene) * 0.44, 20, 120);
-  const measured = measureGraphemeWidths(frame.state, ctx, text, fontFamily, fontSize);
-  const maxWidth = width * scene.maxWidthRatio;
-  if (measured.totalWidth > maxWidth) return;
+  const heroFontSize = resolveHeroFontSize(frame.settings, width, height, scene);
+  const fontSize = clamp(heroFontSize * 0.44, 20, 112);
+  const maxWidth = Math.max(120, Math.min(width * scene.maxWidthRatio, width * 0.88));
+  const lines = layoutHandwrittenPlainText(text, maxWidth, (grapheme) =>
+    measureTextWidth(frame.state, ctx, grapheme, frame.fontFamily, fontSize)
+  );
+  const lineHeight = fontSize * 1.16;
+  const blockHeight = lines.length * lineHeight;
+  const translationLayout = resolveTranslationLayout(frame, ctx, heroFontSize, maxWidth);
+  const safeTop = height * 0.12;
+  const safeBottom = height * 0.88 - translationLayout.reservedHeight;
   const centerX = clamp(scene.anchorX * width, maxWidth * 0.5, width - maxWidth * 0.5);
-  const centerY = scene.anchorY * height + fontSize * 0.2;
+  const minimumCenter = safeTop + blockHeight / 2;
+  const maximumCenter = safeBottom - blockHeight / 2;
+  const preferredCenter = scene.anchorY * height;
+  const centerY =
+    maximumCenter >= minimumCenter
+      ? clamp(preferredCenter, minimumCenter, maximumCenter)
+      : minimumCenter;
   const elapsed = musicTime - shot.startTime;
-  const fadeIn = smoothstep(clamp(elapsed / 1.4, 0, 1));
-  let cursor = centerX - measured.totalWidth * 0.5;
-  const glyphs = measured.graphemes.map((grapheme, index) => {
-    const letterWidth = measured.widths[index] ?? 0;
-    const glyph = buildGlyph(
-      grapheme,
-      cursor,
-      centerY,
-      letterWidth,
-      fontSize,
-      0,
-      1,
-      `${shot.seed}:echo:${index}`,
-      1
-    );
-    cursor += letterWidth;
-    return glyph;
-  });
-  drawHandwrittenInkLine(glyphs, {
-    pixelRatio: frame.pixelRatio,
-
+  const fadeIn = reducedMotion ? 1 : smoothstep(clamp(elapsed / 1, 0, 1));
+  drawHandwrittenLayoutBlock(
+    frame,
     ctx,
-    palette,
-    fontFamily,
-    musicTime,
-    mode: "active",
-    alpha: frame.alpha * fadeIn * 0.24,
-    tilt: scene.tilt,
+    lines,
     centerX,
     centerY,
-    glow: 0,
-    reducedMotion,
-    emphasis: null,
-    inkColor: palette.inkGhost,
-    quality: frame.quality,
-  });
-
-  if (scene.layout === "postcard" || scene.layout === "margin") {
-    drawPageNote(
-      ctx,
-      frame,
-      "\u266a 间奏",
-      width * 0.055,
-      height * 0.82,
-      clamp(Math.min(width, height) * 0.016, 9, 17),
-      frame.alpha * 0.3,
-      "left"
-    );
-  }
-}
-
-/** 顶部/底部页眉页脚：每镜头淡入，切页前淡出。 */
-function drawPageChrome(frame: ContentFrame, ctx: CanvasRenderingContext2D): void {
-  const { width, height, shot, reducedMotion, musicTime } = frame;
-  const headerSize = clamp(Math.min(width, height) * 0.017, 10, 19);
-  const header = [frame.title.trim(), frame.artist.trim()].filter(Boolean).join(" · ");
-  const elapsed = musicTime - shot.startTime;
-  const remaining = shot.endTime - musicTime;
-  const fade = reducedMotion
-    ? 1
-    : smoothstep(clamp(elapsed / 0.45, 0, 1)) * smoothstep(clamp(remaining / 0.6, 0, 1));
-  if (fade <= 0.01) return;
-
-  if (header) {
-    drawPageNote(
-      ctx,
-      frame,
-      header,
-      width * 0.055,
-      height * 0.075,
-      headerSize,
-      frame.alpha * 0.34 * fade,
-      "left"
-    );
-  }
-
-  const index = frame.program.shots.findIndex((candidate) => candidate.id === shot.id);
-  const pageNumber = String(Math.max(1, index + 1)).padStart(2, "0");
-  drawPageNote(
-    ctx,
-    frame,
-    `— ${pageNumber} —`,
-    width * 0.945,
-    height * 0.935,
-    headerSize * 0.92,
-    frame.alpha * 0.3 * fade,
-    "right"
+    fontSize,
+    frame.alpha * fadeIn * 0.46,
+    withAlpha(palette.inkSoft, 0.94),
+    `${shot.seed}:echo`
   );
+  drawTranslation(frame, ctx, centerX, centerY + blockHeight / 2, translationLayout);
 }
 
 function drawShotContent(
@@ -1966,13 +2048,13 @@ function drawShotContent(
     drawIntroSignature(contentFrame, ctx);
   } else if (contentFrame.shot.kind === "outro") {
     drawEndingCredits(contentFrame, ctx);
-  } else {
+  } else if (contentFrame.shot.kind === "interlude") {
     drawInterludeEcho(contentFrame, ctx);
+  } else {
+    drawInstrumentalSubject(contentFrame, ctx);
   }
 
-  drawMarginalia(contentFrame, ctx);
   drawShotDoodles(contentFrame, ctx, "front");
-  drawPageChrome(contentFrame, ctx);
   ctx.restore();
 }
 
@@ -2016,20 +2098,6 @@ function resolveShotBlend(program: LyricFilmProgram, musicTime: number): ShotBle
   return { outgoing: current, incoming: null, progress: 0 };
 }
 
-function blendCamera(
-  from: HandwrittenCameraFrame,
-  to: HandwrittenCameraFrame,
-  progress: number
-): HandwrittenCameraFrame {
-  const t = smoothstep(progress);
-  return {
-    zoom: from.zoom + (to.zoom - from.zoom) * t,
-    x: from.x + (to.x - from.x) * t,
-    y: from.y + (to.y - from.y) * t,
-    rotation: from.rotation + (to.rotation - from.rotation) * t,
-  };
-}
-
 /** 内容比纸面轻微视差，制造纸与字的层次。 */
 function contentCamera(camera: HandwrittenCameraFrame): HandwrittenCameraFrame {
   return {
@@ -2038,6 +2106,24 @@ function contentCamera(camera: HandwrittenCameraFrame): HandwrittenCameraFrame {
     y: camera.y * 1.16,
     rotation: camera.rotation * 1.08,
   };
+}
+
+/** Move both pages gently while their lettering is still visible during a page turn. */
+function applyTransitionPageTransform(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  frame: ReturnType<typeof resolveHandwrittenTransitionFrame>,
+  outgoing: boolean
+): void {
+  const progress = outgoing ? frame.outgoingProgress : frame.incomingProgress;
+  const scale = outgoing ? 1 + progress * 0.012 : 1.016 - progress * 0.016;
+  const verticalOffset = outgoing
+    ? -height * (progress * 0.006 + frame.pageLift * 0.008)
+    : height * ((1 - progress) * 0.01 + frame.pageLift * 0.006);
+  ctx.translate(width * 0.5, height * 0.5 + verticalOffset);
+  ctx.scale(scale, scale);
+  ctx.translate(-width * 0.5, -height * 0.5);
 }
 
 interface SharedFrameInput {
@@ -2075,7 +2161,8 @@ function ensureTransitionSnapshot(
   frame: ContentFrame,
   ctx: CanvasRenderingContext2D,
   camera: HandwrittenCameraFrame,
-  key: string
+  key: string,
+  canonicalMusicTime: number
 ): TransitionSnapshot | null {
   const cached = state.transitionSnapshot;
   if (
@@ -2083,7 +2170,7 @@ function ensureTransitionSnapshot(
     cached.key === key &&
     cached.width === frame.width &&
     cached.height === frame.height &&
-    Math.abs(cached.musicTime - frame.musicTime) <= 0.12
+    Math.abs(cached.canonicalMusicTime - canonicalMusicTime) <= 0.001
   ) {
     return cached;
   }
@@ -2097,14 +2184,20 @@ function ensureTransitionSnapshot(
   if (!snapshotCtx) return null;
   snapshotCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   snapshotCtx.clearRect(0, 0, frame.width, frame.height);
-  const snapshotFrame: ContentFrame = { ...frame, alpha: 1 };
+  const snapshotFrame: ContentFrame = {
+    ...frame,
+    musicTime: canonicalMusicTime,
+    timeMs: canonicalMusicTime * 1000,
+    alpha: 1,
+    restrictLyricsToShot: true,
+  };
   drawShotContent(snapshotFrame, snapshotCtx, camera);
   const snapshot: TransitionSnapshot = {
     key,
     canvas,
     width: frame.width,
     height: frame.height,
-    musicTime: frame.musicTime,
+    canonicalMusicTime,
   };
   state.transitionSnapshot = snapshot;
   return snapshot;
@@ -2268,6 +2361,7 @@ function renderFrame(effectCtx: EffectContext): void {
     if (state.translationLyricsText !== translationLyricsText) {
       state.translationLyricsText = translationLyricsText;
       state.translationGroups = groupLyricsByStart(parseTimedLyrics(translationLyricsText));
+      state.transitionSnapshot = null;
     }
     if (!state.program && currentSong) {
       rebuildProgram(state, lyricsText, songId, songDuration);
@@ -2314,11 +2408,23 @@ function renderFrame(effectCtx: EffectContext): void {
       return;
     }
 
-    const blend = resolveShotBlend(program, musicTime);
-    if (!blend) {
+    const resolvedBlend = resolveShotBlend(program, musicTime);
+    if (!resolvedBlend) {
       drawIdlePage(ctx, width, height, palette, settings, reducedMotion, frameTimeMs, quality);
       return;
     }
+    const blend =
+      reducedMotion && resolvedBlend.incoming
+        ? {
+            outgoing: resolveHandwrittenReducedMotionShot(
+              resolvedBlend.outgoing,
+              resolvedBlend.incoming,
+              musicTime
+            ),
+            incoming: null,
+            progress: 0,
+          }
+        : resolvedBlend;
 
     const shared: SharedFrameInput = {
       state,
@@ -2363,7 +2469,9 @@ function renderFrame(effectCtx: EffectContext): void {
           settings.fluidSpeed
         )
       : cameraOut;
-    const camera = blend.incoming ? blendCamera(cameraOut, cameraIn, blend.progress) : cameraOut;
+    const camera = blend.incoming
+      ? blendHandwrittenCamera(cameraOut, cameraIn, blend.progress)
+      : cameraOut;
     const contentCam = contentCamera(camera);
 
     const glow =
@@ -2389,35 +2497,112 @@ function renderFrame(effectCtx: EffectContext): void {
     });
 
     if (incomingFrame) {
-      // 分段落淡出 / 淡入：真实手书换页不会出现"两句话在同一位置同时可读"的中间态。
-      // 0–45% 旧页退场，45–55% 只留纸与暖光扫过，55–100% 新页入场。
-      const outAlpha = 1 - smoothstep(clamp(blend.progress / 0.45, 0, 1));
-      const inAlpha = smoothstep(clamp((blend.progress - 0.55) / 0.45, 0, 1));
+      const transition = blend.outgoing.transitionOut;
+      const transitionStart = transition?.startTime ?? blend.outgoing.endTime;
+      const transitionEnd = transition?.endTime ?? blend.outgoing.endTime;
+      const outgoingRows =
+        blend.outgoing.kind === "lyrics"
+          ? resolveLyricFilmLyricRows(program, blend.outgoing, transitionStart).filter((row) =>
+              blend.outgoing.lineGroupIndices.includes(row.groupIndex)
+            )
+          : [];
+      const latestRevealEnd = outgoingRows.reduce(
+        (latest, row) => Math.max(latest, row.revealEndTime),
+        transitionStart
+      );
+      const snapshotTime = resolveHandwrittenSnapshotTime(
+        transitionStart,
+        transitionEnd,
+        latestRevealEnd
+      );
+      const transitionFrame = resolveHandwrittenTransitionFrame(
+        transitionStart,
+        transitionEnd,
+        musicTime,
+        snapshotTime
+      );
+      const outAlpha = transitionFrame.outgoingAlpha;
+      const inAlpha = transitionFrame.incomingAlpha;
       const kind = blend.outgoing.transitionOut?.kind ?? "focus-pull";
-      const snapshotKey = [
+      const snapshotFrame = buildContentFrame(
+        { ...shared, shot: blend.outgoing, musicTime: snapshotTime },
+        1
+      );
+      snapshotFrame.restrictLyricsToShot = true;
+      const snapshotCamera = resolveHandwrittenCameraFrame(
+        snapshotFrame.scene,
+        snapshotTime,
+        blend.outgoing.startTime,
+        blend.outgoing.endTime,
+        reducedMotion,
+        settings.fluidSpeed
+      );
+      const snapshotBaseKey = [
         blend.outgoing.id,
         blend.incoming!.id,
-        Math.round(width),
-        Math.round(height),
-        Math.round(settings.colorScheme),
-        Math.round(settings.heroFontSize),
+        width,
+        height,
+        snapshotTime,
+        fontFamily,
+        palette.name,
+        settings.fontStyle,
+        settings.colorScheme,
+        settings.heroFontSize,
+        settings.shimmerFeather,
+        settings.fluidSpeed,
+        settings.ambientGlowIntensity,
+        reducedMotion ? 1 : 0,
+        snapshotFrame.title,
+        snapshotFrame.artist,
+        snapshotFrame.album,
         quality,
       ].join("|");
-      const snapshot = ensureTransitionSnapshot(state, outgoingFrame, ctx, contentCam, snapshotKey);
+      const snapshotKey = buildHandwrittenSnapshotRenderKey(
+        snapshotBaseKey,
+        snapshotFrame.pixelRatio,
+        snapshotFrame.state.translationLyricsText
+      );
+      const snapshotContentCamera = contentCamera(snapshotCamera);
+      const renderOutgoingLive =
+        blend.outgoing.kind === "lyrics" &&
+        shouldRenderHandwrittenOutgoingLive(musicTime, snapshotTime);
+      const snapshot = renderOutgoingLive
+        ? null
+        : ensureTransitionSnapshot(
+            state,
+            snapshotFrame,
+            ctx,
+            snapshotContentCamera,
+            snapshotKey,
+            snapshotTime
+          );
 
       if (snapshot) {
         ctx.save();
         ctx.globalAlpha = outAlpha;
+        applyTransitionPageTransform(ctx, width, height, transitionFrame, true);
         ctx.drawImage(snapshot.canvas, 0, 0, width, height);
         ctx.restore();
       } else {
-        outgoingFrame.alpha = outAlpha;
-        drawShotContent(outgoingFrame, ctx, contentCam);
+        const outgoingContentFrame = renderOutgoingLive ? outgoingFrame : snapshotFrame;
+        outgoingContentFrame.alpha = outAlpha;
+        outgoingContentFrame.restrictLyricsToShot = true;
+        ctx.save();
+        applyTransitionPageTransform(ctx, width, height, transitionFrame, true);
+        drawShotContent(
+          outgoingContentFrame,
+          ctx,
+          renderOutgoingLive ? contentCamera(cameraOut) : snapshotContentCamera
+        );
+        ctx.restore();
       }
       incomingFrame.alpha = inAlpha;
+      ctx.save();
+      applyTransitionPageTransform(ctx, width, height, transitionFrame, false);
       drawShotContent(incomingFrame, ctx, contentCam);
+      ctx.restore();
 
-      const leakStrength = kind === "flare-cut" ? 0.42 : kind === "lights-out" ? 0.3 : 0.2;
+      const leakStrength = kind === "flare-cut" ? 0.065 : kind === "lights-out" ? 0.04 : 0.025;
       if (kind === "lights-out") {
         ctx.save();
         ctx.fillStyle = withAlpha(palette.desk, 0.1 * Math.sin(Math.PI * blend.progress));
@@ -2430,7 +2615,7 @@ function renderFrame(effectCtx: EffectContext): void {
         height,
         palette,
         blend.progress,
-        leakStrength * clamp(glow, 0, 0.85)
+        leakStrength * clamp(glow, 0, 0.5)
       );
     } else {
       state.transitionSnapshot = null;

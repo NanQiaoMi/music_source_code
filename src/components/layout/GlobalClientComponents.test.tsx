@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   useAudioPlayer: vi.fn(),
   audioPlayerMounts: 0,
   audioPlayerUnmounts: 0,
+  floatingPlayerMounts: 0,
+  floatingPlayerUnmounts: 0,
   useMediaSession: vi.fn(),
   useElectron: vi.fn(),
   bootstrapApp: vi.fn(),
@@ -60,7 +62,15 @@ vi.mock("@/hooks/useElectron", () => ({ useElectron: mocks.useElectron }));
 vi.mock("@/lib/bootstrap", () => ({ bootstrapApp: mocks.bootstrapApp }));
 vi.mock("@/lib/storage/safeStorage", () => ({ compactExistingStorage: vi.fn() }));
 vi.mock("@/components/player/FloatingPlayer", () => ({
-  FloatingPlayer: () => <div data-testid="floating-player" />,
+  FloatingPlayer: () => {
+    React.useEffect(() => {
+      mocks.floatingPlayerMounts += 1;
+      return () => {
+        mocks.floatingPlayerUnmounts += 1;
+      };
+    }, []);
+    return <div data-testid="floating-player" />;
+  },
 }));
 vi.mock("@/components/player/DataManagerPlayerDock", () => ({
   DataManagerPlayerDock: () => <div data-testid="manager-player-dock" />,
@@ -88,6 +98,8 @@ describe("GlobalClientComponents player routing", () => {
     mocks.currentView = "home";
     mocks.audioPlayerMounts = 0;
     mocks.audioPlayerUnmounts = 0;
+    mocks.floatingPlayerMounts = 0;
+    mocks.floatingPlayerUnmounts = 0;
     mocks.useAudioPlayer.mockClear();
     mocks.useMediaSession.mockClear();
     mocks.useElectron.mockClear();
@@ -126,7 +138,10 @@ describe("GlobalClientComponents player routing", () => {
 
     await renderRoot();
 
-    expect(container.querySelector('[data-testid="floating-player"]')).toBeNull();
+    const floatingPlayer = container.querySelector('[data-testid="floating-player"]');
+    expect(floatingPlayer).not.toBeNull();
+    expect(floatingPlayer?.parentElement?.hidden).toBe(true);
+    expect(mocks.floatingPlayerMounts).toBe(1);
     expect(container.querySelector('[data-testid="ai-liner-notes"]')).toBeNull();
     expect(mocks.audioPlayerMounts).toBe(1);
     expect(mocks.audioPlayerUnmounts).toBe(0);
@@ -136,6 +151,9 @@ describe("GlobalClientComponents player routing", () => {
     await act(async () => Promise.resolve());
 
     expect(container.querySelector('[data-testid="floating-player"]')).not.toBeNull();
+    expect(floatingPlayer?.parentElement?.hidden).toBe(false);
+    expect(mocks.floatingPlayerMounts).toBe(1);
+    expect(mocks.floatingPlayerUnmounts).toBe(0);
     expect(container.querySelector('[data-testid="ai-liner-notes"]')).not.toBeNull();
     expect(mocks.audioPlayerMounts).toBe(1);
     expect(mocks.audioPlayerUnmounts).toBe(0);
