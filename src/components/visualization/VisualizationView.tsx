@@ -9,11 +9,20 @@ import { useAudioStore } from "@/store/audioStore";
 import { useVisualizationStore, VisualizationEffect } from "@/store/visualizationStore";
 import { useVisualSettingsStore } from "@/store/visualSettingsStore";
 import { useStatsAchievementsStore } from "@/store/statsAchievementsStore";
+import { useRecordingStore } from "@/store/recordingStore";
 import { getAudioAnalyser } from "@/hooks/useAudioPlayer";
 import { useAudioPlayer } from "@/hooks/useAudioPlayer";
 import { X, Maximize2, Minimize2, Settings, Video } from "lucide-react";
 const RecordingPanel = dynamic(
   () => import("@/components/features-v7/RecordingPanel").then((m) => m.RecordingPanel),
+  { ssr: false }
+);
+const RecordingIslandHUD = dynamic(
+  () => import("./RecordingIslandHUD").then((m) => m.RecordingIslandHUD),
+  { ssr: false }
+);
+const RecordingPreviewModal = dynamic(
+  () => import("./RecordingPreviewModal").then((m) => m.RecordingPreviewModal),
   { ssr: false }
 );
 const VisualizationSettingsPanel = dynamic(
@@ -100,6 +109,15 @@ export function VisualizationView() {
   const [showSettings, setShowSettings] = useState(false);
   const [showRecording, setShowRecording] = useState(false);
   const [mouseIdle, setMouseIdle] = useState(false);
+
+  // Recording State bindings
+  const recordingStatus = useRecordingStore((state) => state.status);
+  const stopRecording = useRecordingStore((state) => state.stopRecording);
+  const pauseRecording = useRecordingStore((state) => state.pauseRecording);
+  const resumeRecording = useRecordingStore((state) => state.resumeRecording);
+  const clearRecording = useRecordingStore((state) => state.clearRecording);
+  const includeLyrics = useRecordingStore((state) => state.includeLyrics);
+  const setIncludeLyrics = useRecordingStore((state) => state.setIncludeLyrics);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -188,21 +206,47 @@ export function VisualizationView() {
     handleToggleFullscreen();
   };
 
-  // Keyboard shortcut for F key (Fullscreen)
+  // Keyboard shortcuts: F (Fullscreen), R (Record / Stop Record), Alt+R (Toggle Subtitle Burn-in)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (currentView !== "visualization") return;
+
+      const target = e.target as HTMLElement | null;
       if (
-        currentView === "visualization" &&
-        e.key.toLowerCase() === "f" &&
-        !showSettings &&
-        !showRecording
+        target &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
       ) {
+        return;
+      }
+
+      if (e.key.toLowerCase() === "f" && !showSettings && !showRecording) {
         handleToggleFullscreen();
+      } else if (e.code === "KeyR") {
+        if (e.altKey) {
+          e.preventDefault();
+          setIncludeLyrics(!includeLyrics);
+        } else if (!e.ctrlKey && !e.metaKey) {
+          e.preventDefault();
+          if (recordingStatus === "recording" || recordingStatus === "paused") {
+            stopRecording();
+          } else if (recordingStatus === "idle") {
+            setShowRecording((prev) => !prev);
+          }
+        }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [currentView, handleToggleFullscreen, showRecording, showSettings]);
+  }, [
+    currentView,
+    handleToggleFullscreen,
+    showRecording,
+    showSettings,
+    recordingStatus,
+    stopRecording,
+    includeLyrics,
+    setIncludeLyrics,
+  ]);
 
   useEffect(() => {
     if (currentView !== "visualization") return;
@@ -846,6 +890,26 @@ export function VisualizationView() {
         isOpen={showRecording}
         onClose={() => setShowRecording(false)}
         canvasRef={canvasRef}
+        effectName={EFFECTS_LIST.find((e) => e.id === currentEffect)?.name}
+      />
+
+      <RecordingIslandHUD
+        onStop={() => stopRecording()}
+        onTogglePause={() => {
+          if (recordingStatus === "paused") {
+            resumeRecording();
+          } else {
+            pauseRecording();
+          }
+        }}
+      />
+
+      <RecordingPreviewModal
+        isOpen={recordingStatus === "ready"}
+        onClose={() => clearRecording()}
+        defaultTitle={currentSong?.title}
+        artist={currentSong?.artist}
+        effectName={EFFECTS_LIST.find((e) => e.id === currentEffect)?.name}
       />
     </motion.div>
   );

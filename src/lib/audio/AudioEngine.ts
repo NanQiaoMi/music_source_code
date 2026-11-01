@@ -181,6 +181,36 @@ export class AudioEngine {
     return this.masterGain;
   }
 
+  /**
+   * Connects an external recording destination node (such as MediaStreamAudioDestinationNode)
+   * to the audio graph without disrupting the master speaker/analyser output.
+   */
+  public connectRecordingDestination(destination: AudioNode): void {
+    if (!this.context) {
+      this.initContext();
+    }
+    if (this.masterGain) {
+      try {
+        this.masterGain.connect(destination);
+      } catch (err) {
+        console.warn("AudioEngine: Failed to connect recording destination", err);
+      }
+    }
+  }
+
+  /**
+   * Disconnects an external recording destination node cleanly.
+   */
+  public disconnectRecordingDestination(destination: AudioNode): void {
+    if (this.masterGain) {
+      try {
+        this.masterGain.disconnect(destination);
+      } catch (err) {
+        console.warn("AudioEngine: Failed to disconnect recording destination", err);
+      }
+    }
+  }
+
   public updateEQ(bands: number[]): void {
     if (!this.eqNodes.length || !this.context) return;
 

@@ -21,7 +21,10 @@ vi.mock("@/store/playerStore", () => ({
 }));
 
 vi.mock("@/store/queueStore", () => ({
-  useQueueStore: { getState: () => mocks.queueState },
+  useQueueStore: {
+    getState: () => mocks.queueState,
+    setState: (updates: Record<string, unknown>) => Object.assign(mocks.queueState, updates),
+  },
 }));
 
 vi.mock("@/store/playlistStore", () => ({
