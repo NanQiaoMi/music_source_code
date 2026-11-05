@@ -4,12 +4,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   const cookie = request.headers.get("x-netease-cookie") || "";
-  if (!cookie || cookie.trim().length < 5) {
-    return NextResponse.json(
-      { songs: [], code: 401, message: "NetEase authentication required. Please login first." },
-      { status: 401 }
-    );
-  }
+  // 双轨智能架构：未提供 Cookie 时自动转为公网开放检索，不阻断 401
 
   const { searchParams } = new URL(request.url);
   const keywords = searchParams.get("keywords") || searchParams.get("s") || "";
@@ -24,12 +19,16 @@ export async function GET(request: NextRequest) {
   const cloudSearchUrl = `https://music.163.com/api/cloudsearch/pc?s=${encoded}&type=1&offset=${offset}&limit=${limit}`;
 
   try {
+    const headers: Record<string, string> = {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+      Referer: "https://music.163.com",
+    };
+    if (cookie && cookie.trim().length >= 5) {
+      headers["Cookie"] = cookie;
+    }
+
     const res = await fetch(cloudSearchUrl, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-        Referer: "https://music.163.com",
-        Cookie: cookie,
-      },
+      headers,
       cache: "no-store",
     });
 
