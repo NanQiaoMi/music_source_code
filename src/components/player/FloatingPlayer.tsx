@@ -7,6 +7,33 @@ import { usePlayerStore } from "@/store/playerStore";
 import { useUIStore } from "@/store/uiStore";
 import { FloatingCompactControlsState } from "./floating/FloatingCompactControlsState";
 
+const STORAGE_KEY = "mimi_floating_player_pos";
+const CAPSULE_WIDTH = 480;
+const CAPSULE_HEIGHT = 56;
+const SAFE_MARGIN = 16;
+const SNAP_THRESHOLD = 28;
+
+function getInitialPosition(): { x: number; y: number } {
+  if (typeof window === "undefined") return { x: 28, y: 280 };
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (typeof parsed?.x === "number" && typeof parsed?.y === "number") {
+        const maxX = Math.max(SAFE_MARGIN, window.innerWidth - CAPSULE_WIDTH - SAFE_MARGIN);
+        const maxY = Math.max(SAFE_MARGIN, window.innerHeight - CAPSULE_HEIGHT - SAFE_MARGIN);
+        return {
+          x: Math.max(SAFE_MARGIN, Math.min(maxX, parsed.x)),
+          y: Math.max(SAFE_MARGIN, Math.min(maxY, parsed.y)),
+        };
+      }
+    }
+  } catch {
+    // 容错降级
+  }
+  return { x: 28, y: 280 };
+}
+
 export interface FloatingPlayerProps {
   className?: string;
 }
@@ -17,21 +44,46 @@ export const FloatingPlayer: React.FC<FloatingPlayerProps> = ({ className = "" }
   const playerSong = usePlayerStore((state) => state.currentSong);
   const currentSong = audioSong || playerSong;
 
-  const audioIsPlaying = useAudioStore((state) => state.isPlaying);
-  const playerIsPlaying = usePlayerStore((state) => state.isPlaying);
-  const _isPlaying = audioIsPlaying || playerIsPlaying;
-
-  const _setIsPlaying = useAudioStore((state) => state.setIsPlaying);
   const volume = useAudioStore((state) => state.volume);
   const setVolume = useAudioStore((state) => state.setVolume);
   const toggleMute = useAudioStore((state) => state.toggleMute);
+  const currentView = useUIStore((state) => state.currentView);
   const setCurrentView = useUIStore((state) => state.setCurrentView);
 
+  // 当切换到全屏 3D 大播放器或沉浸式可视化时优雅避让隐藏
+  const isHiddenView = currentView === "player" || currentView === "visualization";
+
   // 物理拖拽坐标管理 (默认停留在左侧中段舒适区 left: 28, top: 280)
-  const [position, setPosition] = useState<{ x: number; y: number }>({ x: 28, y: 280 });
+  const [position, setPosition] = useState<{ x: number; y: number }>(getInitialPosition);
   const [isDragging, setIsDragging] = useState(false);
   const dragStartPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const elementStartPosRef = useRef<{ x: number; y: number }>({ x: 28, y: 280 });
+  const currentPosRef = useRef<{ x: number; y: number }>({ x: 28, y: 280 });
+
+  // 同步初始化引用
+  useEffect(() => {
+    currentPosRef.current = position;
+  }, [position]);
+
+  // 视口尺寸变化时自动钳制 (Clamp)，防止窗口缩小时胶囊漂出视口
+  useEffect(() => {
+    const handleResize = () => {
+      setPosition((prev) => {
+        const maxX = Math.max(SAFE_MARGIN, window.innerWidth - CAPSULE_WIDTH - SAFE_MARGIN);
+        const maxY = Math.max(SAFE_MARGIN, window.innerHeight - CAPSULE_HEIGHT - SAFE_MARGIN);
+        const clampedX = Math.max(SAFE_MARGIN, Math.min(maxX, prev.x));
+        const clampedY = Math.max(SAFE_MARGIN, Math.min(maxY, prev.y));
+        if (clampedX !== prev.x || clampedY !== prev.y) {
+          const clamped = { x: clampedX, y: clampedY };
+          currentPosRef.current = clamped;
+          return clamped;
+        }
+        return prev;
+      });
+    };
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
 
   const handlePointerDown = useCallback(
     (clientX: number, clientY: number) => {
@@ -45,14 +97,15 @@ export const FloatingPlayer: React.FC<FloatingPlayerProps> = ({ className = "" }
         const dx = curX - dragStartPosRef.current.x;
         const dy = curY - dragStartPosRef.current.y;
 
-        // 限制在屏幕可视范围内
-        const maxX = typeof window !== "undefined" ? window.innerWidth - 450 : 800;
-        const maxY = typeof window !== "undefined" ? window.innerHeight - 70 : 600;
+        const maxX = Math.max(SAFE_MARGIN, window.innerWidth - CAPSULE_WIDTH - SAFE_MARGIN);
+        const maxY = Math.max(SAFE_MARGIN, window.innerHeight - CAPSULE_HEIGHT - SAFE_MARGIN);
 
-        const newX = Math.max(12, Math.min(maxX, elementStartPosRef.current.x + dx));
-        const newY = Math.max(12, Math.min(maxY, elementStartPosRef.current.y + dy));
+        const newX = Math.max(SAFE_MARGIN, Math.min(maxX, elementStartPosRef.current.x + dx));
+        const newY = Math.max(SAFE_MARGIN, Math.min(maxY, elementStartPosRef.current.y + dy));
 
-        setPosition({ x: newX, y: newY });
+        const updated = { x: newX, y: newY };
+        currentPosRef.current = updated;
+        setPosition(updated);
       };
 
       const handlePointerUp = () => {
@@ -61,6 +114,28 @@ export const FloatingPlayer: React.FC<FloatingPlayerProps> = ({ className = "" }
         window.removeEventListener("mouseup", handlePointerUp);
         window.removeEventListener("touchmove", handlePointerMove);
         window.removeEventListener("touchend", handlePointerUp);
+
+        // 磁吸阻尼停靠至 16px 安全边界
+        const maxX = Math.max(SAFE_MARGIN, window.innerWidth - CAPSULE_WIDTH - SAFE_MARGIN);
+        const maxY = Math.max(SAFE_MARGIN, window.innerHeight - CAPSULE_HEIGHT - SAFE_MARGIN);
+        let finalX = Math.max(SAFE_MARGIN, Math.min(maxX, currentPosRef.current.x));
+        let finalY = Math.max(SAFE_MARGIN, Math.min(maxY, currentPosRef.current.y));
+
+        if (finalX < SAFE_MARGIN + SNAP_THRESHOLD) finalX = SAFE_MARGIN;
+        else if (finalX > maxX - SNAP_THRESHOLD) finalX = maxX;
+
+        if (finalY < SAFE_MARGIN + SNAP_THRESHOLD) finalY = SAFE_MARGIN;
+        else if (finalY > maxY - SNAP_THRESHOLD) finalY = maxY;
+
+        const snapped = { x: finalX, y: finalY };
+        setPosition(snapped);
+        currentPosRef.current = snapped;
+
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(snapped));
+        } catch {
+          // 容错降级
+        }
       };
 
       window.addEventListener("mousemove", handlePointerMove);
@@ -135,19 +210,21 @@ export const FloatingPlayer: React.FC<FloatingPlayerProps> = ({ className = "" }
         top: position.y,
         touchAction: "none",
         willChange: isDragging ? "left, top" : "auto",
+        pointerEvents: isHiddenView ? "none" : "auto",
       }}
       initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.95, y: 12 }}
-      animate={{ opacity: 1, scale: 1, y: 0 }}
+      animate={isHiddenView ? { opacity: 0, scale: 0.94, y: 10 } : { opacity: 1, scale: 1, y: 0 }}
       exit={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.95, y: 12 }}
       transition={
         prefersReducedMotion ? { duration: 0.01 } : { type: "spring", stiffness: 420, damping: 28 }
       }
     >
-      {/* 唯一常驻 360px 单例胶囊控制器 (彻底杜绝多实例重叠) */}
+      {/* 常驻 480px 舒展单例胶囊控制器 (彻底消除 Hover 宽度缩放与文字挤压) */}
       <FloatingCompactControlsState
         onExpandFull={() => setCurrentView("player")}
         onCollapseToMini={() => {}}
         dragHandlers={dragHandlers}
+        menuPosition={position.y < 220 ? "bottom" : "top"}
         showGlow
       />
     </motion.aside>

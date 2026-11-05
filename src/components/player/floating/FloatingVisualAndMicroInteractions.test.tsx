@@ -439,7 +439,7 @@ describe("FloatingCompactControlsState (Level 2 Island Controls)", () => {
     container.remove();
   });
 
-  it("handles adaptive hover expand and collapse without squishing text", async () => {
+  it("maintains permanent expanded state with stable dimensions, text visibility, and wheel volume", async () => {
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root: Root = createRoot(container);
@@ -451,26 +451,28 @@ describe("FloatingCompactControlsState (Level 2 Island Controls)", () => {
     const card = container.querySelector('[data-floating-state="compact"]') as HTMLDivElement;
     expect(card).toBeDefined();
 
-    // Default state: not expanded (collapsed width: 316)
-    expect(card.getAttribute("data-capsule-expanded")).toBe("false");
-
-    // Mouse enter: triggers expansion
-    await act(async () => {
-      card.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, cancelable: true }));
-      card.dispatchEvent(new MouseEvent("mouseenter", { bubbles: false, cancelable: true }));
-    });
+    // Permanent expanded state: always true without hover-driven dimension morphing
     expect(card.getAttribute("data-capsule-expanded")).toBe("true");
 
-    // Mouse leave: collapses back
+    // Text container is fully visible and not hidden
+    const textContainer = container.querySelector('[data-testid="compact-capsule-text"]');
+    expect(textContainer).toBeDefined();
+    expect(textContainer?.getAttribute("aria-hidden")).toBe("false");
+
+    // Bottom progress rail is mounted and accessible
+    const progressRail = container.querySelector('[aria-label*="播放进度"]');
+    expect(progressRail).toBeDefined();
+
+    // Wheel event triggers volume change
+    const initialVolume = useAudioStore.getState().volume;
     await act(async () => {
-      card.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, cancelable: true }));
-      card.dispatchEvent(new MouseEvent("mouseleave", { bubbles: false, cancelable: true }));
+      card.dispatchEvent(
+        new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true })
+      );
     });
-    // Fast forward debounce timer
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 350));
-    });
-    expect(card.getAttribute("data-capsule-expanded")).toBe("false");
+    expect(useAudioStore.getState().volume).toBe(
+      Math.min(1, Math.round((initialVolume + 0.05) * 100) / 100)
+    );
 
     await act(async () => {
       root.unmount();

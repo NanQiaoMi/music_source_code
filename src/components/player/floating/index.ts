@@ -60,3 +60,10 @@ export {
 } from "./LiquidGlassFilter";
 
 export { FloatingSpeedControl, type FloatingSpeedControlProps } from "./FloatingSpeedControl";
+
+export {
+  FloatingCapsuleProgressRail,
+  type FloatingCapsuleProgressRailProps,
+} from "./FloatingCapsuleProgressRail";
+
+export { FloatingLyricPopup, type FloatingLyricPopupProps } from "./FloatingLyricPopup";
