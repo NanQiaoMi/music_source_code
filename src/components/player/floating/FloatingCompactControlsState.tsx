@@ -23,6 +23,8 @@ import type { DragHandlers } from "./useFloatingDragPhysics";
 import { Song } from "@/types/song";
 import { FloatingSpeedControl } from "./FloatingSpeedControl";
 import { FloatingSpectrumGlow } from "./FloatingSpectrumGlow";
+import { FloatingCapsuleProgressRail } from "./FloatingCapsuleProgressRail";
+import { FloatingLyricPopup } from "./FloatingLyricPopup";
 
 const DEFAULT_COVER_SRC = "/default-cover.svg";
 
@@ -33,6 +35,7 @@ export interface FloatingCompactControlsStateProps {
   className?: string;
   showGlow?: boolean;
   song?: Song | null;
+  menuPosition?: "top" | "bottom";
 }
 
 // ---------------------------------------------------------------------------
@@ -181,7 +184,7 @@ const FastHeartButton = memo(function FastHeartButton({ songId }: { songId?: str
 });
 
 // ---------------------------------------------------------------------------
-// 4. 满帧高性能胶囊控制器主组件 (FloatingCompactControlsState)
+// 4. 满帧高性能常驻舒展胶囊控制器主组件 (FloatingCompactControlsState)
 // ---------------------------------------------------------------------------
 export const FloatingCompactControlsState: React.FC<FloatingCompactControlsStateProps> = ({
   onExpandFull,
@@ -190,6 +193,7 @@ export const FloatingCompactControlsState: React.FC<FloatingCompactControlsState
   className = "",
   showGlow = false,
   song: songProp,
+  menuPosition = "top",
 }) => {
   const playbackPhase = usePlaybackRuntimeStore((state) => state.phase);
   const shouldPlay = usePlaybackRuntimeStore((state) => state.shouldPlay);
@@ -203,42 +207,12 @@ export const FloatingCompactControlsState: React.FC<FloatingCompactControlsState
   const currentSong = songProp || audioSong || playerSong;
 
   const [showMiniLyricTooltip, setShowMiniLyricTooltip] = useState(false);
-  const [isHovered, setIsHovered] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
-  const hoverTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const [_isDragging, setIsDragging] = useState(false);
   const pointerDownPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-
-  const handleMouseEnter = useCallback(() => {
-    if (isDragging) return;
-    if (hoverTimeoutRef.current) {
-      clearTimeout(hoverTimeoutRef.current);
-      hoverTimeoutRef.current = null;
-    }
-    setIsHovered(true);
-  }, [isDragging]);
-
-  const handleMouseLeave = useCallback(() => {
-    if (hoverTimeoutRef.current) {
-      clearTimeout(hoverTimeoutRef.current);
-    }
-    hoverTimeoutRef.current = setTimeout(() => {
-      setIsHovered(false);
-    }, 300);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (hoverTimeoutRef.current) {
-        clearTimeout(hoverTimeoutRef.current);
-      }
-    };
-  }, []);
 
   useEffect(() => {
     const handleGlobalPointerUp = () => {
-      if (isDragging) {
-        setTimeout(() => setIsDragging(false), 200);
-      }
+      setIsDragging(false);
     };
     window.addEventListener("pointerup", handleGlobalPointerUp);
     window.addEventListener("mouseup", handleGlobalPointerUp);
@@ -248,12 +222,11 @@ export const FloatingCompactControlsState: React.FC<FloatingCompactControlsState
       window.removeEventListener("mouseup", handleGlobalPointerUp);
       window.removeEventListener("touchend", handleGlobalPointerUp);
     };
-  }, [isDragging]);
+  }, []);
 
   const handleMouseDown = (e: React.MouseEvent) => {
     pointerDownPosRef.current = { x: e.clientX, y: e.clientY };
     setIsDragging(true);
-    setIsHovered(false);
     dragHandlers?.onMouseDown(e);
   };
 
@@ -262,7 +235,6 @@ export const FloatingCompactControlsState: React.FC<FloatingCompactControlsState
       pointerDownPosRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
     }
     setIsDragging(true);
-    setIsHovered(false);
     dragHandlers?.onTouchStart(e);
   };
 
@@ -274,7 +246,7 @@ export const FloatingCompactControlsState: React.FC<FloatingCompactControlsState
       e.clientX - pointerDownPosRef.current.x,
       e.clientY - pointerDownPosRef.current.y
     );
-    if (distance > 5) return;
+    if (distance > 6) return;
     onCollapseToMini?.();
   };
 
@@ -284,6 +256,15 @@ export const FloatingCompactControlsState: React.FC<FloatingCompactControlsState
     }
     onExpandFull?.();
   };
+
+  // 鼠标滚轮轻量平滑调节系统音量 (步长 5%)
+  const handleWheel = useCallback((e: React.WheelEvent) => {
+    e.stopPropagation();
+    const delta = e.deltaY < 0 ? 0.05 : -0.05;
+    const currentVol = useAudioStore.getState().volume;
+    const newVol = Math.max(0, Math.min(1, Math.round((currentVol + delta) * 100) / 100));
+    useAudioStore.getState().setVolume(newVol);
+  }, []);
 
   const handleNextTrack = React.useCallback(() => {
     useAudioStore.getState().nextSong();
@@ -300,61 +281,64 @@ export const FloatingCompactControlsState: React.FC<FloatingCompactControlsState
   if (!currentSong) return null;
 
   return (
-    <motion.div
+    <div
       className={`relative select-none group cursor-pointer ${className}`}
       data-floating-state="compact"
-      data-capsule-expanded={isHovered && !isDragging}
+      data-capsule-expanded="true"
       onClick={handleCardClick}
       onDoubleClick={handleDoubleClick}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
       onMouseDown={handleMouseDown}
       onTouchStart={handleTouchStart}
-      style={{ touchAction: "none", willChange: "transform" }}
-      whileHover={prefersReducedMotion ? undefined : { scale: 1.015 }}
-      whileTap={prefersReducedMotion ? undefined : { scale: 0.99 }}
-      transition={
-        prefersReducedMotion ? { duration: 0.01 } : { type: "spring", stiffness: 450, damping: 28 }
-      }
+      onWheel={handleWheel}
+      style={{ touchAction: "none" }}
       aria-busy={isLoading}
     >
-      {/* 纯 CSS 硬件加速暗黑毛玻璃胶囊 (自适应双态：紧凑纯控 320px <-> 悬停舒展 480px) */}
-      <motion.div
-        className="drag-handle relative flex items-center justify-between gap-2.5 pl-3.5 pr-4.5 py-2 rounded-full shadow-[0_16px_48px_rgba(0,0,0,0.65),inset_0_1px_1.5px_rgba(255,255,255,0.25)] border border-white/[0.18] transition-colors"
-        animate={{
-          width: isHovered && !isDragging ? 480 : 320,
-        }}
-        transition={
-          prefersReducedMotion
-            ? { duration: 0.01 }
-            : { type: "spring", stiffness: 420, damping: 28, mass: 0.8 }
-        }
+      {/* 悬浮多行动态歌词弹窗 */}
+      <FloatingLyricPopup
+        isOpen={showMiniLyricTooltip}
+        onClose={() => setShowMiniLyricTooltip(false)}
+        position={menuPosition}
+        song={currentSong}
+      />
+
+      {/* 纯 CSS 硬件加速暗黑毛玻璃胶囊 (480px 舒展定宽，彻底根治缩放变形) */}
+      <div
+        className="drag-handle relative flex items-center justify-between gap-2.5 pl-[18px] pr-[16px] py-2 rounded-full shadow-[0_16px_48px_rgba(0,0,0,0.65),inset_0_1px_1.5px_rgba(255,255,255,0.25)] border border-white/[0.18] transition-colors"
         style={{
+          width: 480,
+          maxWidth: "calc(100vw - 32px)",
           height: 56,
-          background:
-            "linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(20, 20, 26, 0.88) 100%)",
-          backdropFilter: "blur(32px) saturate(190%)",
-          WebkitBackdropFilter: "blur(32px) saturate(190%)",
         }}
       >
-        {showGlow && (
-          <FloatingSpectrumGlow
-            overlay
-            className="pointer-events-none absolute inset-0 z-0 opacity-[0.2]"
-            height={56}
-            barCount={48}
-          />
-        )}
+        {/* 背景与毛玻璃裁切层 (严格 rounded-full overflow-hidden，彻底消除左侧异常圆弧与竖条纹溢出) */}
+        <div
+          className="pointer-events-none absolute inset-0 z-0 rounded-full overflow-hidden"
+          style={{
+            background:
+              "linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(20, 20, 26, 0.90) 100%)",
+            backdropFilter: "blur(28px) saturate(190%)",
+            WebkitBackdropFilter: "blur(28px) saturate(190%)",
+          }}
+        >
+          {showGlow && (
+            <FloatingSpectrumGlow
+              overlay
+              className="pointer-events-none absolute inset-0 z-0 opacity-[0.22]"
+              height={56}
+              barCount={48}
+            />
+          )}
 
-        {/* 顶部极细反光线 */}
-        <div className="absolute top-0 left-8 right-8 z-[1] h-[1px] bg-gradient-to-r from-transparent via-white/50 to-transparent pointer-events-none" />
+          {/* 顶部极细反光线 */}
+          <div className="absolute top-0 left-8 right-8 z-[1] h-[1px] bg-gradient-to-r from-transparent via-white/40 to-transparent pointer-events-none" />
+        </div>
 
-        {/* 1. 左侧专辑封面 */}
-        <div className="relative z-[1] w-9 h-9 rounded-xl overflow-hidden bg-white/10 shadow-sm border border-white/25 flex-shrink-0">
+        {/* 1. 左侧专辑封面 (细腻 Squircle + 黄金比例内边距) */}
+        <div className="relative z-[1] w-9 h-9 rounded-xl overflow-hidden bg-white/10 shadow-sm border border-white/20 flex-shrink-0 group-hover:border-white/40 transition-colors">
           <motion.div
             key={currentSong.cover || currentSong.id || currentSong.title}
-            initial={{ opacity: 0, scale: 0.94, y: 1 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
+            initial={{ opacity: 0, scale: 0.94 }}
+            animate={{ opacity: 1, scale: 1 }}
             transition={
               prefersReducedMotion
                 ? { duration: 0.01 }
@@ -371,35 +355,24 @@ export const FloatingCompactControlsState: React.FC<FloatingCompactControlsState
               unoptimized
             />
           </motion.div>
+          {isPlaying && (
+            <div className="absolute inset-0 ring-1 ring-white/30 rounded-xl pointer-events-none" />
+          )}
         </div>
 
-        {/* 2. 中间歌名与独立细粒度歌词 (自适应双态：未悬停时完全 display:none 零缝隙卸载；悬停时全部完整显示) */}
-        <motion.div
+        {/* 2. 中间歌名与独立细粒度歌词 (全时展示，flex-1 自动撑开，零挤压) */}
+        <div
           data-testid="compact-capsule-text"
-          className="relative z-[1] min-w-0 flex flex-col justify-center text-left overflow-hidden"
-          animate={{
-            width: isHovered && !isDragging ? 150 : 0,
-            opacity: isHovered && !isDragging ? 1 : 0,
-            paddingRight: isHovered && !isDragging ? 4 : 0,
-          }}
-          transition={
-            prefersReducedMotion
-              ? { duration: 0.01 }
-              : { type: "spring", stiffness: 420, damping: 28 }
-          }
-          style={{
-            display: isHovered && !isDragging ? "flex" : "none",
-            pointerEvents: isHovered && !isDragging ? "auto" : "none",
-          }}
-          aria-hidden={!isHovered || isDragging}
+          className="relative z-[1] flex-1 min-w-0 flex flex-col justify-center text-left pr-2 overflow-hidden"
+          aria-hidden={false}
           aria-busy={isLoading}
         >
           <AnimatePresence mode="sync" initial={false}>
             <motion.div
               key={currentSong.id || currentSong.title}
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 2 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={prefersReducedMotion ? undefined : { opacity: 0, y: -2 }}
+              initial={prefersReducedMotion ? false : { opacity: 0, x: -4 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, x: 4 }}
               transition={
                 prefersReducedMotion
                   ? { duration: 0.01 }
@@ -416,7 +389,7 @@ export const FloatingCompactControlsState: React.FC<FloatingCompactControlsState
               <SyncedMiniLyric song={currentSong} />
             </motion.div>
           </AnimatePresence>
-        </motion.div>
+        </div>
 
         {/* 3. 右侧控制按钮组 (0ms 零延迟极速响应) */}
         <div
@@ -469,7 +442,7 @@ export const FloatingCompactControlsState: React.FC<FloatingCompactControlsState
           </button>
 
           {/* 播放速度图标 (平时为图标，点击展开气泡菜单) */}
-          <FloatingSpeedControl menuPosition="top" buttonSize="sm" />
+          <FloatingSpeedControl menuPosition={menuPosition} buttonSize="sm" />
 
           {/* 收藏红心 */}
           <FastHeartButton songId={currentSong.id} />
@@ -488,8 +461,11 @@ export const FloatingCompactControlsState: React.FC<FloatingCompactControlsState
             <ChevronUp className="w-3.5 h-3.5" />
           </button>
         </div>
-      </motion.div>
-    </motion.div>
+
+        {/* 4. 底部微型进度光轨 */}
+        <FloatingCapsuleProgressRail />
+      </div>
+    </div>
   );
 };
 
