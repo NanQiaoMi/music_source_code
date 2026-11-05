@@ -39,7 +39,7 @@ export interface FloatingCompactControlsStateProps {
 }
 
 // ---------------------------------------------------------------------------
-// 1. 细粒度独立动态歌词微组件 (零全局重绘风暴)
+// 1. 细粒度独立动态歌词微组件 (尺寸绝对锁定，杜绝布局抖动与标题位移)
 // ---------------------------------------------------------------------------
 const SyncedMiniLyric = memo(function SyncedMiniLyric({ song }: { song: Song | null }) {
   const { currentTime } = usePlaybackClock();
@@ -53,24 +53,25 @@ const SyncedMiniLyric = memo(function SyncedMiniLyric({ song }: { song: Song | n
   const currentLyricIndex = getCurrentLyricIndex(currentTime);
   const activeLyric = currentLyricIndex >= 0 ? lyricList[currentLyricIndex] : lyricList[0] || null;
   const prefersReducedMotion = useReducedMotion() === true;
+  const lyricText = activeLyric?.original || (song?.artist || "未知歌手").replace(/;/g, ", ");
 
   return (
-    <AnimatePresence mode="sync" initial={false}>
-      <motion.p
-        key={`${song?.id || song?.title || "unknown"}-${activeLyric?.time ?? "artist"}`}
-        initial={prefersReducedMotion ? false : { opacity: 0, y: 2 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={prefersReducedMotion ? undefined : { opacity: 0, y: -2 }}
-        transition={
-          prefersReducedMotion
-            ? { duration: 0.01 }
-            : { type: "spring", stiffness: 360, damping: 30, mass: 0.7 }
-        }
-        className="text-white/60 text-[11.5px] font-normal tracking-[-0.01em] truncate leading-tight mt-0.5"
-      >
-        {activeLyric?.original || (song?.artist || "未知歌手").replace(/;/g, ", ")}
-      </motion.p>
-    </AnimatePresence>
+    <div className="relative h-[16px] w-full overflow-hidden mt-0.5">
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.p
+          key={`${song?.id || song?.title || "unknown"}-${activeLyric?.time ?? "artist"}`}
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 3 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={prefersReducedMotion ? undefined : { opacity: 0, y: -3 }}
+          transition={
+            prefersReducedMotion ? { duration: 0.01 } : { duration: 0.2, ease: "easeOut" }
+          }
+          className="absolute inset-0 text-white/60 text-[11.5px] font-normal tracking-[-0.01em] truncate leading-[16px] select-none pointer-events-none"
+        >
+          {lyricText}
+        </motion.p>
+      </AnimatePresence>
+    </div>
   );
 });
 
@@ -105,28 +106,31 @@ const FastPlayPauseButton = memo(function FastPlayPauseButton({
       aria-label={isLoading ? "正在缓冲" : isPlaying ? "暂停" : "播放"}
       aria-busy={isLoading}
     >
-      <AnimatePresence mode="sync" initial={false}>
+      <AnimatePresence mode="wait" initial={false}>
         {isLoading ? (
           <motion.span
             key="loading"
-            initial={{ opacity: 0, scale: 0.72, y: 2 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.82, y: -1 }}
+            initial={{ opacity: 0, scale: 0.72 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.82 }}
             transition={
               prefersReducedMotion
                 ? { duration: 0.01 }
                 : { type: "spring", stiffness: 380, damping: 30, mass: 0.7 }
             }
-            className="flex items-center justify-center"
+            className="flex items-center justify-center text-black"
           >
-            <LoaderCircle className="w-4 h-4 opacity-70" aria-hidden="true" />
+            <LoaderCircle
+              className="w-4 h-4 opacity-80 animate-spin text-black"
+              aria-hidden="true"
+            />
           </motion.span>
         ) : isPlaying ? (
           <motion.span
             key="pause"
-            initial={{ opacity: 0, scale: 0.76, y: 2 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.86, y: -1 }}
+            initial={{ opacity: 0, scale: 0.76 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.86 }}
             transition={
               prefersReducedMotion
                 ? { duration: 0.01 }
@@ -139,9 +143,9 @@ const FastPlayPauseButton = memo(function FastPlayPauseButton({
         ) : (
           <motion.span
             key="play"
-            initial={{ opacity: 0, scale: 0.76, y: -2 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.86, y: 1 }}
+            initial={{ opacity: 0, scale: 0.76 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.86 }}
             transition={
               prefersReducedMotion
                 ? { duration: 0.01 }
@@ -197,8 +201,19 @@ export const FloatingCompactControlsState: React.FC<FloatingCompactControlsState
 }) => {
   const playbackPhase = usePlaybackRuntimeStore((state) => state.phase);
   const shouldPlay = usePlaybackRuntimeStore((state) => state.shouldPlay);
-  const isPlaying = playbackPhase === "playing";
-  const isLoading = playbackPhase === "loading" || playbackPhase === "buffering";
+  const audioIsPlaying = useAudioStore((state) => state.isPlaying);
+  const playerIsPlaying = usePlayerStore((state) => state.isPlaying);
+  const isPlaying = playbackPhase === "playing" || audioIsPlaying || playerIsPlaying;
+
+  const audioLoading = useAudioStore((state) => state.isLoading);
+  const playerLoading = usePlayerStore((state) => state.isLoading);
+  const isPendingLoading =
+    playbackPhase === "loading" || playbackPhase === "buffering" || audioLoading || playerLoading;
+  // 正在播放中绝不处于 loading 状态；仅在未播放且处于缓冲/加载且具有播放意图时显示 loading
+  const isLoading =
+    !isPlaying &&
+    isPendingLoading &&
+    (shouldPlay || audioIsPlaying || playerIsPlaying || audioLoading || playerLoading);
   const prefersReducedMotion = useReducedMotion() === true;
   const tapScaleClass = prefersReducedMotion ? "" : "active:scale-90";
 
@@ -360,10 +375,10 @@ export const FloatingCompactControlsState: React.FC<FloatingCompactControlsState
           )}
         </div>
 
-        {/* 2. 中间歌名与独立细粒度歌词 (全时展示，flex-1 自动撑开，零挤压) */}
+        {/* 2. 中间歌名与独立细粒度歌词 (全时展示，flex-1 自动撑开，零挤压，标题零位移抖动) */}
         <div
           data-testid="compact-capsule-text"
-          className="relative z-[1] flex-1 min-w-0 flex flex-col justify-center text-left pr-2 overflow-hidden"
+          className="relative z-[1] flex-1 min-w-0 flex flex-col justify-center text-left pr-2 overflow-hidden h-9"
           aria-hidden={false}
           aria-busy={isLoading}
         >
@@ -378,10 +393,10 @@ export const FloatingCompactControlsState: React.FC<FloatingCompactControlsState
                   ? { duration: 0.01 }
                   : { type: "spring", stiffness: 340, damping: 30, mass: 0.75 }
               }
-              className="min-w-0"
+              className="min-w-0 h-full flex flex-col justify-center"
             >
               <h4
-                className="text-white font-semibold text-[13px] tracking-tight leading-tight truncate select-none"
+                className="text-white font-semibold text-[13px] tracking-tight leading-[18px] truncate select-none"
                 title={currentSong.title}
               >
                 {currentSong.title}
@@ -425,7 +440,7 @@ export const FloatingCompactControlsState: React.FC<FloatingCompactControlsState
           {/* 播放/暂停 */}
           <FastPlayPauseButton
             isPlaying={isPlaying}
-            isLoading={isLoading && shouldPlay}
+            isLoading={isLoading}
             prefersReducedMotion={prefersReducedMotion}
             onToggle={handleTogglePlay}
           />
