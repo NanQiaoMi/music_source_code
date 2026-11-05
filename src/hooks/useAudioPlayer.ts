@@ -45,7 +45,7 @@ import { audioPrefetcher } from "@/lib/audio/audioPrefetcher";
 import { BlobUrlRegistry } from "@/services/BlobUrlRegistry";
 import { useQueueStore } from "@/store/queueStore";
 import { useUIStore } from "@/store/uiStore";
-import { useUserAccountStore, isPlatformLoggedIn, PlatformType } from "@/store/userAccountStore";
+import { isPlatformLoggedIn } from "@/store/userAccountStore";
 import { usePlaybackRuntimeStore } from "@/store/playbackRuntimeStore";
 import type { PlaybackMachineEvent } from "@/lib/audio/playbackStateMachine";
 import { playbackClock } from "@/lib/audio/PlaybackClock";
@@ -336,36 +336,22 @@ function stopForMissingAudioSource(audio: HTMLAudioElement): void {
   if (isNetworkPlatform && !isPlatformLoggedIn(src)) {
     const rawKey = String(src).toLowerCase();
     const platformLabel = platformNameMap[rawKey] || "该平台";
-    const mappedPlatform = (
-      rawKey === "wy"
-        ? "netease"
-        : rawKey === "tx"
-          ? "qq"
-          : rawKey === "kg"
-            ? "kugou"
-            : rawKey === "kw"
-              ? "kuwo"
-              : rawKey
-    ) as PlatformType;
     useAudioStore.setState({
       isPlaying: false,
       isLoading: false,
       error: {
         type: "load",
-        message: `【${platformLabel}】链路未连接，请先登录账号以获取专属母带音频流。`,
+        message: `【${platformLabel}】暂未获取到公网可用音频流，登录账号可开启专属母带通道。`,
         timestamp: Date.now(),
       },
     });
     useUIStore
       .getState()
       .showToast(
-        `🔒 无法播放: 《${currentSong?.title || "此歌曲"}》来自【${platformLabel}】，未登录账号。请先登录以开启链路`,
-        "warning",
-        4000
+        `💡 提示: 《${currentSong?.title || "此歌曲"}》公网试听暂不可用，可尝试登录【${platformLabel}】或切换其他音源`,
+        "info",
+        3500
       );
-    // 自动定向激活并打开该平台账号登录弹窗
-    useUserAccountStore.getState().setActivePlatform(mappedPlatform);
-    useUserAccountStore.getState().setIsAccountModalOpen(true);
   } else {
     useAudioStore.setState({
       isPlaying: false,
@@ -1621,7 +1607,7 @@ export const useAudioPlayer = () => {
           if ((isInvalidUrl || isRiskyOuterUrl || isFailedUrl) && currentSong) {
             useUIStore
               .getState()
-              .showToast(`⚡ 正在通过音源引擎嗅探直链: 《${currentSong.title}》...`, "info", 2000);
+              .showToast(`正在通过音源矩阵嗅探直链: 《${currentSong.title}》...`, "info", 2000);
             try {
               const resolved = await multiSourceResolver.resolvePlayableAudio({
                 id: currentSong.id,

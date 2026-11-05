@@ -309,12 +309,14 @@ export class MultiSourceResolver {
         : "hybrid_racing";
 
     // ---- 以下分支全部在 t=0 同时发起，只是**按优先级依次接受** ----
-    // 旧实现是严格串行 await：洛雪（每脚本 8s 超时）→ 平台竞速 race 落空后还要
-    // allSettled 等最慢的 → 兜底 /api/song/url 才开始，累计最坏十几秒。
     // 并发启动后总耗时接近 max 而非 sum，而接受顺序保持与旧实现一致。
     const lxPromise = this.resolveLxScript(query);
     const vipPromise =
-      query.source && isPlatformLoggedIn(src) ? this.resolveSinglePlatform(src, query) : null;
+      resolutionMode === "lx_only"
+        ? null
+        : query.source && isPlatformLoggedIn(src)
+          ? this.resolveSinglePlatform(src, query)
+          : null;
     const platformPromise = resolutionMode === "lx_only" ? null : this.resolvePlatformRace(query);
     const fallbackPromise =
       resolutionMode === "lx_only" || !(query.title || query.id)
@@ -329,11 +331,14 @@ export class MultiSourceResolver {
       return result;
     };
 
-    // 优先级与旧实现一致：显式洛雪源 > 登录平台 VIP 通道 > 洛雪。
-    // 每一级都有截止时间，否则一条迟迟无果的高优先级分支会挡住已经就绪的后继分支。
-    const preferred: (Promise<ResolvedAudioSource | null> | null)[] = explicitLx
-      ? [lxPromise, vipPromise]
-      : [vipPromise, lxPromise];
+    // 优先级：显式洛雪源 > 登录平台 VIP 通道 > 洛雪。
+    // lx_only 模式下完全仅运行 lxPromise，不执行平台竞速和兜底。
+    const preferred: (Promise<ResolvedAudioSource | null> | null)[] =
+      resolutionMode === "lx_only"
+        ? [lxPromise]
+        : explicitLx
+          ? [lxPromise, vipPromise]
+          : [vipPromise, lxPromise];
 
     const deadline = Date.now() + PREFERRED_BUDGET_MS;
     for (const branch of preferred) {
@@ -343,7 +348,11 @@ export class MultiSourceResolver {
       if (hit?.url) return remember(hit);
     }
 
-    // 次级分支：平台竞速取首个可用者（不再等最慢的那个），兜底从 t=0 就已在跑
+    if (resolutionMode === "lx_only") {
+      return null;
+    }
+
+    // 次级分支：平台竞速取首个可用者，兜底从 t=0 就已在跑
     const secondary = await firstUsable([platformPromise, fallbackPromise]);
     if (secondary?.url) return remember(secondary);
 
@@ -355,40 +364,172 @@ export class MultiSourceResolver {
     src: string,
     query: SongMetadataQuery
   ): Promise<ResolvedAudioSource | null> {
+    const sources = typeof window !== "undefined" ? useSourceConfigStore.getState().sources : null;
+
     if (src === "netease" || src === "wy") {
+      if (sources && sources.netease?.enabled === false) return Promise.resolve(null);
       return this.resolveNetease(query.id || "", query);
     }
     if (src === "qq" || src === "tx") {
+      if (sources && sources.qq?.enabled === false) return Promise.resolve(null);
       return this.resolveQQMusic(query);
     }
     if (src === "kugou" || src === "kg") {
+      if (sources && sources.kugou?.enabled === false) return Promise.resolve(null);
       return this.resolveKugou(query);
     }
     if (src === "kuwo" || src === "kw") {
+      if (sources && sources.kuwo?.enabled === false) return Promise.resolve(null);
       return this.resolveKuwo(query);
     }
     if (src === "qishui") {
+      if (sources && sources.qishui?.enabled === false) return Promise.resolve(null);
       return this.resolveQishui(query);
     }
     return Promise.resolve(null);
   }
 
   /**
-   * 所有已登录平台并发竞速，取**第一个可用**结果。
-   * 旧实现是 Promise.race 落空后补 Promise.allSettled —— 等于把耗时重新
-   * 拉平到最慢的那个平台（搜索+取链两跳可达 7s），竞速形同虚设。
+   * 平台加权竞速窗口 (Weighted Race Window 200ms)
+   * 收集所有已启用且已登录平台的任务，按优先级 (1-10，越小优先级越高) 排序。
+   * 若高优先级平台 (priority <= 3) 在 200ms 窗口内解析成功，则优先采纳其结果；
+   * 否则返回竞速中最先就绪的可用结果。
    */
   private resolvePlatformRace(
     query: SongMetadataQuery
   ): Promise<ResolvedAudioSource | null> | null {
-    const tasks: Promise<ResolvedAudioSource | null>[] = [];
-    if (isPlatformLoggedIn("netease")) tasks.push(this.resolveNetease(query.id || "", query));
-    if (isPlatformLoggedIn("qq")) tasks.push(this.resolveQQMusic(query));
-    if (isPlatformLoggedIn("kugou")) tasks.push(this.resolveKugou(query));
-    if (isPlatformLoggedIn("kuwo")) tasks.push(this.resolveKuwo(query));
-    if (isPlatformLoggedIn("qishui")) tasks.push(this.resolveQishui(query));
-    if (tasks.length === 0) return null;
-    return firstUsable(tasks);
+    const sources = typeof window !== "undefined" ? useSourceConfigStore.getState().sources : null;
+
+    interface PlatformCandidate {
+      id: PlatformType;
+      priority: number;
+      task: Promise<ResolvedAudioSource | null>;
+    }
+
+    const platformDefaults: {
+      id: PlatformType;
+      defaultPriority: number;
+      resolver: () => Promise<ResolvedAudioSource | null>;
+    }[] = [
+      {
+        id: "netease",
+        defaultPriority: 1,
+        resolver: () => this.resolveNetease(query.id || "", query),
+      },
+      { id: "qq", defaultPriority: 2, resolver: () => this.resolveQQMusic(query) },
+      { id: "kugou", defaultPriority: 3, resolver: () => this.resolveKugou(query) },
+      { id: "kuwo", defaultPriority: 4, resolver: () => this.resolveKuwo(query) },
+      { id: "qishui", defaultPriority: 5, resolver: () => this.resolveQishui(query) },
+    ];
+
+    const candidates: PlatformCandidate[] = [];
+    for (const p of platformDefaults) {
+      const isEnabled = sources ? sources[p.id]?.enabled !== false : true;
+      if (isPlatformLoggedIn(p.id) && isEnabled) {
+        const priority = sources?.[p.id]?.priority ?? p.defaultPriority;
+        candidates.push({
+          id: p.id,
+          priority,
+          task: p.resolver(),
+        });
+      }
+    }
+
+    if (candidates.length === 0) return null;
+    if (candidates.length === 1) return candidates[0].task;
+
+    return this.weightedPlatformRace(candidates, 200);
+  }
+
+  private weightedPlatformRace(
+    candidates: { id: PlatformType; priority: number; task: Promise<ResolvedAudioSource | null> }[],
+    windowMs: number = 200
+  ): Promise<ResolvedAudioSource | null> {
+    const sorted = [...candidates].sort((a, b) => a.priority - b.priority);
+    const hasHighPriority = sorted.some((c) => c.priority <= 3);
+
+    if (!hasHighPriority) {
+      return firstUsable(sorted.map((c) => c.task));
+    }
+
+    return new Promise<ResolvedAudioSource | null>((resolve) => {
+      let settled = false;
+      let windowExpired = false;
+      let pendingCount = sorted.length;
+      let firstUsableOverall: ResolvedAudioSource | null = null;
+      const highPriorityResults: { priority: number; result: ResolvedAudioSource }[] = [];
+
+      const minPriority = sorted[0].priority;
+
+      const finish = (result: ResolvedAudioSource | null) => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        resolve(result);
+      };
+
+      const timer = setTimeout(() => {
+        if (settled) return;
+        windowExpired = true;
+
+        if (highPriorityResults.length > 0) {
+          highPriorityResults.sort((a, b) => a.priority - b.priority);
+          finish(highPriorityResults[0].result);
+          return;
+        }
+
+        if (firstUsableOverall) {
+          finish(firstUsableOverall);
+          return;
+        }
+      }, windowMs);
+
+      sorted.forEach((item) => {
+        item.task
+          .then((res) => {
+            if (settled) return;
+            pendingCount--;
+
+            if (res?.url) {
+              if (!firstUsableOverall) {
+                firstUsableOverall = res;
+              }
+
+              if (item.priority <= 3) {
+                highPriorityResults.push({ priority: item.priority, result: res });
+                if (item.priority === minPriority) {
+                  finish(res);
+                  return;
+                }
+              } else if (windowExpired) {
+                finish(res);
+                return;
+              }
+            }
+
+            if (pendingCount === 0) {
+              if (highPriorityResults.length > 0) {
+                highPriorityResults.sort((a, b) => a.priority - b.priority);
+                finish(highPriorityResults[0].result);
+              } else {
+                finish(firstUsableOverall);
+              }
+            }
+          })
+          .catch(() => {
+            if (settled) return;
+            pendingCount--;
+            if (pendingCount === 0) {
+              if (highPriorityResults.length > 0) {
+                highPriorityResults.sort((a, b) => a.priority - b.priority);
+                finish(highPriorityResults[0].result);
+              } else {
+                finish(firstUsableOverall);
+              }
+            }
+          });
+      });
+    });
   }
 
   /** 服务端高可用直链管道 /api/song/url。永不 reject。 */
@@ -508,26 +649,54 @@ export class MultiSourceResolver {
    * 酷我音乐音源解析 (严格鉴权通道)
    */
   public async resolveKuwo(query: SongMetadataQuery): Promise<ResolvedAudioSource | null> {
+    const sourceConfig =
+      typeof window !== "undefined" ? useSourceConfigStore.getState().sources?.kuwo : null;
+    if (sourceConfig?.enabled === false) return null;
     if (!isPlatformLoggedIn("kuwo")) return null;
+
+    const apiBase = sourceConfig?.customApiBase || getApiBase();
+    const qualityPref = sourceConfig?.qualityPreference || "auto";
+    const isFlac = qualityPref === "flac" || qualityPref === "hires";
+    const kuwoFormat = isFlac ? "flac" : "mp3";
+    const defaultBr = qualityPref === "128k" ? 128000 : isFlac ? 800000 : 320000;
+    const defaultQuality = isFlac
+      ? qualityPref === "hires"
+        ? "hires"
+        : "lossless"
+      : qualityPref === "128k"
+        ? "standard"
+        : "high";
 
     // 1. 如果已有明确的酷我 RID，优先直连转换母带 URL
     if (query.id && (query.source === "kuwo" || !query.source)) {
       try {
         const rid = String(query.id).replace("MUSIC_", "").trim();
         if (/^\d+$/.test(rid)) {
-          const directRes = await fetch(
-            `http://antiserver.kuwo.cn/anti.s?type=convert_url&rid=${rid}&format=mp3&response=url`,
-            { signal: AbortSignal.timeout(3000), headers: getPlatformHeaders("kuwo") }
-          );
+          const directUrl = sourceConfig?.customApiBase
+            ? `${apiBase}/api/kuwo/song/url?rid=${rid}&quality=${qualityPref}`
+            : `http://antiserver.kuwo.cn/anti.s?type=convert_url&rid=${rid}&format=${kuwoFormat}&response=url`;
+          const directRes = await fetch(directUrl, {
+            signal: AbortSignal.timeout(3000),
+            headers: getPlatformHeaders("kuwo"),
+          });
           if (directRes.ok) {
-            const streamUrl = (await directRes.text()).trim();
+            const rawText = await directRes.text();
+            let streamUrl = rawText.trim();
+            if (streamUrl.startsWith("{")) {
+              try {
+                const parsed = JSON.parse(streamUrl);
+                streamUrl = parsed.url || "";
+              } catch {
+                // keep as is
+              }
+            }
             if (streamUrl && streamUrl.startsWith("http")) {
               return {
                 url: streamUrl,
                 source: "kuwo",
-                quality: "lossless",
-                format: "mp3",
-                bitrate: 320000,
+                quality: defaultQuality as any,
+                format: streamUrl.includes(".flac") ? "flac" : "mp3",
+                bitrate: defaultBr,
                 isTrial: false,
                 name: "酷我音乐 (高解析母带直通流)",
               };
@@ -543,7 +712,7 @@ export class MultiSourceResolver {
     if (query.title) {
       try {
         const kw = encodeURIComponent(`${query.title} ${query.artist || ""}`.trim());
-        const searchRes = await fetch(`${getApiBase()}/api/kuwo/search?keywords=${kw}&limit=15`, {
+        const searchRes = await fetch(`${apiBase}/api/kuwo/search?keywords=${kw}&limit=15`, {
           signal: AbortSignal.timeout(3500),
           headers: getPlatformHeaders("kuwo"),
         });
@@ -573,19 +742,31 @@ export class MultiSourceResolver {
 
           if (bestSong?.id) {
             const rid = bestSong.id.replace("MUSIC_", "");
-            const urlRes = await fetch(
-              `http://antiserver.kuwo.cn/anti.s?type=convert_url&rid=${rid}&format=mp3&response=url`,
-              { signal: AbortSignal.timeout(3000), headers: getPlatformHeaders("kuwo") }
-            );
+            const convertUrl = sourceConfig?.customApiBase
+              ? `${apiBase}/api/kuwo/song/url?rid=${rid}&quality=${qualityPref}`
+              : `http://antiserver.kuwo.cn/anti.s?type=convert_url&rid=${rid}&format=${kuwoFormat}&response=url`;
+            const urlRes = await fetch(convertUrl, {
+              signal: AbortSignal.timeout(3000),
+              headers: getPlatformHeaders("kuwo"),
+            });
             if (urlRes.ok) {
-              const streamUrl = (await urlRes.text()).trim();
+              const rawText = await urlRes.text();
+              let streamUrl = rawText.trim();
+              if (streamUrl.startsWith("{")) {
+                try {
+                  const parsed = JSON.parse(streamUrl);
+                  streamUrl = parsed.url || "";
+                } catch {
+                  // keep as is
+                }
+              }
               if (streamUrl && streamUrl.startsWith("http")) {
                 return {
                   url: streamUrl,
                   source: "kuwo",
-                  quality: "lossless",
-                  format: "mp3",
-                  bitrate: 320000,
+                  quality: defaultQuality as any,
+                  format: streamUrl.includes(".flac") ? "flac" : "mp3",
+                  bitrate: defaultBr,
                   isTrial: false,
                   name: "酷我音乐 (全网高解析母带)",
                 };
@@ -645,7 +826,13 @@ export class MultiSourceResolver {
     songId: string,
     query?: SongMetadataQuery
   ): Promise<ResolvedAudioSource | null> {
+    const sourceConfig =
+      typeof window !== "undefined" ? useSourceConfigStore.getState().sources?.netease : null;
+    if (sourceConfig?.enabled === false) return null;
     if (!isPlatformLoggedIn("netease")) return null;
+
+    const apiBase = sourceConfig?.customApiBase || getApiBase();
+    const qualityPref = sourceConfig?.qualityPreference || "auto";
 
     const numericId = songId ? songId.replace(/^[a-zA-Z_-]+/, "") : "";
     const effectiveId = numericId || songId;
@@ -654,15 +841,26 @@ export class MultiSourceResolver {
       const name = query?.title || "";
       const artist = query?.artist || "";
       const album = query?.album || "";
+      const qualityParam =
+        qualityPref === "hires"
+          ? "hires"
+          : qualityPref === "flac"
+            ? "lossless"
+            : qualityPref === "128k"
+              ? "standard"
+              : qualityPref === "320k"
+                ? "high"
+                : "lossless";
+
       const params = new URLSearchParams({
         id: effectiveId || "",
         name,
         artist,
         album,
-        quality: "lossless",
+        quality: qualityParam,
       });
 
-      const response = await fetch(`${getApiBase()}/api/song/url?${params.toString()}`, {
+      const response = await fetch(`${apiBase}/api/song/url?${params.toString()}`, {
         signal: AbortSignal.timeout(3500),
         headers: getPlatformHeaders("netease"),
       });
@@ -677,13 +875,30 @@ export class MultiSourceResolver {
             !!data.trial ||
             !!(data.freeTrialInfo && (data.freeTrialInfo.start > 0 || data.freeTrialInfo.end > 0));
 
+          const mappedQuality =
+            data.level === "hires" || qualityPref === "hires"
+              ? "hires"
+              : data.level === "lossless" || qualityPref === "flac"
+                ? "lossless"
+                : qualityPref === "128k"
+                  ? "standard"
+                  : "high";
+
+          const defaultBitrate =
+            mappedQuality === "hires"
+              ? 999000
+              : mappedQuality === "lossless"
+                ? 800000
+                : mappedQuality === "standard"
+                  ? 128000
+                  : 320000;
+
           return {
             url: data.url,
             source: "netease",
-            quality:
-              data.level === "hires" ? "hires" : data.level === "lossless" ? "lossless" : "high",
+            quality: mappedQuality,
             format: data.url.includes(".flac") ? "flac" : "mp3",
-            bitrate: data.br || 320000,
+            bitrate: data.br || defaultBitrate,
             isTrial,
             name: isTrial ? "网易云音乐 (VIP 试听片段)" : "网易云音乐 (无损完整母带)",
           };
@@ -700,11 +915,17 @@ export class MultiSourceResolver {
    * QQ 音乐音源解析 (仅在登录后开放)
    */
   public async resolveQQMusic(query: SongMetadataQuery): Promise<ResolvedAudioSource | null> {
+    const sourceConfig =
+      typeof window !== "undefined" ? useSourceConfigStore.getState().sources?.qq : null;
+    if (sourceConfig?.enabled === false) return null;
     if (!isPlatformLoggedIn("qq")) return null;
+
+    const apiBase = sourceConfig?.customApiBase || getApiBase();
+    const qualityPref = sourceConfig?.qualityPreference || "auto";
 
     try {
       const kw = encodeURIComponent(`${query.title} ${query.artist || ""}`.trim());
-      const searchRes = await fetch(`${getApiBase()}/api/qq/search?keywords=${kw}&limit=10`, {
+      const searchRes = await fetch(`${apiBase}/api/qq/search?keywords=${kw}&limit=10`, {
         signal: AbortSignal.timeout(3500),
         headers: getPlatformHeaders("qq"),
       });
@@ -733,8 +954,19 @@ export class MultiSourceResolver {
         }
 
         if (bestSong?.id) {
+          const qualityParam =
+            qualityPref === "hires"
+              ? "hires"
+              : qualityPref === "flac"
+                ? "lossless"
+                : qualityPref === "128k"
+                  ? "standard"
+                  : qualityPref === "320k"
+                    ? "high"
+                    : "lossless";
+
           const urlRes = await fetch(
-            `${getApiBase()}/api/qq/song/url?mid=${bestSong.id}&quality=lossless`,
+            `${apiBase}/api/qq/song/url?mid=${bestSong.id}&quality=${qualityParam}&title=${encodeURIComponent(query.title)}&artist=${encodeURIComponent(query.artist || "")}`,
             { signal: AbortSignal.timeout(3500), headers: getPlatformHeaders("qq") }
           );
           if (urlRes.status === 401) {
@@ -744,12 +976,30 @@ export class MultiSourceResolver {
           if (urlRes.ok) {
             const urlJson = await urlRes.json();
             if (urlJson?.url) {
+              const mappedQuality =
+                qualityPref === "hires" || urlJson.level === "hires"
+                  ? "hires"
+                  : qualityPref === "flac" || urlJson.level === "lossless"
+                    ? "lossless"
+                    : qualityPref === "128k"
+                      ? "standard"
+                      : "high";
+
+              const defaultBr =
+                mappedQuality === "hires"
+                  ? 1411000
+                  : mappedQuality === "lossless"
+                    ? 800000
+                    : mappedQuality === "standard"
+                      ? 128000
+                      : 320000;
+
               return {
                 url: urlJson.url,
                 source: "qq",
-                quality: "hires",
+                quality: mappedQuality,
                 format: urlJson.url.includes(".flac") ? "flac" : "mp3",
-                bitrate: 1411000,
+                bitrate: urlJson.br || defaultBr,
                 isTrial: false,
                 name: "QQ 音乐 (Hi-Res 无损音源)",
               };
@@ -768,11 +1018,17 @@ export class MultiSourceResolver {
    * 酷狗音乐音源解析 (仅在登录后开放)
    */
   public async resolveKugou(query: SongMetadataQuery): Promise<ResolvedAudioSource | null> {
+    const sourceConfig =
+      typeof window !== "undefined" ? useSourceConfigStore.getState().sources?.kugou : null;
+    if (sourceConfig?.enabled === false) return null;
     if (!isPlatformLoggedIn("kugou")) return null;
+
+    const apiBase = sourceConfig?.customApiBase || getApiBase();
+    const qualityPref = sourceConfig?.qualityPreference || "auto";
 
     try {
       const kw = encodeURIComponent(`${query.title} ${query.artist || ""}`.trim());
-      const searchRes = await fetch(`${getApiBase()}/api/kugou/search?keywords=${kw}&limit=10`, {
+      const searchRes = await fetch(`${apiBase}/api/kugou/search?keywords=${kw}&limit=10`, {
         signal: AbortSignal.timeout(3500),
         headers: getPlatformHeaders("kugou"),
       });
@@ -801,8 +1057,19 @@ export class MultiSourceResolver {
         }
 
         if (bestSong?.id) {
+          const qualityParam =
+            qualityPref === "hires"
+              ? "hires"
+              : qualityPref === "flac"
+                ? "lossless"
+                : qualityPref === "128k"
+                  ? "standard"
+                  : qualityPref === "320k"
+                    ? "high"
+                    : "lossless";
+
           const urlRes = await fetch(
-            `${getApiBase()}/api/kugou/song/url?hash=${bestSong.id}&title=${encodeURIComponent(query.title)}&artist=${encodeURIComponent(query.artist || "")}&quality=lossless`,
+            `${apiBase}/api/kugou/song/url?hash=${bestSong.id}&title=${encodeURIComponent(query.title)}&artist=${encodeURIComponent(query.artist || "")}&quality=${qualityParam}`,
             { signal: AbortSignal.timeout(3500), headers: getPlatformHeaders("kugou") }
           );
           if (urlRes.status === 401) {
@@ -812,12 +1079,30 @@ export class MultiSourceResolver {
           if (urlRes.ok) {
             const urlJson = await urlRes.json();
             if (urlJson?.url) {
+              const mappedQuality =
+                qualityPref === "hires" || urlJson.level === "hires"
+                  ? "hires"
+                  : qualityPref === "flac" || urlJson.level === "lossless"
+                    ? "lossless"
+                    : qualityPref === "128k"
+                      ? "standard"
+                      : "high";
+
+              const defaultBr =
+                mappedQuality === "hires"
+                  ? 999000
+                  : mappedQuality === "lossless"
+                    ? 800000
+                    : mappedQuality === "standard"
+                      ? 128000
+                      : 320000;
+
               return {
                 url: urlJson.url,
                 source: "kugou",
-                quality: "lossless",
-                format: "mp3",
-                bitrate: 320000,
+                quality: mappedQuality,
+                format: urlJson.url.includes(".flac") ? "flac" : "mp3",
+                bitrate: urlJson.br || defaultBr,
                 isTrial: false,
                 name: "酷狗音乐 (高解析母带)",
               };
@@ -836,11 +1121,17 @@ export class MultiSourceResolver {
    * 汽水音乐音源解析 (仅在登录/配置后开放)
    */
   public async resolveQishui(query: SongMetadataQuery): Promise<ResolvedAudioSource | null> {
+    const sourceConfig =
+      typeof window !== "undefined" ? useSourceConfigStore.getState().sources?.qishui : null;
+    if (sourceConfig?.enabled === false) return null;
     if (!isPlatformLoggedIn("qishui")) return null;
+
+    const apiBase = sourceConfig?.customApiBase || getApiBase();
+    const qualityPref = sourceConfig?.qualityPreference || "auto";
 
     try {
       const kw = encodeURIComponent(`${query.title} ${query.artist || ""}`.trim());
-      const searchRes = await fetch(`${getApiBase()}/api/qishui/search?keywords=${kw}&limit=10`, {
+      const searchRes = await fetch(`${apiBase}/api/qishui/search?keywords=${kw}&limit=10`, {
         signal: AbortSignal.timeout(3500),
         headers: getPlatformHeaders("qishui"),
       });
@@ -869,19 +1160,51 @@ export class MultiSourceResolver {
         }
 
         if (bestSong?.id) {
-          const urlRes = await fetch(`${getApiBase()}/api/qishui/song/url?id=${bestSong.id}`, {
-            signal: AbortSignal.timeout(3500),
-            headers: getPlatformHeaders("qishui"),
-          });
+          const qualityParam =
+            qualityPref === "hires"
+              ? "hires"
+              : qualityPref === "flac"
+                ? "lossless"
+                : qualityPref === "128k"
+                  ? "standard"
+                  : qualityPref === "320k"
+                    ? "high"
+                    : "lossless";
+
+          const urlRes = await fetch(
+            `${apiBase}/api/qishui/song/url?id=${bestSong.id}&quality=${qualityParam}`,
+            {
+              signal: AbortSignal.timeout(3500),
+              headers: getPlatformHeaders("qishui"),
+            }
+          );
           if (urlRes.ok) {
             const urlJson = await urlRes.json();
             if (urlJson?.url) {
+              const mappedQuality =
+                qualityPref === "hires" || urlJson.level === "hires"
+                  ? "hires"
+                  : qualityPref === "flac" || urlJson.level === "lossless"
+                    ? "lossless"
+                    : qualityPref === "128k"
+                      ? "standard"
+                      : "high";
+
+              const defaultBr =
+                mappedQuality === "hires"
+                  ? 320000
+                  : mappedQuality === "lossless"
+                    ? 256000
+                    : mappedQuality === "standard"
+                      ? 128000
+                      : 256000;
+
               return {
                 url: urlJson.url,
                 source: "qishui",
-                quality: "lossless",
+                quality: mappedQuality,
                 format: "m4a",
-                bitrate: 256000,
+                bitrate: urlJson.br || defaultBr,
                 isTrial: false,
                 name: "汽水音乐 (SpadeKey 实时解密源)",
               };
@@ -924,49 +1247,55 @@ export class MultiSourceResolver {
     }
 
     const kw = encodeURIComponent(trimmed);
+    const resolutionMode =
+      typeof window !== "undefined"
+        ? useSourceConfigStore.getState().resolutionMode
+        : "hybrid_racing";
     const sourceConfigs =
       typeof window !== "undefined" ? useSourceConfigStore.getState().sources : null;
 
     const endpoints: { key: string; url: string; headers: Record<string, string> }[] = [];
-    if (isPlatformLoggedIn("netease") && sourceConfigs?.netease?.enabled !== false) {
-      const base = sourceConfigs?.netease?.customApiBase || getApiBase();
-      endpoints.push({
-        key: "netease",
-        url: `${base}/api/search?keywords=${kw}&limit=100`,
-        headers: getPlatformHeaders("netease"),
-      });
-    }
-    if (isPlatformLoggedIn("qq") && sourceConfigs?.qq?.enabled !== false) {
-      const base = sourceConfigs?.qq?.customApiBase || getApiBase();
-      endpoints.push({
-        key: "qq",
-        url: `${base}/api/qq/search?keywords=${kw}&limit=50`,
-        headers: getPlatformHeaders("qq"),
-      });
-    }
-    if (isPlatformLoggedIn("kugou") && sourceConfigs?.kugou?.enabled !== false) {
-      const base = sourceConfigs?.kugou?.customApiBase || getApiBase();
-      endpoints.push({
-        key: "kugou",
-        url: `${base}/api/kugou/search?keywords=${kw}&limit=100`,
-        headers: getPlatformHeaders("kugou"),
-      });
-    }
-    if (isPlatformLoggedIn("kuwo") && sourceConfigs?.kuwo?.enabled !== false) {
-      const base = sourceConfigs?.kuwo?.customApiBase || getApiBase();
-      endpoints.push({
-        key: "kuwo",
-        url: `${base}/api/kuwo/search?keywords=${kw}&limit=100`,
-        headers: getPlatformHeaders("kuwo"),
-      });
-    }
-    if (isPlatformLoggedIn("qishui") && sourceConfigs?.qishui?.enabled !== false) {
-      const base = sourceConfigs?.qishui?.customApiBase || getApiBase();
-      endpoints.push({
-        key: "qishui",
-        url: `${base}/api/qishui/search?keywords=${kw}&limit=60`,
-        headers: getPlatformHeaders("qishui"),
-      });
+    if (resolutionMode !== "lx_only") {
+      if (isPlatformLoggedIn("netease") && sourceConfigs?.netease?.enabled !== false) {
+        const base = sourceConfigs?.netease?.customApiBase || getApiBase();
+        endpoints.push({
+          key: "netease",
+          url: `${base}/api/search?keywords=${kw}&limit=100`,
+          headers: getPlatformHeaders("netease"),
+        });
+      }
+      if (isPlatformLoggedIn("qq") && sourceConfigs?.qq?.enabled !== false) {
+        const base = sourceConfigs?.qq?.customApiBase || getApiBase();
+        endpoints.push({
+          key: "qq",
+          url: `${base}/api/qq/search?keywords=${kw}&limit=50`,
+          headers: getPlatformHeaders("qq"),
+        });
+      }
+      if (isPlatformLoggedIn("kugou") && sourceConfigs?.kugou?.enabled !== false) {
+        const base = sourceConfigs?.kugou?.customApiBase || getApiBase();
+        endpoints.push({
+          key: "kugou",
+          url: `${base}/api/kugou/search?keywords=${kw}&limit=100`,
+          headers: getPlatformHeaders("kugou"),
+        });
+      }
+      if (isPlatformLoggedIn("kuwo") && sourceConfigs?.kuwo?.enabled !== false) {
+        const base = sourceConfigs?.kuwo?.customApiBase || getApiBase();
+        endpoints.push({
+          key: "kuwo",
+          url: `${base}/api/kuwo/search?keywords=${kw}&limit=100`,
+          headers: getPlatformHeaders("kuwo"),
+        });
+      }
+      if (isPlatformLoggedIn("qishui") && sourceConfigs?.qishui?.enabled !== false) {
+        const base = sourceConfigs?.qishui?.customApiBase || getApiBase();
+        endpoints.push({
+          key: "qishui",
+          url: `${base}/api/qishui/search?keywords=${kw}&limit=60`,
+          headers: getPlatformHeaders("qishui"),
+        });
+      }
     }
 
     const results: SegmentedSearchResults = {
@@ -1106,67 +1435,61 @@ export class MultiSourceResolver {
     const kw = encodeURIComponent(`${query.title} ${query.artist || ""}`.trim());
     const base = getApiBase();
 
-    // 优先 1: 网易云 CloudSearch 高清大图 (需登录)
-    if (isPlatformLoggedIn("netease")) {
-      try {
-        const res = await fetch(`${base}/api/search?keywords=${kw}&limit=3`, {
-          signal: AbortSignal.timeout(3000),
-          headers: getPlatformHeaders("netease"),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const songs = data.songs || [];
-          for (const s of songs) {
-            if (s.cover && s.cover.startsWith("http") && !s.cover.includes("default-cover")) {
-              return s.cover;
-            }
+    // 优先 1: 网易云 CloudSearch 高清大图 (支持免登录与登录专属双轨)
+    try {
+      const res = await fetch(`${base}/api/search?keywords=${kw}&limit=3`, {
+        signal: AbortSignal.timeout(3000),
+        headers: getPlatformHeaders("netease"),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const songs = data.songs || [];
+        for (const s of songs) {
+          if (s.cover && s.cover.startsWith("http") && !s.cover.includes("default-cover")) {
+            return s.cover;
           }
         }
-      } catch {
-        // 网易云封面取不到就换下一个平台
       }
+    } catch {
+      // 网易云封面取不到就换下一个平台
     }
 
-    // 优先 2: QQ 音乐 300x300 高清图 (需登录)
-    if (isPlatformLoggedIn("qq")) {
-      try {
-        const res = await fetch(`${base}/api/qq/search?keywords=${kw}&limit=3`, {
-          signal: AbortSignal.timeout(3000),
-          headers: getPlatformHeaders("qq"),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const songs = data.songs || [];
-          for (const s of songs) {
-            if (s.cover && s.cover.startsWith("http") && !s.cover.includes("default-cover")) {
-              return s.cover;
-            }
+    // 优先 2: QQ 音乐 300x300 高清图 (支持免登录与登录专属双轨)
+    try {
+      const res = await fetch(`${base}/api/qq/search?keywords=${kw}&limit=3`, {
+        signal: AbortSignal.timeout(3000),
+        headers: getPlatformHeaders("qq"),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const songs = data.songs || [];
+        for (const s of songs) {
+          if (s.cover && s.cover.startsWith("http") && !s.cover.includes("default-cover")) {
+            return s.cover;
           }
         }
-      } catch {
-        // QQ 封面取不到就换下一个平台
       }
+    } catch {
+      // QQ 封面取不到就换下一个平台
     }
 
-    // 优先 3: 酷狗 400x400 高清大图 (需登录)
-    if (isPlatformLoggedIn("kugou")) {
-      try {
-        const res = await fetch(`${base}/api/kugou/search?keywords=${kw}&limit=3`, {
-          signal: AbortSignal.timeout(3000),
-          headers: getPlatformHeaders("kugou"),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const songs = data.songs || [];
-          for (const s of songs) {
-            if (s.cover && s.cover.startsWith("http") && !s.cover.includes("default-cover")) {
-              return s.cover;
-            }
+    // 优先 3: 酷狗 400x400 高清大图 (支持免登录与登录专属双轨)
+    try {
+      const res = await fetch(`${base}/api/kugou/search?keywords=${kw}&limit=3`, {
+        signal: AbortSignal.timeout(3000),
+        headers: getPlatformHeaders("kugou"),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const songs = data.songs || [];
+        for (const s of songs) {
+          if (s.cover && s.cover.startsWith("http") && !s.cover.includes("default-cover")) {
+            return s.cover;
           }
         }
-      } catch {
-        // 酷狗封面取不到就换下一个平台
       }
+    } catch {
+      // 酷狗封面取不到就换下一个平台
     }
 
     return null;
@@ -1319,13 +1642,6 @@ export class MultiSourceResolver {
     if (!songId && !query?.title) return {};
 
     const effectiveSource = source || "netease";
-    if (
-      effectiveSource !== "local" &&
-      effectiveSource !== "lx_custom" &&
-      !isPlatformLoggedIn(effectiveSource)
-    ) {
-      return {};
-    }
 
     const numericId = songId ? songId.replace(/^[a-zA-Z_-]+/, "") : "";
     const effectiveId = numericId || songId;

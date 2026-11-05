@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { useSourceConfigStore } from "./sourceConfigStore";
+import { useSourceConfigStore, isSourceUsable } from "./sourceConfigStore";
+import { MultiSourceResolver } from "@/services/MultiSourceResolver";
 
 describe("sourceConfigStore", () => {
   beforeEach(() => {
@@ -16,6 +17,71 @@ describe("sourceConfigStore", () => {
     expect(sources.local).toBeDefined();
     expect(sources.lx_custom).toBeDefined();
     expect(sources.netease.enabled).toBe(true);
+  });
+
+  it("removes all emoji characters from default built-in script names", () => {
+    const { lxScripts } = useSourceConfigStore.getState();
+    const yecao = lxScripts.find((s) => s.id === "yecao_v1");
+    const yehua = lxScripts.find((s) => s.id === "yehua_v1");
+
+    expect(yecao?.name).toBe("野草音源 v1.0");
+    expect(yehua?.name).toBe("野花音源 v1.0");
+    // Ensure no emojis in any script name
+    lxScripts.forEach((s) => {
+      expect(s.name).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
+    });
+  });
+
+  it("accurately checks isSourceUsable based on source enabled state", () => {
+    const store = useSourceConfigStore.getState();
+
+    // local is enabled by default
+    expect(isSourceUsable("local")).toBe(true);
+    // disable local
+    store.toggleSource("local");
+    expect(isSourceUsable("local")).toBe(false);
+
+    // netease is enabled by default, but depends on login state
+    store.toggleSource("netease");
+    expect(isSourceUsable("netease")).toBe(false);
+
+    // lx_custom disabled
+    store.setSourceConfig("lx_custom", { enabled: false });
+    expect(isSourceUsable("lx_custom")).toBe(false);
+  });
+
+  it("invalidates MultiSourceResolver cache when source matrix configuration changes", async () => {
+    const clearCacheSpy = vi.spyOn(MultiSourceResolver, "clearCache");
+    const store = useSourceConfigStore.getState();
+
+    store.toggleSource("qq");
+    expect(clearCacheSpy).toHaveBeenCalled();
+
+    clearCacheSpy.mockClear();
+    store.setResolutionMode("lx_only");
+    expect(clearCacheSpy).toHaveBeenCalled();
+
+    clearCacheSpy.mockClear();
+    store.setSourceQuality("kugou", "flac");
+    expect(clearCacheSpy).toHaveBeenCalled();
+
+    clearCacheSpy.mockClear();
+    store.setSourcePriority("netease", 3);
+    expect(clearCacheSpy).toHaveBeenCalled();
+
+    clearCacheSpy.mockClear();
+    store.setSourceConfig("kuwo", { customApiBase: "https://api.custom.example" });
+    expect(clearCacheSpy).toHaveBeenCalled();
+
+    clearCacheSpy.mockClear();
+    store.applyPreset("pure_local_master");
+    expect(clearCacheSpy).toHaveBeenCalled();
+
+    clearCacheSpy.mockClear();
+    store.resetToDefaults();
+    expect(clearCacheSpy).toHaveBeenCalled();
+
+    clearCacheSpy.mockRestore();
   });
 
   it("toggles source enabled status", () => {

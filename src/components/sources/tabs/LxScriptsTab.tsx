@@ -71,7 +71,7 @@ export function LxScriptsTab({ loading, error, onRetry }: LxScriptsTabProps = {}
   const handleSaveNewScript = useCallback(() => {
     if (!newScriptName.trim()) return;
     addLXScript({
-      name: newScriptName.trim(),
+      name: newScriptName.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").trim(),
       author: newScriptAuthor.trim() || "自定义开发者",
       version: "1.0.0",
       description: newScriptUrl ? `订阅源: ${newScriptUrl}` : "本地自定义扩展脚本",
@@ -99,7 +99,7 @@ export function LxScriptsTab({ loading, error, onRetry }: LxScriptsTabProps = {}
           <div>
             <h3 className="text-sm font-semibold text-white flex items-center gap-2">
               洛雪 / 自定义 JS 脚本扩展引擎
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-cyan-500/15 text-cyan-300 border border-cyan-400/25">
                 {lxScripts.length} 个音源
               </span>
             </h3>
@@ -108,24 +108,21 @@ export function LxScriptsTab({ loading, error, onRetry }: LxScriptsTabProps = {}
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {/* 走外壳的 onRetry（即 runSourceSync）：加载态与失败横幅都由外壳统一管理，
-                这里不再自行 alert——一是 alert 会阻塞界面，二是失败已经被上方横幅说清楚了。
-                同步成功的反馈是列表/计数随之更新。 */}
             <button
               type="button"
               onClick={onRetry}
               disabled={loading}
-              className="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/30 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all active:scale-95 shadow-sm disabled:opacity-50 disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090b13]"
+              className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-white/80 border border-white/10 text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-all active:scale-95 shadow-sm disabled:opacity-50 disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0d16]"
               title="从桌面音源目录一键刷新并载入最新脚本"
             >
-              <Sparkles className={`w-3.5 h-3.5 ${loading ? "animate-pulse" : ""}`} />
+              <Sparkles className={`w-3.5 h-3.5 text-cyan-400 ${loading ? "animate-pulse" : ""}`} />
               <span>同步本地 4 大音源</span>
             </button>
 
             <button
               type="button"
               onClick={() => setShowAddScript(true)}
-              className="px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-semibold text-xs flex items-center gap-1.5 transition-all shadow-md shadow-cyan-500/20 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090b13]"
+              className="px-3.5 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-semibold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0d16] active:scale-95"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>添加扩展源</span>
@@ -135,16 +132,16 @@ export function LxScriptsTab({ loading, error, onRetry }: LxScriptsTabProps = {}
 
         {/* Script Add Modal */}
         {showAddScript && (
-          <div className="p-4 rounded-2xl bg-white/[0.05] border border-cyan-500/30 space-y-3">
+          <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-cyan-300">新建自定义音源脚本</span>
+              <span className="text-xs font-semibold text-cyan-300">新建自定义音源脚本</span>
               <button
                 type="button"
                 onClick={() => setShowAddScript(false)}
                 aria-label="关闭新建脚本"
-                className="text-white/50 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090b13] rounded-md"
+                className="w-7 h-7 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-white/50 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0d16] transition-colors"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
 
@@ -253,59 +250,74 @@ export function LxScriptsTab({ loading, error, onRetry }: LxScriptsTabProps = {}
               />
             ) : (
               <div className="space-y-3">
-                {lxScripts.map((script) => (
-                  <div
-                    key={script.id}
-                    className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"
-                  >
-                    <div className="flex min-w-0 items-start gap-3">
-                      <div className="w-8 h-8 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center shrink-0 mt-0.5">
-                        <Code2 className="w-4 h-4 text-cyan-400" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="break-words text-sm font-semibold text-white">
-                            {script.name}
-                          </span>
-                          <span className="px-1.5 py-0.2 rounded text-[10px] bg-white/10 text-white/70">
-                            v{script.version}
-                          </span>
-                          <span className="break-words text-[10px] text-white/40">
-                            作者: {script.author}
-                          </span>
-                        </div>
-                        <p className="mt-1 break-words text-xs text-white/50">
-                          {script.description}
-                        </p>
-                      </div>
-                    </div>
+                {lxScripts.map((script) => {
+                  const cleanName = (script.name || "")
+                    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
+                    .trim();
+                  const cleanDescription = (script.description || "")
+                    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
+                    .trim();
 
-                    <div className="flex shrink-0 items-center justify-end gap-3">
-                      <button
-                        type="button"
-                        onClick={() => toggleLXScript(script.id)}
-                        className={`w-10 h-5 rounded-full transition-colors relative cursor-pointer shrink-0 ${
-                          script.enabled ? "bg-cyan-500" : "bg-white/15"
-                        }`}
-                      >
-                        <motion.div
-                          layout={!shouldReduceMotion}
-                          transition={shouldReduceMotion ? { duration: 0 } : undefined}
-                          className={`w-3.5 h-3.5 rounded-full bg-white absolute top-0.5 ${
-                            script.enabled ? "right-1" : "left-1"
+                  return (
+                    <div
+                      key={script.id}
+                      className="p-4 rounded-2xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 transition-colors"
+                    >
+                      <div className="flex min-w-0 items-start gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-cyan-500/10 border border-cyan-400/20 flex items-center justify-center shrink-0 mt-0.5">
+                          <Code2 className="w-4 h-4 text-cyan-400" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="break-words text-sm font-semibold text-white">
+                              {cleanName}
+                            </span>
+                            <span className="px-1.5 py-0.2 rounded text-[10px] bg-white/10 text-white/70">
+                              v{script.version}
+                            </span>
+                            <span className="break-words text-[10px] text-white/40">
+                              作者: {script.author}
+                            </span>
+                          </div>
+                          <p className="mt-1 break-words text-xs text-white/50">
+                            {cleanDescription}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center justify-end gap-3">
+                        <button
+                          type="button"
+                          onClick={() => toggleLXScript(script.id)}
+                          aria-label={`${cleanName} 开关`}
+                          className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer shrink-0 ${
+                            script.enabled ? "bg-cyan-500" : "bg-white/15"
                           }`}
-                        />
-                      </button>
-                      <button
-                        onClick={() => removeLXScript(script.id)}
-                        className="w-7 h-7 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 flex items-center justify-center transition-colors"
-                        title="删除"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                        >
+                          <motion.div
+                            layout={!shouldReduceMotion}
+                            transition={
+                              shouldReduceMotion
+                                ? { duration: 0 }
+                                : { type: "spring", stiffness: 500, damping: 30 }
+                            }
+                            className={`w-4 h-4 rounded-full bg-white absolute top-1 shadow-md ${
+                              script.enabled ? "right-1" : "left-1"
+                            }`}
+                          />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeLXScript(script.id)}
+                          className="w-8 h-8 rounded-xl bg-white/[0.04] hover:bg-rose-500/15 text-white/40 hover:text-rose-300 flex items-center justify-center transition-colors border border-transparent hover:border-rose-500/20 active:scale-95 cursor-pointer"
+                          title="删除脚本"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </>

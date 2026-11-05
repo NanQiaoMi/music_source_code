@@ -76,7 +76,7 @@ export function SourceManagementModal() {
 
   return (
     <AnimatePresence>
-      <div className="source-management-motion-scope fixed inset-0 z-[99999] flex items-center justify-center p-2.5 sm:p-4 lg:p-6 select-none">
+      <div className="source-management-motion-scope fixed inset-0 z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4 lg:p-6 select-none">
         {/* Backdrop */}
         <motion.div
           initial={shouldReduceMotion ? false : { opacity: 0 }}
@@ -87,30 +87,35 @@ export function SourceManagementModal() {
           className="absolute inset-0 bg-black/80 backdrop-blur-md"
         />
 
-        {/* Modal Window */}
+        {/* Modal Window / Bottom Sheet on Mobile */}
         <motion.div
-          initial={shouldReduceMotion ? false : { scale: 0.95, opacity: 0, y: 20 }}
+          initial={shouldReduceMotion ? false : { scale: 0.96, opacity: 0, y: 24 }}
           animate={{ scale: 1, opacity: 1, y: 0 }}
           exit={
-            shouldReduceMotion ? { scale: 1, opacity: 0, y: 0 } : { scale: 0.95, opacity: 0, y: 20 }
+            shouldReduceMotion ? { scale: 1, opacity: 0, y: 0 } : { scale: 0.96, opacity: 0, y: 24 }
           }
           transition={
-            shouldReduceMotion ? { duration: 0 } : { type: "spring", stiffness: 350, damping: 30 }
+            shouldReduceMotion ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 32 }
           }
-          className="relative w-full max-w-4xl max-h-[90dvh] min-h-0 bg-[#090b13]/95 border border-cyan-200/15 rounded-[28px] shadow-[0_24px_70px_rgba(0,0,0,0.9),0_0_0_1px_rgba(255,255,255,0.08)] overflow-hidden flex flex-col backdrop-blur-2xl"
+          className="relative w-full max-w-4xl max-h-[92dvh] sm:max-h-[90dvh] min-h-0 bg-[#0a0d16]/90 border border-white/10 rounded-t-[28px] sm:rounded-[28px] shadow-[0_32px_96px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col backdrop-blur-3xl"
         >
+          {/* Ergonomic Mobile Drag Handle */}
+          <div className="sm:hidden flex items-center justify-center pt-3 pb-1 shrink-0">
+            <div className="w-10 h-1.5 rounded-full bg-white/20" />
+          </div>
+
           {/* Header */}
-          <div className="flex items-start sm:items-center justify-between gap-3 px-3.5 sm:px-6 py-3.5 sm:py-4 border-b border-white/10 shrink-0 bg-gradient-to-r from-cyan-400/[0.04] via-transparent to-blue-500/[0.05]">
+          <div className="flex items-start sm:items-center justify-between gap-3 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/10 shrink-0 bg-white/[0.02]">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-cyan-500/20 to-blue-600/30 border border-cyan-500/30 flex items-center justify-center shadow-inner">
-                <Radio className="w-5 h-5 text-cyan-400" />
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-white/[0.05] border border-white/10 flex items-center justify-center shrink-0">
+                <Radio className="w-4 h-4 sm:w-5 sm:h-5 text-cyan-400" />
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <h2 className="text-sm sm:text-base font-bold text-white tracking-wide">
+                  <h2 className="text-sm sm:text-base font-semibold text-white tracking-tight">
                     全网多音源矩阵与扩展中心
                   </h2>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-cyan-500/15 text-cyan-300 border border-cyan-400/25">
                     Matrix v2.0
                   </span>
                 </div>
@@ -125,7 +130,7 @@ export function SourceManagementModal() {
               onClick={closeManagementModal}
               aria-label="关闭音源管理"
               title="关闭音源管理"
-              className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-white/60 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090b13] shrink-0"
+              className="w-9 h-9 sm:w-8 sm:h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] active:scale-95 flex items-center justify-center text-white/60 hover:text-white transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0d16] shrink-0 min-h-[36px]"
             >
               <X className="w-4 h-4" />
             </button>
@@ -135,7 +140,7 @@ export function SourceManagementModal() {
           <div
             role="group"
             aria-label="音源管理功能"
-            className="flex items-center gap-2 px-3.5 sm:px-6 py-2.5 bg-white/[0.01] border-b border-white/10 shrink-0 overflow-x-auto no-scrollbar scrollbar-hide select-none"
+            className="flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-6 py-2 sm:py-2.5 bg-white/[0.01] border-b border-white/10 shrink-0 overflow-x-auto no-scrollbar scrollbar-hide select-none"
             style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
             onWheel={(e) => {
               if (e.deltaY !== 0) {
@@ -160,21 +165,36 @@ export function SourceManagementModal() {
                   onClick={() =>
                     setActiveManagementTab(tab.id as Parameters<typeof setActiveManagementTab>[0])
                   }
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all flex items-center gap-2 shrink-0 cursor-pointer border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090b13] ${
+                  className={`relative min-h-[44px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 rounded-xl text-xs transition-all flex items-center gap-2 shrink-0 cursor-pointer border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0d16] ${
                     isSelected
-                      ? "bg-gradient-to-r from-cyan-500 to-blue-500 text-white font-semibold shadow-lg shadow-cyan-500/20 border-cyan-200/40"
-                      : "bg-white/[0.04] text-white/65 hover:bg-white/[0.08] hover:text-white border-white/[0.08]"
+                      ? "bg-cyan-500/15 text-cyan-300 border-cyan-400/30 font-medium"
+                      : "bg-white/[0.05] hover:bg-white/[0.08] text-white/70 border-white/[0.08]"
                   }`}
                 >
-                  <Icon className={`w-3.5 h-3.5 ${isSelected ? "text-black" : "text-white/60"}`} />
-                  <span>{tab.label}</span>
+                  {isSelected && (
+                    <motion.div
+                      layoutId="activeSourceTab"
+                      className="absolute inset-0 rounded-xl bg-cyan-500/15 border border-cyan-400/30 shadow-sm pointer-events-none"
+                      transition={
+                        shouldReduceMotion
+                          ? { duration: 0 }
+                          : { type: "spring", stiffness: 450, damping: 35 }
+                      }
+                    />
+                  )}
+                  <Icon
+                    className={`relative z-10 w-3.5 h-3.5 ${
+                      isSelected ? "text-cyan-300" : "text-white/60"
+                    }`}
+                  />
+                  <span className="relative z-10">{tab.label}</span>
                 </button>
               );
             })}
           </div>
 
           {/* Modal Body */}
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar p-3 sm:p-6 space-y-5 sm:space-y-6">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar p-3.5 sm:p-6 space-y-5 sm:space-y-6">
             {activeManagementTab === "matrix" && (
               <SourceMatrixTab
                 sourceList={sourceList}

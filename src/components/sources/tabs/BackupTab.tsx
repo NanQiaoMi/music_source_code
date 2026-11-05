@@ -83,27 +83,38 @@ export function BackupTab({ loading, error, onRetry }: BackupTabProps = {}) {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {PRESET_SCHEMES.map((scheme) => {
               const isActive = activePreset === scheme.id;
+              const cleanDescription = (scheme.description || "")
+                .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
+                .trim();
+
               return (
                 <div
                   key={scheme.id}
-                  className={`p-3.5 rounded-2xl border flex flex-col justify-between gap-3 transition-all ${
+                  className={`p-4 rounded-2xl border flex flex-col justify-between gap-3.5 transition-all shadow-sm ${
                     isActive
-                      ? "bg-cyan-500/10 border-cyan-500/40 shadow-lg shadow-cyan-500/10"
-                      : "bg-white/[0.02] border-white/10"
+                      ? "bg-cyan-500/10 border-cyan-400/40 shadow-cyan-500/10"
+                      : "bg-white/[0.03] hover:bg-white/[0.05] border-white/10"
                   }`}
                 >
                   <div>
-                    <div className="text-xs font-bold text-white">{scheme.name}</div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-white">{scheme.name}</span>
+                      {isActive && (
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-cyan-500/15 text-cyan-300 border border-cyan-400/25">
+                          生效中
+                        </span>
+                      )}
+                    </div>
                     <p className="text-[11px] text-white/50 mt-1 leading-relaxed">
-                      {scheme.description}
+                      {cleanDescription}
                     </p>
                   </div>
                   <button
                     onClick={() => applyPreset(scheme.id)}
-                    className={`w-full py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    className={`w-full py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                       isActive
-                        ? "bg-cyan-500 text-black font-bold"
-                        : "bg-white/10 hover:bg-white/20 text-white"
+                        ? "bg-cyan-500 text-black font-semibold shadow-sm"
+                        : "bg-white/10 hover:bg-white/15 text-white active:scale-95"
                     }`}
                   >
                     {isActive ? "当前使用中" : "应用此方案"}
@@ -115,25 +126,27 @@ export function BackupTab({ loading, error, onRetry }: BackupTabProps = {}) {
         </div>
 
         {/* Export & Import */}
-        <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/10 space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 space-y-3.5 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h4 className="text-xs font-bold text-white">配置备份与导入导出</h4>
-              <p className="text-[11px] text-white/50">
+              <h4 className="text-xs font-semibold text-white tracking-tight">
+                配置备份与导入导出
+              </h4>
+              <p className="text-[11px] text-white/50 mt-0.5">
                 支持将当前 7 大音源配置方案导出为 JSON 备份
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={handleCopyConfig}
-                className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs flex items-center gap-1.5 transition-all cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-white/80 border border-white/10 text-xs font-medium flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer shadow-sm"
               >
-                <Download className="w-3.5 h-3.5" />
+                <Download className="w-3.5 h-3.5 text-cyan-400" />
                 <span>{copyFeedback ? "已复制到剪贴板！" : "一键导出 JSON"}</span>
               </button>
               <button
                 onClick={resetToDefaults}
-                className="px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs flex items-center gap-1.5 transition-all cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20 text-xs font-medium flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>恢复出厂设置</span>
@@ -147,14 +160,14 @@ export function BackupTab({ loading, error, onRetry }: BackupTabProps = {}) {
               placeholder="粘贴外部 JSON 配置文件并点击导入..."
               value={importJsonText}
               onChange={(e) => setImportJsonText(e.target.value)}
-              className="w-full bg-black/40 border border-white/10 rounded-lg p-2 font-mono text-[11px] text-white focus:outline-none"
+              className="w-full bg-black/40 border border-white/10 rounded-xl p-2.5 font-mono text-[11px] text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/80 focus-visible:border-cyan-300/50 placeholder-white/30"
             />
             <div className="flex items-center justify-between mt-2">
               <span className="text-xs text-cyan-300">{importFeedback}</span>
               <button
                 onClick={handleImportConfig}
                 disabled={!importJsonText.trim()}
-                className="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-black font-semibold text-xs disabled:opacity-40 cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-semibold text-xs disabled:opacity-40 cursor-pointer transition-all active:scale-95 shadow-sm"
               >
                 导入并应用配置
               </button>

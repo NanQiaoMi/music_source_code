@@ -47,27 +47,34 @@ export function DiagnosticsTab({
     <>
       {/* TAB 3: 一键健康诊断 */}
       <div className="space-y-4">
-        <div className="p-4 rounded-2xl bg-gradient-to-r from-cyan-500/10 to-blue-500/10 border border-cyan-500/20 flex items-center justify-between">
-          <div>
-            <h3 className="text-sm font-bold text-white">多音源全链路健康体检仪</h3>
-            <p className="text-xs text-white/60 mt-0.5">
-              毫秒级测试每个音源的实时网络延迟与可用状态
-            </p>
+        <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-cyan-500/10 border border-cyan-400/20 flex items-center justify-center text-cyan-400 shrink-0">
+              <Activity className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-white tracking-tight">
+                多音源全链路健康体检仪
+              </h3>
+              <p className="text-xs text-white/50 mt-0.5">
+                毫秒级测试每个音源的实时网络延迟与可用状态
+              </p>
+            </div>
           </div>
           <button
             onClick={onRunDiagnose}
             disabled={isDiagnosing}
-            className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-bold text-xs flex items-center gap-2 shadow-lg shadow-cyan-500/20 cursor-pointer disabled:opacity-50"
+            className="px-3.5 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-semibold text-xs flex items-center gap-2 shadow-sm cursor-pointer disabled:opacity-50 transition-all active:scale-95 shrink-0 self-end sm:self-auto"
           >
-            <Activity className={`w-4 h-4 ${isDiagnosing ? "animate-pulse" : ""}`} />
+            <Activity className={`w-3.5 h-3.5 ${isDiagnosing ? "animate-pulse" : ""}`} />
             <span>{isDiagnosing ? "诊断中..." : "一键全面体检"}</span>
           </button>
         </div>
 
         {isDiagnosing && (
-          <div className="flex items-center gap-3" role="status" aria-live="polite">
+          <div className="flex items-center gap-3 px-1" role="status" aria-live="polite">
             <div
-              className="flex-1 h-1 rounded-full bg-white/10 overflow-hidden"
+              className="flex-1 h-1.5 rounded-full bg-white/10 overflow-hidden"
               role="progressbar"
               aria-label="体检进度"
               aria-valuemin={0}
@@ -75,7 +82,7 @@ export function DiagnosticsTab({
               {...(clampedProgress === null ? {} : { "aria-valuenow": percent })}
             >
               <div
-                className={`h-full bg-[#2997ff] ${
+                className={`h-full bg-cyan-400 ${
                   clampedProgress === null
                     ? "w-full animate-pulse"
                     : "transition-[width] duration-200"
@@ -128,10 +135,10 @@ export function DiagnosticsTab({
                   return (
                     <div
                       key={src.id}
-                      className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 flex items-center justify-between"
+                      className="p-3.5 rounded-2xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/10 flex items-center justify-between transition-colors shadow-sm"
                     >
                       <div className="flex items-center gap-2.5">
-                        <span className={`w-2.5 h-2.5 rounded-full ${src.dotColor}`} />
+                        <span className={`w-2 h-2 rounded-full ${src.dotColor}`} />
                         <div>
                           <div className="text-xs font-semibold text-white">{src.name}</div>
                           <div className="text-[10px] text-white/40">
@@ -142,18 +149,18 @@ export function DiagnosticsTab({
 
                       <div className="flex items-center gap-2">
                         {health.latencyMs > 0 && (
-                          <span className="font-mono text-xs text-white/80">
+                          <span className="font-mono text-xs text-white/80 tabular-nums">
                             {health.latencyMs} ms
                           </span>
                         )}
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border flex items-center gap-1 ${
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-medium border flex items-center gap-1 ${
                             isNormal
-                              ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
+                              ? "bg-emerald-500/15 text-emerald-300 border-emerald-400/25"
                               : isDegraded
-                                ? "bg-amber-500/20 text-amber-300 border-amber-500/30"
+                                ? "bg-amber-500/15 text-amber-300 border-amber-400/25"
                                 : isError
-                                  ? "bg-rose-500/20 text-rose-300 border-rose-500/30"
+                                  ? "bg-rose-500/15 text-rose-300 border-rose-400/25"
                                   : "bg-white/10 text-white/60 border-white/10"
                           }`}
                         >

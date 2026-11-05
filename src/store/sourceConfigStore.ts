@@ -234,7 +234,7 @@ export const DEFAULT_BUILTIN_LX_SCRIPTS: LXCustomScript[] = [
   },
   {
     id: "yecao_v1",
-    name: "野草🌾 音源 v1.0",
+    name: "野草音源 v1.0",
     author: "野草",
     version: "1.0.0",
     description: "野草专属 API 节点，支持 wy/tx/kw/kg 128k/320k/flac 解析",
@@ -245,7 +245,7 @@ export const DEFAULT_BUILTIN_LX_SCRIPTS: LXCustomScript[] = [
   },
   {
     id: "yehua_v1",
-    name: "野花🌷 音源 v1.0",
+    name: "野花音源 v1.0",
     author: "野花",
     version: "1.0.0",
     description: "野花专属 API 节点，高可用全网主流曲库解析",
@@ -278,6 +278,36 @@ export const DEFAULT_BUILTIN_LX_SCRIPTS: LXCustomScript[] = [
   },
 ];
 
+let loadedResolver: { clearCache: () => void } | null = null;
+if (typeof window !== "undefined") {
+  import("@/services/MultiSourceResolver")
+    .then((m) => {
+      loadedResolver = m.MultiSourceResolver;
+    })
+    .catch(() => {});
+}
+
+export function invalidateResolverCache(): void {
+  if (loadedResolver?.clearCache) {
+    try {
+      loadedResolver.clearCache();
+      return;
+    } catch {
+      // ignore
+    }
+  }
+  try {
+    import("@/services/MultiSourceResolver")
+      .then((m) => {
+        loadedResolver = m.MultiSourceResolver;
+        m.MultiSourceResolver?.clearCache?.();
+      })
+      .catch(() => {});
+  } catch {
+    // ignore
+  }
+}
+
 export const useSourceConfigStore = create<SourceConfigState>()(
   persist(
     (set, get) => ({
@@ -288,19 +318,21 @@ export const useSourceConfigStore = create<SourceConfigState>()(
       isManagementModalOpen: false,
       activeManagementTab: "matrix",
 
-      setResolutionMode: (mode: ResolutionMode) => set({ resolutionMode: mode }),
+      setResolutionMode: (mode: ResolutionMode) => {
+        set({ resolutionMode: mode });
+        invalidateResolverCache();
+      },
 
       isSourceUsable: (id) => {
-        if (id === "local") return true;
-        if (id === "lx_custom") {
-          const state = get();
-          return Boolean(
-            state.sources.lx_custom?.enabled && state.lxScripts.some((s) => s.enabled)
-          );
-        }
         const state = get();
         const source = state.sources[id];
-        return Boolean(source?.enabled && isPlatformLoggedIn(id));
+        if (!source || source.enabled === false) return false;
+
+        if (id === "local") return true;
+        if (id === "lx_custom") {
+          return Boolean(state.lxScripts.some((s) => s.enabled));
+        }
+        return isPlatformLoggedIn(id);
       },
 
       toggleSource: (id) => {
@@ -314,6 +346,7 @@ export const useSourceConfigStore = create<SourceConfigState>()(
             },
           };
         });
+        invalidateResolverCache();
       },
 
       setSourceConfig: (id, partial) => {
@@ -327,6 +360,7 @@ export const useSourceConfigStore = create<SourceConfigState>()(
             },
           };
         });
+        invalidateResolverCache();
       },
 
       setSourceQuality: (id, qualityPreference) => {
@@ -340,6 +374,7 @@ export const useSourceConfigStore = create<SourceConfigState>()(
             },
           };
         });
+        invalidateResolverCache();
       },
 
       setSourcePriority: (id, priority) => {
@@ -353,6 +388,7 @@ export const useSourceConfigStore = create<SourceConfigState>()(
             },
           };
         });
+        invalidateResolverCache();
       },
 
       setSourceCredentials: (id, creds) => {
@@ -511,6 +547,7 @@ export const useSourceConfigStore = create<SourceConfigState>()(
           });
           return { sources: nextSources, activePreset: presetId };
         });
+        invalidateResolverCache();
       },
 
       exportConfigJson: () => {
@@ -547,6 +584,7 @@ export const useSourceConfigStore = create<SourceConfigState>()(
           sources: { ...DEFAULT_SOURCES },
           activePreset: "high_quality",
         });
+        invalidateResolverCache();
       },
 
       openManagementModal: (initialTab = "matrix") => {
