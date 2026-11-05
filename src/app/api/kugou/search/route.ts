@@ -5,17 +5,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   const cookie = request.headers.get("x-kugou-cookie") || "";
-  if (!cookie || cookie.trim().length < 5) {
-    return NextResponse.json(
-      {
-        songs: [],
-        code: 401,
-        message: "KuGou authentication required. Please login first.",
-        source: "kugou",
-      },
-      { status: 401 }
-    );
-  }
+  // 双轨智能架构：未登录时开放公网检索，不返回 401 阻断
 
   const { searchParams } = new URL(request.url);
   const keywords = searchParams.get("keywords") || searchParams.get("s") || "";
@@ -30,11 +20,15 @@ export async function GET(request: NextRequest) {
   const kugouUrl = `http://mobilecdn.kugou.com/api/v3/search/song?keyword=${encoded}&page=${page}&pagesize=${limit}`;
 
   try {
+    const headers: Record<string, string> = {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    };
+    if (cookie && cookie.trim().length >= 5) {
+      headers["Cookie"] = cookie;
+    }
+
     const res = await fetch(kugouUrl, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-        Cookie: cookie,
-      },
+      headers,
       cache: "no-store",
     });
 

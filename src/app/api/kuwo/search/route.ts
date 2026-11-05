@@ -15,17 +15,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   const cookie = request.headers.get("x-kuwo-cookie") || "";
-  if (!cookie || cookie.trim().length < 5) {
-    return NextResponse.json(
-      {
-        songs: [],
-        code: 401,
-        message: "Kuwo authentication required. Please login first.",
-        source: "kuwo",
-      },
-      { status: 401 }
-    );
-  }
+  // 双轨智能架构：未登录时开放公网检索，不返回 401 阻断
 
   const { searchParams } = new URL(request.url);
   const keywords = searchParams.get("keywords") || searchParams.get("s") || "";
@@ -40,18 +30,27 @@ export async function GET(request: NextRequest) {
   const kuwoUrl = `http://search.kuwo.cn/r.s?client=kt&all=${encoded}&pn=${page}&rn=${limit}&uid=794766028&ver=kwplayer_ar_9.2.2.1&vipver=1&show_copyright_off=1&newver=1&ft=music&cluster=0&strategy=2012&encoding=utf8&rformat=json`;
 
   try {
+    const headers: Record<string, string> = {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    };
+    if (cookie && cookie.trim().length >= 5) {
+      headers["Cookie"] = cookie;
+    }
+
     const res = await fetch(kuwoUrl, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-        Cookie: cookie,
-      },
+      headers,
       cache: "no-store",
     });
 
     if (res.ok) {
       const text = await res.text();
-      const parsedText = text.replace(/'/g, '"');
-      const data = JSON.parse(parsedText);
+      let data: any = null;
+      try {
+        const parsedText = text.replace(/'/g, '"');
+        data = JSON.parse(parsedText);
+      } catch {
+        data = null;
+      }
       const rawList = data?.abslist || [];
 
       const songs = rawList.map((s: any) => {

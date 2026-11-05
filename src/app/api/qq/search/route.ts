@@ -15,17 +15,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   const cookie = request.headers.get("x-qq-cookie") || "";
-  if (!cookie || cookie.trim().length < 5) {
-    return NextResponse.json(
-      {
-        songs: [],
-        code: 401,
-        message: "QQ Music authentication required. Please login first.",
-        source: "qq",
-      },
-      { status: 401 }
-    );
-  }
+  // 双轨智能架构：未登录时开放公网检索，不返回 401 阻断
 
   const { searchParams } = new URL(request.url);
   const keywords = searchParams.get("keywords") || searchParams.get("s") || "";
@@ -42,12 +32,16 @@ export async function GET(request: NextRequest) {
   const qqUrl = `https://c.y.qq.com/soso/fcgi-bin/client_search_cp?p=${page}&n=${limit}&w=${encoded}&format=json&ct=24&qqmusic_ver=1298`;
 
   try {
+    const headers: Record<string, string> = {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+      Referer: "https://y.qq.com/",
+    };
+    if (cookie && cookie.trim().length >= 5) {
+      headers["Cookie"] = cookie;
+    }
+
     const res = await fetch(qqUrl, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-        Referer: "https://y.qq.com/",
-        Cookie: cookie,
-      },
+      headers,
       cache: "no-store",
     });
 
