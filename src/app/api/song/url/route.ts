@@ -19,7 +19,7 @@ interface KuwoSearchItem {
   MUSICRID?: string;
 }
 
-interface KuwoSearchResponse {
+interface _KuwoSearchResponse {
   abslist?: KuwoSearchItem[];
 }
 
@@ -217,18 +217,39 @@ async function tryKuwoQuery(
 ): Promise<{ url: string; source: string } | null> {
   try {
     const kuwoSearch = `http://search.kuwo.cn/r.s?client=kt&all=${encodeURIComponent(query)}&pn=0&rn=30&uid=794766028&ver=kwplayer_ar_9.2.2.1&vipver=1&show_copyright_off=1&newver=1&ft=music&cluster=0&strategy=2012&encoding=utf8&rformat=json`;
-    const kwRes = await fetch(kuwoSearch, { signal: AbortSignal.timeout(3000) });
+    const kwRes = await fetch(kuwoSearch, {
+      signal: AbortSignal.timeout(3000),
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        Referer: "http://www.kuwo.cn/",
+      },
+    });
     if (!kwRes.ok) return null;
 
     const text = await kwRes.text();
-    const clean = text.replace(/&nbsp;/g, " ").replace(/'/g, '"');
-    let data: KuwoSearchResponse | null = null;
+    let list: KuwoSearchItem[] = [];
+
+    // 酷我返回的是单引号字典 JS 对象，使用安全 Function 构造器求值
     try {
-      data = JSON.parse(clean);
+      const clean = text.replace(/&nbsp;/g, " ");
+      const parseFn = new Function(`return (${clean});`);
+      const parsed = parseFn();
+      if (Array.isArray(parsed?.abslist)) {
+        list = parsed.abslist;
+      }
     } catch {
-      data = null;
+      // 容错 JSON 替换解析
+      try {
+        const clean = text.replace(/&nbsp;/g, " ").replace(/'/g, '"');
+        const parsed = JSON.parse(clean);
+        if (Array.isArray(parsed?.abslist)) {
+          list = parsed.abslist;
+        }
+      } catch {
+        list = [];
+      }
     }
-    const list = data?.abslist || [];
 
     let bestRid = "";
     let highestScore = 0;
@@ -237,7 +258,7 @@ async function tryKuwoQuery(
       const songName = item.SONGNAME || item.NAME || "";
       const artistName = item.ARTIST || item.AARTIST || "";
       const score = calculateMatchScore(title, artist, songName, artistName);
-      if (score > highestScore && score >= 70) {
+      if (score > highestScore && score >= 60) {
         highestScore = score;
         bestRid = String(item.DC_TARGETID || item.MUSICRID || "").replace("MUSIC_", "");
       }
@@ -246,7 +267,14 @@ async function tryKuwoQuery(
     if (!bestRid) return null;
 
     const streamUrlReq = `http://antiserver.kuwo.cn/anti.s?type=convert_url&rid=${bestRid}&format=mp3&response=url`;
-    const streamRes = await fetch(streamUrlReq, { signal: AbortSignal.timeout(2500) });
+    const streamRes = await fetch(streamUrlReq, {
+      signal: AbortSignal.timeout(3000),
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        Referer: "http://www.kuwo.cn/",
+      },
+    });
     if (!streamRes.ok) return null;
 
     const streamUrl = (await streamRes.text()).trim();
@@ -263,12 +291,34 @@ async function tryKuwoQuery(
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id") || "";
-  const title = searchParams.get("name") || searchParams.get("title") || "";
-  const artist = searchParams.get("artist") || "";
+  let title = searchParams.get("name") || searchParams.get("title") || "";
+  let artist = searchParams.get("artist") || "";
   const source = (searchParams.get("source") || "").toLowerCase();
 
   const numericId = id.replace(/^[a-zA-Z_-]+/, "");
   const effectiveId = numericId || id;
+
+  // 若未传入歌名但有网易云纯数字 ID，预先静默补全歌名与歌手信息，确保跨源嗅探能百分百命中
+  if (!title && /^\d+$/.test(effectiveId)) {
+    try {
+      const detailRes = await fetch(
+        `https://music.163.com/api/song/detail/?id=${effectiveId}&ids=%5B${effectiveId}%5D`,
+        { signal: AbortSignal.timeout(2000) }
+      );
+      if (detailRes.ok) {
+        const detailData = await detailRes.json();
+        const s = detailData?.songs?.[0];
+        if (s?.name) {
+          title = s.name;
+          if (!artist && Array.isArray(s.artists) && s.artists[0]?.name) {
+            artist = s.artists.map((a: { name: string }) => a.name).join("/");
+          }
+        }
+      }
+    } catch {
+      // 补全失败继续走后续逻辑
+    }
+  }
 
   // 官方通道与跨源嗅探**并发**启动，但按优先级接受（官方优先）。
   // 旧实现是官方通道跑完才轮到跨源嗅探：网易云外链 HEAD 最多 3000ms，

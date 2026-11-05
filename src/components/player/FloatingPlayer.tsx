@@ -26,6 +26,7 @@ export const FloatingPlayer: React.FC<FloatingPlayerProps> = ({ className = "" }
   const setVolume = useAudioStore((state) => state.setVolume);
   const toggleMute = useAudioStore((state) => state.toggleMute);
   const setCurrentView = useUIStore((state) => state.setCurrentView);
+  const isShelf3DOpen = useUIStore((state) => state.isShelf3DOpen || state.panels.shelf3D);
 
   // 物理拖拽坐标管理 (默认停留在左侧中段舒适区 left: 28, top: 280)
   const [position, setPosition] = useState<{ x: number; y: number }>({ x: 28, y: 280 });
@@ -124,7 +125,7 @@ export const FloatingPlayer: React.FC<FloatingPlayerProps> = ({ className = "" }
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [handleKeyDown]);
 
-  if (!currentSong) return null;
+  if (!currentSong || isShelf3DOpen) return null;
 
   return (
     <motion.aside

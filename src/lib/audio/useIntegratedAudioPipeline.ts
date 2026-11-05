@@ -6,6 +6,7 @@ import { useAudioStore } from "@/store/audioStore";
 import { usePlayerStore } from "@/store/playerStore";
 import { useAudioSourceStore } from "@/store/audioSourceStore";
 import { beatMapAnalyzer, BeatMapData } from "@/services/BeatMapAnalyzer";
+import { AudioEngine } from "@/lib/audio/AudioEngine";
 import { Song } from "@/types/song";
 
 export function useIntegratedAudioPipeline() {
@@ -20,6 +21,11 @@ export function useIntegratedAudioPipeline() {
   const playTrackWithPipeline = useCallback(
     async (song: Song) => {
       console.log(`[IntegratedPipeline] Playing track: ${song.title} - ${song.artist}`);
+
+      // 0. 同步唤醒 Web Audio Context 硬件接口（处于用户真实交互手势调用栈中）
+      AudioEngine.getInstance()
+        .resume()
+        .catch(() => {});
 
       // 1. 直接交由播放器核心调度器触发播放与队列同步
       const audioState = useAudioStore.getState();
