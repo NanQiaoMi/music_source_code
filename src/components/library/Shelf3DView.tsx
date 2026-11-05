@@ -4,6 +4,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from "react";
 import * as THREE from "three";
 import { getAudioAnalyser, getAudioContext } from "@/hooks/useAudioPlayer";
+import { AudioEngine } from "@/lib/audio/AudioEngine";
 import { usePlaylistStore, Song } from "@/store/playlistStore";
 import { useAudioStore } from "@/store/audioStore";
 import { useQueueStore } from "@/store/queueStore";
@@ -39,6 +40,13 @@ import {
   Clock,
   Sparkles,
   Download,
+  Volume2,
+  Volume1,
+  VolumeX,
+  LocateFixed,
+  Loader2,
+  Repeat,
+  Repeat1,
 } from "lucide-react";
 
 export type ShelfDisplayMode = "side" | "stage";
@@ -75,6 +83,160 @@ function getClampedShelfIndex(index: number, count: number): number {
   if (count <= 0 || !Number.isFinite(index)) return 0;
   return Math.max(0, Math.min(count - 1, Math.trunc(index)));
 }
+
+function formatShelfTime(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return "00:00";
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+export const DEFAULT_SHELF3D_TRACKS: Song[] = [
+  {
+    id: "186016",
+    title: "晴天",
+    artist: "周杰伦",
+    album: "叶惠美",
+    cover: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&h=600&fit=crop",
+    duration: 269,
+    source: "netease",
+  },
+  {
+    id: "185706",
+    title: "七里香",
+    artist: "周杰伦",
+    album: "七里香",
+    cover: "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=600&h=600&fit=crop",
+    duration: 299,
+    source: "netease",
+  },
+  {
+    id: "1330348068",
+    title: "起风了",
+    artist: "买辣椒也用券",
+    album: "起风了",
+    cover: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=600&h=600&fit=crop",
+    duration: 325,
+    source: "netease",
+  },
+  {
+    id: "185827",
+    title: "稻香",
+    artist: "周杰伦",
+    album: "魔杰座",
+    cover: "https://images.unsplash.com/photo-1459749411175-04bf5292ceea?w=600&h=600&fit=crop",
+    duration: 223,
+    source: "netease",
+  },
+  {
+    id: "186015",
+    title: "三年二班",
+    artist: "周杰伦",
+    album: "叶惠美",
+    cover: "https://images.unsplash.com/photo-1511379938547-c1f69419868d?w=600&h=600&fit=crop",
+    duration: 280,
+    source: "netease",
+  },
+  {
+    id: "185670",
+    title: "夜曲",
+    artist: "周杰伦",
+    album: "十一月的萧邦",
+    cover: "https://images.unsplash.com/photo-1518609878373-06d740f60d8b?w=600&h=600&fit=crop",
+    duration: 226,
+    source: "netease",
+  },
+  {
+    id: "418603077",
+    title: "告白气球",
+    artist: "周杰伦",
+    album: "周杰伦的床边故事",
+    cover: "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=600&h=600&fit=crop",
+    duration: 215,
+    source: "netease",
+  },
+  {
+    id: "1496089152",
+    title: "漠河舞厅",
+    artist: "柳爽",
+    album: "1st.Planet",
+    cover: "https://images.unsplash.com/photo-1487180144351-b8472da7d491?w=600&h=600&fit=crop",
+    duration: 312,
+    source: "netease",
+  },
+  {
+    id: "167827",
+    title: "蓝莲花",
+    artist: "许巍",
+    album: "时光·漫步",
+    cover: "https://images.unsplash.com/photo-1508700115892-45ecd05ae2ad?w=600&h=600&fit=crop",
+    duration: 270,
+    source: "netease",
+  },
+  {
+    id: "108242",
+    title: "奢香夫人",
+    artist: "凤凰传奇",
+    album: "最炫民族风",
+    cover: "https://images.unsplash.com/photo-1465847899084-d164df4dedc6?w=600&h=600&fit=crop",
+    duration: 251,
+    source: "netease",
+  },
+  {
+    id: "347230",
+    title: "海阔天空",
+    artist: "Beyond",
+    album: "海阔天空",
+    cover: "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&h=600&fit=crop",
+    duration: 324,
+    source: "netease",
+  },
+  {
+    id: "65766",
+    title: "富士山下",
+    artist: "陈奕迅",
+    album: "What's Going On...?",
+    cover: "https://images.unsplash.com/photo-1445985543469-433ecba6ce7a?w=600&h=600&fit=crop",
+    duration: 259,
+    source: "netease",
+  },
+  {
+    id: "208974",
+    title: "达尔文",
+    artist: "蔡健雅",
+    album: "Goodbye & Hello",
+    cover: "https://images.unsplash.com/photo-1510915361894-db8b60106cb1?w=600&h=600&fit=crop",
+    duration: 263,
+    source: "netease",
+  },
+  {
+    id: "2003824040",
+    title: "乌梅子酱",
+    artist: "李荣浩",
+    album: "纵横四海",
+    cover: "https://images.unsplash.com/photo-1520523839898-50712825e3a7?w=600&h=600&fit=crop",
+    duration: 231,
+    source: "netease",
+  },
+  {
+    id: "1901371647",
+    title: "孤勇者",
+    artist: "陈奕迅",
+    album: "孤勇者",
+    cover: "https://images.unsplash.com/photo-1501386761578-eac5c94b800a?w=600&h=600&fit=crop",
+    duration: 256,
+    source: "netease",
+  },
+  {
+    id: "1365398988",
+    title: "慢冷",
+    artist: "梁静茹",
+    album: "我好吗？- 太阳如常升起",
+    cover: "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=600&h=600&fit=crop",
+    duration: 320,
+    source: "netease",
+  },
+];
 
 // Only successfully loaded covers enter this shared, bounded image cache.
 const MAX_COVER_IMAGES = 18;
@@ -451,6 +613,15 @@ export const Shelf3DView: React.FC<Shelf3DViewProps> = ({
   const isAudioPlaying = useAudioStore((state) => state.isPlaying);
   const playSong = useAudioStore((state) => state.playSong);
   const togglePlay = useAudioStore((state) => (state as any).togglePlay || (state as any).toggle);
+  const currentTime = useAudioStore((state) => state.currentTime);
+  const duration = useAudioStore((state) => state.duration);
+  const seekTo = useAudioStore((state) => state.seekTo);
+  const volume = useAudioStore((state) => state.volume);
+  const setVolume = useAudioStore((state) => state.setVolume);
+  const isMuted = useAudioStore((state) => state.isMuted);
+  const toggleMute = useAudioStore((state) => state.toggleMute);
+  const loopMode = useAudioStore((state) => state.loopMode);
+  const cycleLoopMode = useAudioStore((state) => state.cycleLoopMode);
   const setQueue = useQueueStore((state) => state.setQueue);
   const addToQueue = useQueueStore((state) => state.addToQueue);
   const playlistGroups = usePlaylistGroupStore((state) => state.groups);
@@ -494,6 +665,14 @@ export const Shelf3DView: React.FC<Shelf3DViewProps> = ({
   const [showDetailPanel, setShowDetailPanel] = useState<boolean>(false);
   const [selectedShelfItem, setSelectedShelfItem] = useState<ShelfItem | null>(null);
   const [trackSearchQuery, setTrackSearchQuery] = useState<string>("");
+  const [isDraggingSeek, setIsDraggingSeek] = useState<boolean>(false);
+  const [seekDragPercent, setSeekDragPercent] = useState<number>(0);
+  const [seekHoverPercent, setSeekHoverPercent] = useState<number | null>(null);
+  const [showVolumeSlider, setShowVolumeSlider] = useState<boolean>(false);
+  const [isSearchingOnline, setIsSearchingOnline] = useState<boolean>(false);
+  const [onlineSearchItems, setOnlineSearchItems] = useState<ShelfItem[]>([]);
+  const lastWheelGearIndexRef = useRef<number>(0);
+  const wheelSnapTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isAudioPlayingRef = useRef(isAudioPlaying);
   const currentPlayingSongRef = useRef(currentPlayingSong);
   const displayModeRef = useRef(displayMode);
@@ -731,58 +910,7 @@ export const Shelf3DView: React.FC<Shelf3DViewProps> = ({
     }
 
     if (sourceSongs.length === 0) {
-      sourceSongs = [
-        {
-          id: "186016",
-          title: "晴天",
-          artist: "周杰伦",
-          album: "叶惠美",
-          cover:
-            "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&h=600&fit=crop",
-          duration: 269,
-          source: "netease",
-        },
-        {
-          id: "185706",
-          title: "七里香",
-          artist: "周杰伦",
-          album: "七里香",
-          cover:
-            "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=600&h=600&fit=crop",
-          duration: 299,
-          source: "netease",
-        },
-        {
-          id: "1330348068",
-          title: "起风了",
-          artist: "买辣椒也用券",
-          album: "起风了",
-          cover:
-            "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=600&h=600&fit=crop",
-          duration: 325,
-          source: "netease",
-        },
-        {
-          id: "186015",
-          title: "三年二班",
-          artist: "周杰伦",
-          album: "叶惠美",
-          cover:
-            "https://images.unsplash.com/photo-1511379938547-c1f69419868d?w=600&h=600&fit=crop",
-          duration: 280,
-          source: "netease",
-        },
-        {
-          id: "185827",
-          title: "稻香",
-          artist: "周杰伦",
-          album: "魔杰座",
-          cover:
-            "https://images.unsplash.com/photo-1459749411175-04bf5292ceea?w=600&h=600&fit=crop",
-          duration: 223,
-          source: "netease",
-        },
-      ];
+      sourceSongs = DEFAULT_SHELF3D_TRACKS;
     }
 
     return sourceSongs.map((song, idx) => ({
@@ -798,22 +926,72 @@ export const Shelf3DView: React.FC<Shelf3DViewProps> = ({
     }));
   }, [rawSongs, favorites, recentPlayedSongs, playlistGroups, browseType, offlineSongs]);
 
+  // 顶部搜索框在线全网检索防抖对接
+  useEffect(() => {
+    if (!searchQuery.trim()) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setOnlineSearchItems([]);
+      setIsSearchingOnline(false);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      setIsSearchingOnline(true);
+      try {
+        const res = await fetch(
+          `/api/search?keyword=${encodeURIComponent(searchQuery.trim())}&limit=20`
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const songs: Song[] = Array.isArray(data.songs)
+            ? data.songs
+            : Array.isArray(data.result?.songs)
+              ? data.result.songs
+              : [];
+          if (songs.length > 0) {
+            const mapped: ShelfItem[] = songs.map((s, idx) => ({
+              id: `online-song-${s.id || idx}`,
+              type: "song",
+              title: s.title,
+              subtitle: `${s.artist || "未知歌手"} · 全网精选`,
+              cover: s.cover || "/default-cover.svg",
+              tag: `检索 #${idx + 1}`,
+              trackCount: 1,
+              songs: [s],
+              song: s,
+            }));
+            setOnlineSearchItems(mapped);
+          }
+        }
+      } catch (err) {
+        console.warn("[Shelf3DView] Online track search failed:", err);
+      } finally {
+        setIsSearchingOnline(false);
+      }
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
   // 当前活跃的 3D 卡片数据源
   const activeShelfItems = useMemo<ShelfItem[]>(() => {
-    let list = browseType === "playlists" ? playlistItems : trackItems;
-
     if (searchQuery.trim()) {
+      if (onlineSearchItems.length > 0) {
+        return onlineSearchItems;
+      }
       const q = searchQuery.toLowerCase();
-      list = list.filter(
+      const localFiltered = (browseType === "playlists" ? playlistItems : trackItems).filter(
         (item) =>
           item.title.toLowerCase().includes(q) ||
           item.subtitle.toLowerCase().includes(q) ||
           item.tag.toLowerCase().includes(q)
       );
+      if (localFiltered.length > 0) return localFiltered;
     }
 
+    const list = browseType === "playlists" ? playlistItems : trackItems;
     return list.length > 0 ? list : playlistItems;
-  }, [browseType, playlistItems, trackItems, searchQuery]);
+  }, [browseType, playlistItems, trackItems, searchQuery, onlineSearchItems]);
 
   const [activeIndex, setActiveIndex] = useState<number>(0);
   const activeIndexRef = useRef<number>(0);
@@ -1555,6 +1733,11 @@ export const Shelf3DView: React.FC<Shelf3DViewProps> = ({
   // 播放指定卡片 (歌单模式下整单播放，单曲模式下单曲播放)
   const handlePlayShelfItem = useCallback(
     async (index: number) => {
+      // 0. 同步唤醒 Web Audio Context 硬件接口（处于用户真实交互手势调用栈中）
+      AudioEngine.getInstance()
+        .resume()
+        .catch(() => {});
+
       const cur = activeShelfItems[index];
       if (!cur) return;
       playCardSelectTick();
@@ -1596,9 +1779,79 @@ export const Shelf3DView: React.FC<Shelf3DViewProps> = ({
   );
 
   const handlePlayCurrent = useCallback(() => {
+    // 同步手势唤醒硬件
+    AudioEngine.getInstance()
+      .resume()
+      .catch(() => {});
     const currentIndex = activeIndexRef.current ?? activeIndex;
     return handlePlayShelfItem(currentIndex);
   }, [activeIndex, handlePlayShelfItem]);
+
+  const selectFallbackIndex = useCallback((index: number) => {
+    const count = shelfItemsRef.current.length;
+    if (count <= 0) return;
+    const normalizedIndex = ((Math.trunc(index) % count) + count) % count;
+    activeIndexRef.current = normalizedIndex;
+    setActiveIndex(normalizedIndex);
+    targetScrollRef.current = normalizedIndex;
+    currentScrollRef.current = normalizedIndex;
+    scrollVelocityRef.current = 0;
+  }, []);
+
+  // 一键 3D 舞台聚焦定位当前正在播放的曲目卡片
+  const locateCurrentPlayingSongInShelf = useCallback(() => {
+    if (!currentPlayingSong) return;
+    const curId = currentPlayingSong.id;
+    const idx = activeShelfItems.findIndex(
+      (item) => item.song?.id === curId || item.songs?.some((s) => s.id === curId)
+    );
+    if (idx >= 0) {
+      if (webglStatus === "ready") {
+        targetScrollRef.current = idx;
+      } else {
+        selectFallbackIndex(idx);
+      }
+      playCardSelectTick();
+    }
+  }, [currentPlayingSong, activeShelfItems, webglStatus, selectFallbackIndex]);
+
+  // 寻轨与播放进度交互计算
+  const effectiveCurrentTime = isDraggingSeek
+    ? (seekDragPercent / 100) * (duration || 1)
+    : currentTime;
+  const progressPercent =
+    duration > 0 ? Math.min(100, Math.max(0, (effectiveCurrentTime / duration) * 100)) : 0;
+
+  const handleSeekStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDraggingSeek(true);
+    const rect = e.currentTarget.getBoundingClientRect();
+    const clickX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+    const pct = (clickX / rect.width) * 100;
+    setSeekDragPercent(pct);
+  };
+
+  const handleSeekMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const clickX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+    const pct = (clickX / rect.width) * 100;
+    setSeekHoverPercent(pct);
+    if (isDraggingSeek) {
+      setSeekDragPercent(pct);
+    }
+  };
+
+  const handleSeekEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isDraggingSeek) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const clickX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+      const pct = Math.max(0, Math.min(100, (clickX / rect.width) * 100));
+      const targetTime = (pct / 100) * (duration || 0);
+      seekTo(targetTime);
+      setIsDraggingSeek(false);
+      playTactileTick();
+    }
+  };
 
   // 打开曲目二级详情瀑布流面板
   const handleOpenDetail = useCallback(() => {
@@ -1627,17 +1880,6 @@ export const Shelf3DView: React.FC<Shelf3DViewProps> = ({
       }
     }
   }, [activeShelfItems, activeIndex]);
-
-  const selectFallbackIndex = useCallback((index: number) => {
-    const count = shelfItemsRef.current.length;
-    if (count <= 0) return;
-    const normalizedIndex = ((Math.trunc(index) % count) + count) % count;
-    activeIndexRef.current = normalizedIndex;
-    setActiveIndex(normalizedIndex);
-    targetScrollRef.current = normalizedIndex;
-    currentScrollRef.current = normalizedIndex;
-    scrollVelocityRef.current = 0;
-  }, []);
 
   const handleFallbackPrevious = useCallback(() => {
     selectFallbackIndex(activeIndexRef.current - 1);
@@ -1729,8 +1971,12 @@ export const Shelf3DView: React.FC<Shelf3DViewProps> = ({
         if (cancelled) {
           targetScrollRef.current = Math.round(targetScrollRef.current);
         } else {
-          const fling = Math.max(-2.5, Math.min(2.5, dragVelocityRef.current * 0.12));
-          targetScrollRef.current = Math.round(targetScrollRef.current + fling);
+          const fling = Math.max(-3, Math.min(3, dragVelocityRef.current * 0.16));
+          const nextTarget = Math.round(targetScrollRef.current + fling);
+          if (nextTarget !== Math.round(targetScrollRef.current)) {
+            playMechanicalGearTick();
+          }
+          targetScrollRef.current = nextTarget;
         }
         dragVelocityRef.current = 0;
         hasDraggedRef.current = false;
@@ -1889,13 +2135,37 @@ export const Shelf3DView: React.FC<Shelf3DViewProps> = ({
   const handleWheel = useCallback(
     (event: React.WheelEvent) => {
       const target = event.target as HTMLElement;
-      if (target.closest(".shelf-hud-interactive, .custom-scrollbar")) return;
+      if (target.closest(".shelf-hud-interactive, .custom-scrollbar, input, button")) return;
       event.preventDefault();
-      const direction = Math.sign(event.deltaY || event.deltaX);
+
+      const isTrackpad = event.deltaMode === 0 && Math.abs(event.deltaY) < 60;
       if (webglStatus === "ready") {
-        targetScrollRef.current += direction * 0.85;
-      } else if (direction !== 0) {
-        selectFallbackIndex(activeIndexRef.current + (direction > 0 ? 1 : -1));
+        if (isTrackpad) {
+          // 触控板平滑微动量累加
+          targetScrollRef.current += event.deltaY * 0.0022;
+          const curInt = Math.round(targetScrollRef.current);
+          if (curInt !== lastWheelGearIndexRef.current) {
+            lastWheelGearIndexRef.current = curInt;
+            playMechanicalGearTick();
+          }
+          if (wheelSnapTimeoutRef.current) clearTimeout(wheelSnapTimeoutRef.current);
+          wheelSnapTimeoutRef.current = setTimeout(() => {
+            targetScrollRef.current = Math.round(targetScrollRef.current);
+          }, 180);
+        } else {
+          // 传统鼠标单格滚轮：整卡精准对齐
+          const direction = Math.sign(event.deltaY || event.deltaX);
+          if (direction !== 0) {
+            targetScrollRef.current = Math.round(targetScrollRef.current) + direction;
+            playMechanicalGearTick();
+          }
+        }
+      } else {
+        const direction = Math.sign(event.deltaY || event.deltaX);
+        if (direction !== 0) {
+          selectFallbackIndex(activeIndexRef.current + (direction > 0 ? 1 : -1));
+          playMechanicalGearTick();
+        }
       }
     },
     [webglStatus, selectFallbackIndex]
@@ -1903,6 +2173,10 @@ export const Shelf3DView: React.FC<Shelf3DViewProps> = ({
 
   useEffect(
     () => () => {
+      if (wheelSnapTimeoutRef.current) {
+        clearTimeout(wheelSnapTimeoutRef.current);
+        wheelSnapTimeoutRef.current = null;
+      }
       if (fallbackClickResetTimerRef.current) {
         clearTimeout(fallbackClickResetTimerRef.current);
         fallbackClickResetTimerRef.current = null;
@@ -2196,7 +2470,9 @@ export const Shelf3DView: React.FC<Shelf3DViewProps> = ({
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-28 sm:w-36 md:w-44 focus:w-52 transition-all bg-white/10 border border-white/15 rounded-2xl pl-7 pr-7 py-1.5 text-xs text-white placeholder-white/40 focus:outline-none focus:border-white/40 shrink-0 shadow-[inset_0_1px_1px_rgba(0,0,0,0.3)]"
             />
-            {searchQuery && (
+            {isSearchingOnline ? (
+              <Loader2 className="w-3 h-3 text-white/50 animate-spin absolute right-2 pointer-events-none" />
+            ) : searchQuery ? (
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
@@ -2204,7 +2480,7 @@ export const Shelf3DView: React.FC<Shelf3DViewProps> = ({
               >
                 <X className="w-3 h-3" />
               </button>
-            )}
+            ) : null}
           </div>
 
           <button
@@ -2415,94 +2691,260 @@ export const Shelf3DView: React.FC<Shelf3DViewProps> = ({
         </div>
       )}
 
-      {/* ── 底部暗色剧场控制器 ── */}
-      <div className="relative z-30 mx-auto flex w-full max-w-4xl flex-wrap items-center justify-between gap-1.5 rounded-3xl border border-white/[0.12] bg-black/55 px-2 py-2 shadow-[0_20px_48px_rgba(0,0,0,0.62),inset_0_1px_1px_rgba(255,255,255,0.08)] backdrop-blur-2xl shelf-hud-interactive sm:gap-3 sm:rounded-full sm:px-4 sm:py-2.5">
-        {/* 左侧上一首按钮 */}
-        <button
-          type="button"
-          onClick={() => {
-            if (webglStatus === "ready") scrollToRelative(-1);
-            else handleFallbackPrevious();
-          }}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)] transition-all hover:bg-white/20 hover:text-white active:scale-90"
-          title="上一张 (Left / Up)"
-        >
-          <ChevronLeft className="w-5 h-5" />
-        </button>
+      {/* ── Apple 风格液态豪华拟态 Player Dock ── */}
+      <div className="relative z-30 mx-auto flex w-full max-w-5xl flex-col gap-2 rounded-3xl border border-white/20 bg-black/65 px-4 py-3 shadow-[0_24px_60px_rgba(0,0,0,0.8),inset_0_1px_1px_rgba(255,255,255,0.15)] backdrop-blur-2xl shelf-hud-interactive select-none">
+        {/* 顶部或内嵌液态发光寻轨进度条 */}
+        <div className="flex items-center gap-3 w-full px-1">
+          <span className="text-[11px] font-mono text-white/50 w-10 text-right select-none">
+            {formatShelfTime(effectiveCurrentTime)}
+          </span>
 
-        {/* 中间信息与播放控制 (包含微缩封面、标题与声波) */}
-        <div className="order-2 flex min-w-0 flex-1 flex-wrap items-center justify-center gap-2 sm:gap-3 md:gap-5">
-          {/* 微缩封面与状态 */}
-          <div className="relative hidden h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-white/20 bg-white/10 shadow-md sm:block">
-            <img
-              src={currentActiveItem?.cover || "/default-cover.svg"}
-              alt={currentActiveItem?.title || "Cover"}
-              className="w-full h-full object-cover"
-            />
-          </div>
-
-          <div className="min-w-0 max-w-[132px] text-left sm:max-w-[200px] md:max-w-[280px]">
-            <div className="flex items-center gap-1.5 whitespace-nowrap">
-              <span className="text-[10px] uppercase font-bold tracking-wider text-white/60 whitespace-nowrap">
-                {displayMode === "stage" ? "STAGE FOCUS" : "SIDE FOCUS"}
-              </span>
-              <span className="text-[10px] text-white/35">·</span>
-              <span className="text-[10px] text-white/50 truncate whitespace-nowrap">
-                {currentActiveItem?.tag}
-              </span>
+          <div
+            className="relative flex-1 h-4 flex items-center cursor-pointer group"
+            onPointerDown={handleSeekStart}
+            onPointerMove={handleSeekMove}
+            onPointerUp={handleSeekEnd}
+            onPointerLeave={() => {
+              setSeekHoverPercent(null);
+              if (isDraggingSeek) {
+                setIsDraggingSeek(false);
+              }
+            }}
+          >
+            {/* 底轨 */}
+            <div className="h-1.5 w-full rounded-full bg-white/15 overflow-hidden relative">
+              {/* 已播放液态发光进度 */}
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-white/90 via-white to-amber-200 shadow-[0_0_12px_rgba(255,255,255,0.7)] transition-all duration-75"
+                style={{ width: `${progressPercent}%` }}
+              />
             </div>
-            <h4 className="text-sm font-bold text-white leading-tight truncate whitespace-nowrap">
-              {currentActiveItem?.title || "未知项目"}
-            </h4>
-            <p className="text-[11px] text-white/45 truncate whitespace-nowrap">
-              {currentActiveItem?.subtitle || "Mineradio Spatial Audio"}
-            </p>
+
+            {/* 发光 Knob */}
+            <div
+              className={`absolute top-1/2 -translate-y-1/2 -ml-2 w-3.5 h-3.5 rounded-full bg-white border border-black/20 shadow-[0_0_12px_rgba(255,255,255,0.9)] transition-transform ${
+                isDraggingSeek ? "scale-135" : "group-hover:scale-125"
+              }`}
+              style={{ left: `${progressPercent}%` }}
+            />
+
+            {/* Hover 时间气泡 Tooltip */}
+            {seekHoverPercent !== null && duration > 0 && (
+              <div
+                className="absolute -top-7 -translate-x-1/2 px-2 py-0.5 rounded-md bg-black/85 border border-white/25 text-[10px] font-mono text-white pointer-events-none shadow-lg backdrop-blur-md"
+                style={{ left: `${seekHoverPercent}%` }}
+              >
+                {formatShelfTime((seekHoverPercent / 100) * duration)}
+              </div>
+            )}
           </div>
 
-          <button
-            type="button"
-            onClick={handlePlayCurrent}
-            className="flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-white px-3 py-2.5 text-xs font-bold text-black shadow-[0_0_25px_rgba(255,255,255,0.35)] transition-all hover:bg-white/90 active:scale-95 sm:px-4 md:px-5"
-          >
-            {currentActiveItem?.type === "song" &&
-            currentPlayingSong?.id === currentActiveItem.song?.id &&
-            isAudioPlaying ? (
-              <>
-                <Pause className="w-3.5 h-3.5 fill-black shrink-0" />
-                <span className="whitespace-nowrap">暂停播放</span>
-              </>
-            ) : (
-              <>
-                <Play className="w-3.5 h-3.5 fill-black shrink-0" />
-                <span className="whitespace-nowrap">
-                  {currentActiveItem?.type === "playlist" ? "播放歌单" : "立即播放"}
-                </span>
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleOpenDetail}
-            className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 text-xs font-semibold text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)] transition-all hover:bg-white/20 active:scale-95 sm:px-3.5 md:px-4"
-          >
-            <ListMusic className="w-4 h-4 text-white/80 shrink-0" />
-            <span className="whitespace-nowrap">曲目列表</span>
-          </button>
+          <span className="text-[11px] font-mono text-white/40 w-10 select-none">
+            {formatShelfTime(duration)}
+          </span>
         </div>
 
-        {/* 右侧下一首按钮 */}
-        <button
-          type="button"
-          onClick={() => {
-            if (webglStatus === "ready") scrollToRelative(1);
-            else handleFallbackNext();
-          }}
-          className="order-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)] transition-all hover:bg-white/20 hover:text-white active:scale-90"
-          title="下一张 (Right / Down)"
-        >
-          <ChevronRight className="w-5 h-5" />
-        </button>
+        {/* 核心控制栏主体 (左信息、中主控、右音量与工具) */}
+        <div className="flex items-center justify-between gap-3 w-full mt-0.5">
+          {/* 左翼：唱片微缩信息与双态感知 */}
+          <div className="flex items-center gap-3 min-w-0 max-w-[280px] sm:max-w-[340px]">
+            {/* 微缩封面 */}
+            <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-white/25 bg-white/10 shadow-md">
+              <img
+                src={currentActiveItem?.cover || "/default-cover.svg"}
+                alt={currentActiveItem?.title || "Cover"}
+                className="w-full h-full object-cover"
+              />
+            </div>
+
+            {/* 歌曲信息与状态 */}
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] uppercase font-bold tracking-wider text-white/60 whitespace-nowrap">
+                  {displayMode === "stage" ? "STAGE FOCUS" : "SIDE FOCUS"}
+                </span>
+                <span className="text-[10px] text-white/35">·</span>
+                <span className="text-[10px] text-white/50 truncate whitespace-nowrap">
+                  {currentActiveItem?.tag}
+                </span>
+
+                {/* 正在播放该曲目时的 3 柱跳动音频声波 */}
+                {isAudioPlaying && currentPlayingSong?.id === currentActiveItem?.song?.id && (
+                  <div className="flex items-end gap-0.5 h-3 ml-1 shrink-0">
+                    <span className="w-0.5 bg-emerald-400 rounded-full animate-[bounce_0.8s_infinite] h-2" />
+                    <span className="w-0.5 bg-emerald-400 rounded-full animate-[bounce_0.6s_infinite] h-3" />
+                    <span className="w-0.5 bg-emerald-400 rounded-full animate-[bounce_1s_infinite] h-1.5" />
+                  </div>
+                )}
+              </div>
+
+              <h4 className="text-xs sm:text-sm font-bold text-white leading-tight truncate whitespace-nowrap mt-0.5">
+                {currentActiveItem?.title || "未知项目"}
+              </h4>
+              <p className="text-[11px] text-white/45 truncate whitespace-nowrap">
+                {currentActiveItem?.subtitle || "Mineradio Spatial Audio"}
+              </p>
+            </div>
+
+            {/* 如果后台正在播放其他曲目，提供一键聚焦定位胶囊 */}
+            {currentPlayingSong &&
+              currentActiveItem?.song?.id !== currentPlayingSong.id &&
+              isAudioPlaying && (
+                <button
+                  type="button"
+                  onClick={locateCurrentPlayingSongInShelf}
+                  className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-medium hover:bg-emerald-500/25 transition-all shrink-0 cursor-pointer"
+                  title="聚焦到当前正在后台播放的曲目"
+                >
+                  <LocateFixed
+                    className="w-3 h-3 animate-spin"
+                    style={{ animationDuration: "6s" }}
+                  />
+                  <span className="max-w-[80px] truncate">{currentPlayingSong.title}</span>
+                </button>
+              )}
+          </div>
+
+          {/* 中央：上一张、主播放大按钮、下一张 */}
+          <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+            {/* 上一张卡片 */}
+            <button
+              type="button"
+              onClick={() => {
+                if (webglStatus === "ready") scrollToRelative(-1);
+                else handleFallbackPrevious();
+                playMechanicalGearTick();
+              }}
+              className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)] transition-all hover:bg-white/20 hover:text-white active:scale-90 cursor-pointer"
+              title="上一张 (Left / Up)"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+
+            {/* 主播放/暂停按钮 (纯白发光气泡大按钮) */}
+            <button
+              type="button"
+              onClick={handlePlayCurrent}
+              className="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-full bg-white text-black shadow-[0_0_28px_rgba(255,255,255,0.45)] transition-all hover:bg-white/90 hover:scale-105 active:scale-90 cursor-pointer"
+              title={
+                currentActiveItem?.type === "song" &&
+                currentPlayingSong?.id === currentActiveItem.song?.id &&
+                isAudioPlaying
+                  ? "暂停播放"
+                  : "播放此曲目"
+              }
+            >
+              {currentActiveItem?.type === "song" &&
+              currentPlayingSong?.id === currentActiveItem.song?.id &&
+              isAudioPlaying ? (
+                <Pause className="w-5 h-5 fill-black" />
+              ) : (
+                <Play className="w-5 h-5 fill-black ml-0.5" />
+              )}
+            </button>
+
+            {/* 下一张卡片 */}
+            <button
+              type="button"
+              onClick={() => {
+                if (webglStatus === "ready") scrollToRelative(1);
+                else handleFallbackNext();
+                playMechanicalGearTick();
+              }}
+              className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)] transition-all hover:bg-white/20 hover:text-white active:scale-90 cursor-pointer"
+              title="下一张 (Right / Down)"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* 右翼：音量调节、循环模式、曲目列表抽屉 */}
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            {/* 展开式音量调节控制器 */}
+            <div
+              className="relative flex items-center"
+              onMouseEnter={() => setShowVolumeSlider(true)}
+              onMouseLeave={() => setShowVolumeSlider(false)}
+            >
+              <button
+                type="button"
+                onClick={toggleMute}
+                className="p-2 rounded-full border border-white/15 bg-white/10 text-white/80 hover:bg-white/20 hover:text-white transition-all active:scale-90 cursor-pointer"
+                title={isMuted ? "取消静音" : `音量 ${Math.round(volume * 100)}%`}
+              >
+                {isMuted || volume === 0 ? (
+                  <VolumeX className="w-4 h-4 text-red-400" />
+                ) : volume < 0.5 ? (
+                  <Volume1 className="w-4 h-4" />
+                ) : (
+                  <Volume2 className="w-4 h-4" />
+                )}
+              </button>
+
+              {/* 展开的音量滑块气泡 */}
+              {showVolumeSlider && (
+                <div className="absolute bottom-full right-0 mb-2 p-2.5 rounded-2xl bg-black/85 border border-white/25 shadow-2xl backdrop-blur-xl flex items-center gap-2 w-32 z-50 animate-in fade-in duration-150">
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    value={isMuted ? 0 : volume}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      setVolume(v);
+                      if (isMuted && v > 0) toggleMute();
+                    }}
+                    className="w-full accent-white h-1.5 bg-white/20 rounded-lg cursor-pointer"
+                  />
+                  <span className="text-[10px] font-mono text-white/60 w-7 text-right">
+                    {isMuted ? "0%" : `${Math.round(volume * 100)}%`}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* 循环模式切换 */}
+            <button
+              type="button"
+              onClick={() => {
+                cycleLoopMode();
+                playModeSwitchTick();
+              }}
+              className="p-2 rounded-full border border-white/15 bg-white/10 text-white/80 hover:bg-white/20 hover:text-white transition-all active:scale-90 cursor-pointer"
+              title={`播放模式: ${
+                loopMode === "single"
+                  ? "单曲循环"
+                  : loopMode === "shuffle"
+                    ? "随机播放"
+                    : loopMode === "all"
+                      ? "列表循环"
+                      : "顺序播放"
+              }`}
+            >
+              {loopMode === "single" ? (
+                <Repeat1 className="w-4 h-4 text-amber-300" />
+              ) : loopMode === "shuffle" ? (
+                <Shuffle className="w-4 h-4 text-indigo-300" />
+              ) : loopMode === "all" ? (
+                <Repeat className="w-4 h-4 text-emerald-300" />
+              ) : (
+                <Repeat className="w-4 h-4 opacity-40" />
+              )}
+            </button>
+
+            {/* 曲目抽屉按钮 */}
+            <button
+              type="button"
+              onClick={handleOpenDetail}
+              className="flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-2 text-xs font-semibold text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)] transition-all hover:bg-white/20 active:scale-95 cursor-pointer"
+              title="打开曲目列表面板"
+            >
+              <ListMusic className="w-4 h-4 text-white/80 shrink-0" />
+              <span className="hidden sm:inline whitespace-nowrap">曲目列表</span>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

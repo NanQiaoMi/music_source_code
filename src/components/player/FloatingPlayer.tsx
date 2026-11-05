@@ -49,6 +49,7 @@ export const FloatingPlayer: React.FC<FloatingPlayerProps> = ({ className = "" }
   const toggleMute = useAudioStore((state) => state.toggleMute);
   const currentView = useUIStore((state) => state.currentView);
   const setCurrentView = useUIStore((state) => state.setCurrentView);
+  const isShelf3DOpen = useUIStore((state) => state.isShelf3DOpen || state.panels.shelf3D);
 
   // 当切换到全屏 3D 大播放器或沉浸式可视化时优雅避让隐藏
   const isHiddenView = currentView === "player" || currentView === "visualization";
@@ -199,7 +200,7 @@ export const FloatingPlayer: React.FC<FloatingPlayerProps> = ({ className = "" }
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [handleKeyDown]);
 
-  if (!currentSong) return null;
+  if (!currentSong || isShelf3DOpen) return null;
 
   return (
     <motion.aside

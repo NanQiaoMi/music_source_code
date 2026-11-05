@@ -258,14 +258,19 @@ export const LxMusicSearchTab: React.FC = () => {
 
   const isTabUsable = useCallback(
     (tab: SearchSourceTab): boolean => {
-      if (tab === "all") return hasAnyAuth || hasLxScript;
       if (tab === "lx_custom") return hasLxScript;
-      return isPlatformAuth(tab);
+      return true; // 双轨智能模式：全网聚合与各音乐平台公网开放免登录检索
     },
-    [hasAnyAuth, hasLxScript, isPlatformAuth]
+    [hasLxScript]
   );
 
   const isCurrentTabLocked = !isTabUsable(activeTab);
+
+  const isCurrentTabGuestMode = useMemo(() => {
+    if (activeTab === "lx_custom") return false;
+    if (activeTab === "all") return !hasAnyAuth;
+    return !isPlatformAuth(activeTab);
+  }, [activeTab, hasAnyAuth, isPlatformAuth]);
 
   // 执行搜索
   const handleSearch = useCallback(
@@ -388,20 +393,25 @@ export const LxMusicSearchTab: React.FC = () => {
     if (isCurrentTabLocked) {
       invalidatePendingSearch();
       setSearchError(null);
-      const tabLabel = SOURCE_TABS.find((t) => t.id === activeTab)?.label || "该平台";
-      showToast(`🔒 【${tabLabel}】尚未登录，请先登录开启链路`);
-      if (activeTab !== "all" && activeTab !== "lx_custom") {
-        useUserAccountStore.getState().setActivePlatform(activeTab as PlatformType);
+      if (activeTab === "lx_custom") {
+        showToast("📜 请先在音源管理中添加并启用落雪自定义脚本");
+        openManagementModal("lx_scripts");
       }
-      useUserAccountStore.getState().setIsAccountModalOpen(true);
       return;
     }
     handleSearch();
-  }, [isCurrentTabLocked, activeTab, showToast, handleSearch, invalidatePendingSearch]);
+  }, [
+    isCurrentTabLocked,
+    activeTab,
+    showToast,
+    openManagementModal,
+    handleSearch,
+    invalidatePendingSearch,
+  ]);
 
   // 初始加载：仅在有已登录平台或可用脚本时才触发默认搜索
   useEffect(() => {
-    if (isTabUsable("all")) {
+    if (hasAnyAuth || hasLxScript) {
       // 示例快捷搜索：结果写入 setState，属派生态同步，静态规则穿透不了调用链
       // eslint-disable-next-line react-hooks/set-state-in-effect
       handleSearch("周杰伦", "all", "songs");
@@ -735,8 +745,10 @@ export const LxMusicSearchTab: React.FC = () => {
                 }}
                 placeholder={
                   isCurrentTabLocked
-                    ? `【${SOURCE_TABS.find((t) => t.id === activeTab)?.label || "该平台"}】尚未登录，请先登录开启链路...`
-                    : "搜索全网海量歌曲、歌手、专辑或落雪特供母带..."
+                    ? "当前音源未配置可用脚本，请先前往音源管理配置..."
+                    : isCurrentTabGuestMode
+                      ? "游客模式：搜索全网海量歌曲、歌手、专辑 (基础音质试听)..."
+                      : "搜索全网海量歌曲、歌手、专辑或落雪特供母带..."
                 }
                 className="w-full min-w-0 bg-transparent text-sm text-white placeholder-white/40 focus:outline-none"
               />
@@ -748,6 +760,12 @@ export const LxMusicSearchTab: React.FC = () => {
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
+              )}
+              {isCurrentTabGuestMode && (
+                <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-[11px] font-medium shrink-0 ml-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                  <span>游客模式（基础音质试听）</span>
+                </div>
               )}
               <button
                 type="button"
@@ -764,7 +782,7 @@ export const LxMusicSearchTab: React.FC = () => {
                 ) : isCurrentTabLocked ? (
                   <>
                     <Lock className="w-3 h-3" />
-                    <span>需登录</span>
+                    <span>需配置</span>
                   </>
                 ) : (
                   "检索"
@@ -1026,45 +1044,19 @@ export const LxMusicSearchTab: React.FC = () => {
                 </div>
                 <div className="space-y-1.5 max-w-md">
                   <h4 className="text-[17px] font-semibold text-white tracking-tight">
-                    {activeTab === "all"
-                      ? "全网音乐搜索链路未开启"
-                      : activeTab === "lx_custom"
-                        ? "落雪特供音源脚本未启用"
-                        : `【${SOURCE_TABS.find((t) => t.id === activeTab)?.label || activeTab}】链路未连接`}
+                    落雪特供音源脚本未启用
                   </h4>
                   <p className="text-[13px] text-white/50 leading-relaxed">
-                    {activeTab === "all"
-                      ? "您尚未登录任何网络音乐平台（网易云、QQ音乐、酷狗、酷我、汽水）。根据安全规范，未登录状态下全网搜索与母带流解析处于关闭保护状态。"
-                      : activeTab === "lx_custom"
-                        ? "当前未启用任何自定义落雪音源脚本。请进入音源管理启用脚本后即可解锁母带检索。"
-                        : "根据平台安全与账号规范，未登录的音乐平台默认关闭网络链路与搜索通道。请先登录账号以开启该平台的专属搜索与母带流解析。"}
+                    当前未启用任何自定义落雪音源脚本。请进入音源管理启用脚本后即可解锁母带检索。
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (activeTab === "lx_custom") {
-                      openManagementModal("lx_scripts");
-                    } else {
-                      if (activeTab !== "all") {
-                        useUserAccountStore.getState().setActivePlatform(activeTab as PlatformType);
-                      }
-                      useUserAccountStore.getState().setIsAccountModalOpen(true);
-                    }
-                  }}
+                  onClick={() => openManagementModal("lx_scripts")}
                   className="px-6 py-2.5 rounded-full bg-white text-black hover:bg-white/90 text-xs font-semibold tracking-tight shadow-[0_2px_12px_rgba(255,255,255,0.25)] flex items-center gap-2 cursor-pointer transition-all active:scale-95"
                 >
-                  {activeTab === "lx_custom" ? (
-                    <>
-                      <SlidersHorizontal className="w-3.5 h-3.5" />
-                      <span>打开音源管理配置脚本</span>
-                    </>
-                  ) : (
-                    <>
-                      <KeyRound className="w-3.5 h-3.5" />
-                      <span>立即登录账号开启链路</span>
-                    </>
-                  )}
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>打开音源管理配置脚本</span>
                 </button>
               </div>
             ) : (
@@ -1072,10 +1064,29 @@ export const LxMusicSearchTab: React.FC = () => {
                 data-state="empty"
                 role="status"
                 aria-live="polite"
-                className="min-h-80 flex flex-col items-center justify-center text-white/40 gap-3 p-6"
+                className="min-h-80 flex flex-col items-center justify-center text-white/40 gap-3 p-6 text-center"
               >
                 <Music2 className="w-12 h-12 opacity-30" />
                 <p className="text-sm">未检索到相关曲目，请尝试更换关键词或切换音源</p>
+                {isCurrentTabGuestMode && (
+                  <div className="mt-2 flex flex-col sm:flex-row items-center justify-center gap-2 text-xs">
+                    <span className="text-white/60">当前处于游客模式（基础音质试听）</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (activeTab !== "all" && activeTab !== "lx_custom") {
+                          useUserAccountStore
+                            .getState()
+                            .setActivePlatform(activeTab as PlatformType);
+                        }
+                        useUserAccountStore.getState().setIsAccountModalOpen(true);
+                      }}
+                      className="text-amber-300 hover:text-amber-200 underline cursor-pointer"
+                    >
+                      立即登录账号开启链路（解锁 VIP 母带通道）
+                    </button>
+                  </div>
+                )}
               </div>
             )
           ) : (
