@@ -15,6 +15,8 @@ import { FloatingPillState } from "./FloatingPillState";
 import { FloatingMiniState } from "./FloatingMiniState";
 import { FloatingCompactControlsState } from "./FloatingCompactControlsState";
 import { useAudioStore } from "@/store/audioStore";
+import { usePlayerStore } from "@/store/playerStore";
+import { usePlaybackRuntimeStore } from "@/store/playbackRuntimeStore";
 import { useFavoritesStore } from "@/store/favoritesStore";
 
 import { useEmotionStore } from "@/store/emotionStore";
@@ -473,6 +475,102 @@ describe("FloatingCompactControlsState (Level 2 Island Controls)", () => {
     expect(useAudioStore.getState().volume).toBe(
       Math.min(1, Math.round((initialVolume + 0.05) * 100) / 100)
     );
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it("correctly reflects play, pause, and loading states without getting stuck in loading", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root: Root = createRoot(container);
+
+    // 1. When audio is playing in audioStore, button displays "暂停"
+    await act(async () => {
+      useAudioStore.setState({ isPlaying: true, isLoading: false });
+      usePlayerStore.setState({ isPlaying: true, isLoading: false });
+      usePlaybackRuntimeStore.setState({ phase: "playing", shouldPlay: true });
+      root.render(<FloatingCompactControlsState />);
+    });
+
+    const pauseBtn = container.querySelector('button[title="暂停"]');
+    expect(pauseBtn).not.toBeNull();
+    expect(container.querySelector(".animate-spin")).toBeNull();
+
+    // 2. When playback is loading with play intent and not yet playing, button displays "正在缓冲" with spinning indicator
+    await act(async () => {
+      useAudioStore.setState({ isPlaying: false, isLoading: true });
+      usePlayerStore.setState({ isPlaying: false, isLoading: true });
+      usePlaybackRuntimeStore.setState({ phase: "loading", shouldPlay: true });
+    });
+
+    const loadingBtn = container.querySelector('button[title="正在缓冲"]');
+    expect(loadingBtn).not.toBeNull();
+    expect(loadingBtn?.querySelector(".animate-spin")).not.toBeNull();
+
+    // 3. When audio is paused at rest, button displays "播放"
+    await act(async () => {
+      useAudioStore.setState({ isPlaying: false, isLoading: false });
+      usePlayerStore.setState({ isPlaying: false, isLoading: false });
+      usePlaybackRuntimeStore.setState({ phase: "paused", shouldPlay: false });
+    });
+
+    const playBtn = container.querySelector('button[title="播放"]');
+    expect(playBtn).not.toBeNull();
+    expect(container.querySelector(".animate-spin")).toBeNull();
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it("locks lyric container height and positions lyric line absolutely to prevent title layout shift", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root: Root = createRoot(container);
+
+    await act(async () => {
+      useAudioStore.setState({
+        isPlaying: true,
+        isLoading: false,
+        currentSong: {
+          id: "song-lyrics-test",
+          title: "MONTAGEM 486",
+          artist: "Artist Name",
+          album: "Phonk Album",
+          cover: "/cover.jpg",
+          audioUrl: "/audio.mp3",
+          duration: 120,
+          source: "local",
+          lyrics: "[00:00.00]First Line\n[00:05.00]Second Line",
+        },
+      });
+      root.render(<FloatingCompactControlsState />);
+    });
+
+    const textWrapper = container.querySelector('[data-testid="compact-capsule-text"]');
+    expect(textWrapper).not.toBeNull();
+    expect(textWrapper?.classList.contains("h-9")).toBe(true);
+
+    const titleElement = textWrapper?.querySelector("h4");
+    expect(titleElement).not.toBeNull();
+    expect(titleElement?.textContent).toBe("MONTAGEM 486");
+    expect(titleElement?.className).toContain("leading-[18px]");
+
+    // Lyric wrapper container must have locked height h-[16px] and overflow-hidden
+    const lyricWrapper = textWrapper?.querySelector(
+      ".relative.h-\\[16px\\].w-full.overflow-hidden"
+    );
+    expect(lyricWrapper).not.toBeNull();
+
+    // The lyric paragraph inside must be positioned absolutely (inset-0) so height never expands during sync/exit transitions
+    const lyricPara = lyricWrapper?.querySelector("p");
+    expect(lyricPara).not.toBeNull();
+    expect(lyricPara?.className).toContain("absolute");
+    expect(lyricPara?.className).toContain("inset-0");
 
     await act(async () => {
       root.unmount();
