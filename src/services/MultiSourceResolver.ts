@@ -1256,7 +1256,7 @@ export class MultiSourceResolver {
 
     const endpoints: { key: string; url: string; headers: Record<string, string> }[] = [];
     if (resolutionMode !== "lx_only") {
-      if (isPlatformLoggedIn("netease") && sourceConfigs?.netease?.enabled !== false) {
+      if (sourceConfigs?.netease?.enabled !== false) {
         const base = sourceConfigs?.netease?.customApiBase || getApiBase();
         endpoints.push({
           key: "netease",
@@ -1264,7 +1264,7 @@ export class MultiSourceResolver {
           headers: getPlatformHeaders("netease"),
         });
       }
-      if (isPlatformLoggedIn("qq") && sourceConfigs?.qq?.enabled !== false) {
+      if (sourceConfigs?.qq?.enabled !== false) {
         const base = sourceConfigs?.qq?.customApiBase || getApiBase();
         endpoints.push({
           key: "qq",
@@ -1272,7 +1272,7 @@ export class MultiSourceResolver {
           headers: getPlatformHeaders("qq"),
         });
       }
-      if (isPlatformLoggedIn("kugou") && sourceConfigs?.kugou?.enabled !== false) {
+      if (sourceConfigs?.kugou?.enabled !== false) {
         const base = sourceConfigs?.kugou?.customApiBase || getApiBase();
         endpoints.push({
           key: "kugou",
@@ -1280,7 +1280,7 @@ export class MultiSourceResolver {
           headers: getPlatformHeaders("kugou"),
         });
       }
-      if (isPlatformLoggedIn("kuwo") && sourceConfigs?.kuwo?.enabled !== false) {
+      if (sourceConfigs?.kuwo?.enabled !== false) {
         const base = sourceConfigs?.kuwo?.customApiBase || getApiBase();
         endpoints.push({
           key: "kuwo",
@@ -1288,7 +1288,7 @@ export class MultiSourceResolver {
           headers: getPlatformHeaders("kuwo"),
         });
       }
-      if (isPlatformLoggedIn("qishui") && sourceConfigs?.qishui?.enabled !== false) {
+      if (sourceConfigs?.qishui?.enabled !== false) {
         const base = sourceConfigs?.qishui?.customApiBase || getApiBase();
         endpoints.push({
           key: "qishui",
