@@ -74,7 +74,8 @@ const EFFECT_SWITCH_FADE_MS = 450;
 
 const EFFECTS_LIST: { id: VisualizationEffect; name: string }[] = [
   { id: "cinematicLyricDrift", name: "温光浮字" },
-  { id: "animeHandwrittenMV", name: "动漫手书 MV" },
+  // 暂时关闭: 动画手书 MV
+  // { id: "animeHandwrittenMV", name: "动漫手书 MV" },
   { id: "orientalLandscape", name: "青绿千里" },
   { id: "cinematicOrientalInk", name: "千里江山" },
   { id: "cinematicSilkAurora", name: "流金丝绸" },
@@ -82,7 +83,8 @@ const EFFECTS_LIST: { id: VisualizationEffect; name: string }[] = [
   { id: "cyberpunkParticles", name: "神经之网" },
   { id: "organicFluid", name: "生命流体" },
   { id: "auroraWave", name: "极光幻影" },
-  { id: "spectrumRing", name: "频谱奇点" },
+  // 暂时关闭: 频谱奇点
+  // { id: "spectrumRing", name: "频谱奇点" },
   { id: "nebulaField", name: "星海漫游" },
   { id: "vinylGroove", name: "量子空间" },
   { id: "cyberMatrix", name: "赛博矩阵" },
@@ -515,7 +517,8 @@ export function VisualizationView() {
             Effects.drawAuroraWave(effectCtx);
             break;
           case "spectrumRing":
-            Effects.drawSpectrumRing(effectCtx);
+            // 暂时关闭: 频谱奇点回退到默认效果
+            Effects.drawSpatialMesh(effectCtx);
             break;
           case "nebulaField":
             Effects.drawNebulaField(effectCtx);
@@ -542,7 +545,8 @@ export function VisualizationView() {
             Effects.drawCinematicLyricDrift(effectCtx);
             break;
           case "animeHandwrittenMV":
-            Effects.drawAnimeHandwrittenMV(effectCtx);
+            // 暂时关闭: 动漫手书 MV 回退到温光浮字
+            Effects.drawCinematicLyricDrift(effectCtx);
             break;
 
           default:
