@@ -87,8 +87,8 @@ export function OfflineCacheTab() {
       <div className="space-y-4">
         {/* Overview Stats */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400">
+          <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex items-center gap-3.5 shadow-sm">
+            <div className="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-400/20 flex items-center justify-center text-cyan-400 shrink-0">
               <Download className="w-5 h-5" />
             </div>
             <div>
@@ -99,8 +99,8 @@ export function OfflineCacheTab() {
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
+          <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex items-center gap-3.5 shadow-sm">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-400/20 flex items-center justify-center text-emerald-400 shrink-0">
               <HardDrive className="w-5 h-5" />
             </div>
             <div>
@@ -112,8 +112,8 @@ export function OfflineCacheTab() {
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400">
+          <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex items-center gap-3.5 shadow-sm">
+            <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-purple-400/20 flex items-center justify-center text-purple-400 shrink-0">
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
@@ -131,14 +131,14 @@ export function OfflineCacheTab() {
               placeholder="搜索已缓存的歌名或歌手..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full sm:max-w-xs bg-white/5 border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white placeholder-white/40 focus:outline-none focus:border-cyan-500/50"
+              className="w-full sm:max-w-xs bg-white/5 border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white placeholder-white/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/80 focus-visible:border-cyan-300/50"
             />
             <button
               onClick={() => {
                 refreshStats();
                 loadSongs();
               }}
-              className="p-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-white/60 hover:text-white transition-colors cursor-pointer"
+              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-white/60 hover:text-white transition-colors cursor-pointer"
               title="刷新列表"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
@@ -148,7 +148,7 @@ export function OfflineCacheTab() {
           {stats.count > 0 && (
             <button
               onClick={handleClearAll}
-              className="px-3.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs flex items-center gap-1.5 transition-all cursor-pointer font-medium self-end sm:self-auto border border-rose-500/20"
+              className="px-3.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs flex items-center gap-1.5 transition-all cursor-pointer font-medium self-end sm:self-auto border border-rose-500/20 active:scale-95 shadow-sm"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>清空全部离线缓存</span>
@@ -160,7 +160,7 @@ export function OfflineCacheTab() {
             顶部统计卡保留在上方，仅替换列表区。
             错误不再阻断：横幅挂在列表容器之上，不遮挡本地已缓存数据。 */}
         {errorBanner}
-        <div className="border border-white/10 rounded-2xl bg-white/[0.01] overflow-hidden">
+        <div className="border border-white/10 rounded-2xl bg-white/[0.02] overflow-hidden shadow-sm">
           {isLoading ? (
             <div className="py-12 flex flex-col items-center justify-center text-white/40 text-xs gap-2">
               <RefreshCw className="w-5 h-5 animate-spin" />
@@ -191,12 +191,12 @@ export function OfflineCacheTab() {
                 return (
                   <div
                     key={item.cacheKey || `${item.source || "cache"}:${item.songId}`}
-                    className="px-4 py-3 flex items-center justify-between hover:bg-white/[0.03] transition-colors group"
+                    className="px-4 py-3 flex items-center justify-between hover:bg-white/[0.04] transition-colors group"
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
                       <button
                         onClick={() => handlePlaySong(item)}
-                        className="w-8 h-8 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 flex items-center justify-center transition-transform hover:scale-105 shrink-0 cursor-pointer"
+                        className="w-8 h-8 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-400/20 flex items-center justify-center transition-all hover:scale-105 shrink-0 cursor-pointer"
                         title="立即离线播放"
                       >
                         <Play className="w-3.5 h-3.5 fill-current ml-0.5" />

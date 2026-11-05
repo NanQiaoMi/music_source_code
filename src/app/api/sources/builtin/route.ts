@@ -33,7 +33,7 @@ const BUILTIN_LIST: BuiltinSourceMeta[] = [
   },
   {
     id: "yecao_v1",
-    name: "野草🌾 音源",
+    name: "野草音源",
     author: "野草",
     version: "1.0.0",
     description: "野草专属 API 节点，支持 wy/tx/kw/kg 128k/320k/flac 解析",
@@ -42,7 +42,7 @@ const BUILTIN_LIST: BuiltinSourceMeta[] = [
   },
   {
     id: "yehua_v1",
-    name: "野花🌷 音源",
+    name: "野花音源",
     author: "野花",
     version: "1.0.0",
     description: "野花专属 API 节点，全网主流曲库高品质音源直链解析",

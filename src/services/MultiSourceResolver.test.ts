@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // 可变的依赖桩：resolutionMode / 登录态 / 洛雪脚本，各用例按需改写
@@ -22,7 +23,8 @@ vi.mock("@/store/sourceConfigStore", () => ({
 }));
 
 vi.mock("@/store/userAccountStore", () => ({
-  isPlatformLoggedIn: () => h.loggedIn,
+  isPlatformLoggedIn: (platform?: string) =>
+    typeof h.loggedIn === "function" ? (h.loggedIn as any)(platform) : Boolean(h.loggedIn),
   PlatformType: {},
   useUserAccountStore: {
     getState: () => ({
@@ -269,5 +271,170 @@ describe("MultiSourceResolver.searchOnlineMusicSegmented provider failures", () 
     await expect(resolver.searchOnlineMusicSegmented("lx-provider-fails-2026")).rejects.toThrow(
       /all enabled music search providers failed/i
     );
+  });
+});
+
+describe("MultiSourceResolver 加权竞速与配置门禁", () => {
+  beforeEach(() => {
+    MultiSourceResolver.clearCache();
+    h.loggedIn = true;
+    h.config.resolutionMode = "hybrid_racing";
+    h.config.lxScripts = [];
+  });
+
+  it("200ms 加权竞速窗口内优先采纳高优先级平台 (priority <= 3)", async () => {
+    (h.config.sources as any) = {
+      netease: { enabled: true, priority: 1 },
+      qq: { enabled: false },
+      kugou: { enabled: true, priority: 5 },
+      kuwo: { enabled: false },
+      qishui: { enabled: false },
+      lx_custom: { enabled: false },
+    };
+
+    installFetchMock([
+      // 酷狗快速响应 (40ms)
+      {
+        match: "/api/kugou/search",
+        delayMs: 20,
+        body: { songs: [{ id: "kg123", title: "竞速测试", artist: "测试歌手" }] },
+      },
+      {
+        match: "/api/kugou/song/url",
+        delayMs: 20,
+        body: { url: "http://kugou.example/fast.mp3" },
+      },
+      // 网易云较慢 (120ms)，但在 200ms 加权窗口内就绪，且 priority=1
+      {
+        match: "/api/song/url",
+        delayMs: 120,
+        body: { url: "http://netease.example/high-prio.mp3", level: "lossless", br: 320000 },
+      },
+    ]);
+
+    const result = await resolver.resolvePlayableAudio(
+      { title: "竞速测试", artist: "测试歌手" },
+      true
+    );
+
+    expect(result).toBeDefined();
+    expect(result?.source).toBe("netease");
+    expect(result?.url).toBe("http://netease.example/high-prio.mp3");
+  }, 10000);
+
+  it("高优先级平台超时 (超过 200ms) 时退回采纳先就绪的低优先级平台结果", async () => {
+    (h.config.sources as any) = {
+      netease: { enabled: true, priority: 1 },
+      qq: { enabled: false },
+      kugou: { enabled: true, priority: 5 },
+      kuwo: { enabled: false },
+      qishui: { enabled: false },
+      lx_custom: { enabled: false },
+    };
+
+    installFetchMock([
+      // 酷狗快速响应 (40ms)
+      {
+        match: "/api/kugou/search",
+        delayMs: 20,
+        body: { songs: [{ id: "kg123", title: "超时测试", artist: "测试歌手" }] },
+      },
+      {
+        match: "/api/kugou/song/url",
+        delayMs: 20,
+        body: { url: "http://kugou.example/fast.mp3" },
+      },
+      // 网易云超慢 (450ms)，超出 200ms 窗口
+      {
+        match: "/api/song/url",
+        delayMs: 450,
+        body: { url: "http://netease.example/slow.mp3" },
+      },
+    ]);
+
+    const result = await resolver.resolvePlayableAudio(
+      { title: "超时测试", artist: "测试歌手" },
+      true
+    );
+
+    expect(result).toBeDefined();
+    expect(result?.source).toBe("kugou");
+    expect(result?.url).toBe("http://kugou.example/fast.mp3");
+  }, 10000);
+
+  it("未启用 (enabled === false) 的平台不参与竞速", async () => {
+    (h.config.sources as any) = {
+      netease: { enabled: false, priority: 1 },
+      qq: { enabled: true, priority: 2 },
+      kugou: { enabled: false },
+      kuwo: { enabled: false },
+      qishui: { enabled: false },
+      lx_custom: { enabled: false },
+    };
+
+    const { calls } = installFetchMock([
+      {
+        match: "/api/qq/search",
+        delayMs: 20,
+        body: { songs: [{ id: "qq123", title: "门禁测试", artist: "测试" }] },
+      },
+      {
+        match: "/api/qq/song/url",
+        delayMs: 20,
+        body: { url: "http://qq.example/qq.mp3" },
+      },
+    ]);
+
+    const result = await resolver.resolvePlayableAudio({ title: "门禁测试", artist: "测试" }, true);
+
+    expect(result?.source).toBe("qq");
+    expect(calls.some((c) => c.url.includes("/api/search?"))).toBe(false);
+    expect(calls.some((c) => c.url.includes("/api/kugou/"))).toBe(false);
+  }, 10000);
+
+  it("resolveNetease 尊重 customApiBase 和 qualityPreference", async () => {
+    (h.config.sources as any) = {
+      netease: {
+        enabled: true,
+        customApiBase: "https://custom-netease.example",
+        qualityPreference: "hires",
+      },
+    };
+
+    const { calls } = installFetchMock([
+      {
+        match: "custom-netease.example/api/song/url",
+        delayMs: 10,
+        body: { url: "https://custom-netease.example/song.flac", level: "hires", br: 999000 },
+      },
+    ]);
+
+    const result = await resolver.resolveNetease("10086", { title: "海阔天空", artist: "Beyond" });
+    expect(result).toBeDefined();
+    expect(result?.quality).toBe("hires");
+    const neteaseCall = calls.find((c) => c.url.includes("custom-netease.example"));
+    expect(neteaseCall).toBeDefined();
+    expect(neteaseCall!.url).toContain("quality=hires");
+  });
+
+  it("searchOnlineMusicSegmented 在 lx_only 模式下跳过所有官方平台搜索", async () => {
+    h.config.resolutionMode = "lx_only";
+    (h.config.sources as any) = {
+      netease: { enabled: true },
+      qq: { enabled: true },
+      kugou: { enabled: true },
+      kuwo: { enabled: true },
+      qishui: { enabled: true },
+      lx_custom: { enabled: true },
+    };
+    h.config.lxScripts = [LX_SCRIPT];
+    vi.mocked(LXRunner.search).mockResolvedValue([]);
+
+    const { calls } = installFetchMock([]);
+    const res = await resolver.searchOnlineMusicSegmented("测试搜索");
+
+    expect(res.all).toEqual([]);
+    expect(calls.length).toBe(0);
+    expect(LXRunner.search).toHaveBeenCalled();
   });
 });

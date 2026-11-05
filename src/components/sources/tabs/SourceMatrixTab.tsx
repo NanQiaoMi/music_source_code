@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { RefreshCw, Zap, Lock } from "lucide-react";
+import { RefreshCw, Zap, ScrollText, Lock } from "lucide-react";
 import { useSourceConfigStore, isSourceUsable } from "@/store/sourceConfigStore";
 import { useUserAccountStore, isPlatformLoggedIn, PlatformType } from "@/store/userAccountStore";
 import { QualityTier, SingleSourceConfig } from "@/types/sourceConfig";
@@ -77,6 +77,24 @@ export function SourceMatrixTab({
       </button>
     </ErrorBanner>
   ) : null;
+
+  const handleCustomApiBlur = useCallback(
+    (id: MusicSourceId, rawVal: string) => {
+      const trimmed = rawVal.trim();
+      if (!trimmed) {
+        setSourceConfig(id, { customApiBase: "" });
+        return;
+      }
+      if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+        const isLocal =
+          /^localhost(:\d+)?(\/|$)/i.test(trimmed) ||
+          /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(:\d+)?(\/|$)/.test(trimmed);
+        const completed = (isLocal ? "http://" : "https://") + trimmed;
+        setSourceConfig(id, { customApiBase: completed });
+      }
+    },
+    [setSourceConfig]
+  );
 
   // 三态分派（优先级 loading > 横幅 + （空态 | 正常内容））。
   // 错误不再阻断：横幅可与空态或正常矩阵同时出现。
@@ -184,10 +202,10 @@ export function SourceMatrixTab({
             <button
               type="button"
               onClick={openLogin}
-              className="px-2 py-1 rounded-lg bg-[#0071e3]/20 hover:bg-[#0071e3]/30 text-[#2997ff] text-[11px] font-medium border border-[#0071e3]/40 transition-colors flex items-center gap-1.5 cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 text-[11px] font-medium border border-cyan-400/25 transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
             >
-              <Lock className="w-3 h-3" />
-              <span>去登录</span>
+              <Lock className="w-3 h-3 text-cyan-400" />
+              <span>去登录账号</span>
             </button>
           </div>
         )}
@@ -230,6 +248,7 @@ export function SourceMatrixTab({
                 placeholder="留空使用默认服务端代理 (如 https://proxy.music.com)"
                 value={src.customApiBase}
                 onChange={(e) => setSourceConfig(src.id, { customApiBase: e.target.value })}
+                onBlur={(e) => handleCustomApiBlur(src.id, e.target.value)}
                 className="w-full bg-white/5 border border-white/10 rounded-lg px-2 py-1 text-white text-[11px] focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/80 focus-visible:border-cyan-300/50 placeholder-white/25"
               />
             </div>
@@ -238,6 +257,7 @@ export function SourceMatrixTab({
       </SettingRow>
     );
   };
+
   /** 顶部健康摘要的数据源：与卡片行共用 statusOf，避免两套状态映射口径不一致 */
   const healthRows: HealthRow[] = sourceList.map((src) => ({
     id: src.id,
@@ -256,42 +276,76 @@ export function SourceMatrixTab({
         onRunDiagnose={onRunDiagnose}
       />
 
-      {/* TAB 1: 音源矩阵控制台 */}
+      {/* 音源矩阵控制台 */}
       <div className="space-y-5">
-        {/* 🚀 解析链路通道选择器 */}
-        <div className="p-4 rounded-2xl bg-gradient-to-r from-cyan-950/30 to-purple-950/30 border border-white/10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-inner">
+        {/* 解析链路通道选择器 */}
+        <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-sm">
           <div>
             <div className="flex items-center gap-2">
-              <Zap className="w-4 h-4 text-cyan-400" />
-              <span className="text-sm font-bold text-white">核心播放链路模式</span>
+              <div className="w-7 h-7 rounded-lg bg-cyan-500/10 border border-cyan-400/20 flex items-center justify-center shrink-0">
+                <Zap className="w-3.5 h-3.5 text-cyan-400" />
+              </div>
+              <span className="text-sm font-semibold text-white tracking-tight">
+                核心播放链路模式
+              </span>
             </div>
             <p className="text-xs text-white/50 mt-1">选择歌曲播放时的底层音源嗅探与解析策略</p>
           </div>
 
-          <div className="flex items-center bg-black/50 border border-white/10 p-1 rounded-2xl shrink-0">
+          <div
+            role="radiogroup"
+            aria-label="核心播放链路模式"
+            className="relative flex items-center bg-black/40 border border-white/10 p-1 rounded-2xl shrink-0 gap-1 w-full md:w-auto"
+          >
             <button
               type="button"
+              role="radio"
+              aria-checked={resolutionMode === "hybrid_racing"}
               onClick={() => setResolutionMode("hybrid_racing")}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`relative flex-1 md:flex-none px-3.5 py-1.5 rounded-xl text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 min-h-[36px] ${
                 resolutionMode === "hybrid_racing"
-                  ? "bg-gradient-to-r from-cyan-500/80 to-blue-500/80 text-white shadow-md shadow-cyan-500/25 border border-cyan-400/40"
+                  ? "text-cyan-300 font-medium"
                   : "text-white/60 hover:text-white"
               }`}
             >
-              <span>⚡</span>
-              <span>通道一：全网智能聚合竞速</span>
+              {resolutionMode === "hybrid_racing" && (
+                <motion.div
+                  layoutId="activeChannelMode"
+                  className="absolute inset-0 rounded-xl bg-cyan-500/15 border border-cyan-400/30 shadow-sm pointer-events-none"
+                  transition={
+                    shouldReduceMotion
+                      ? { duration: 0 }
+                      : { type: "spring", stiffness: 450, damping: 35 }
+                  }
+                />
+              )}
+              <Zap className="relative z-10 w-3.5 h-3.5" />
+              <span className="relative z-10">通道一：全网智能聚合竞速</span>
             </button>
             <button
               type="button"
+              role="radio"
+              aria-checked={resolutionMode === "lx_only"}
               onClick={() => setResolutionMode("lx_only")}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`relative flex-1 md:flex-none px-3.5 py-1.5 rounded-xl text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 min-h-[36px] ${
                 resolutionMode === "lx_only"
-                  ? "bg-gradient-to-r from-purple-500/80 to-pink-500/80 text-white shadow-md shadow-purple-500/25 border border-purple-400/40"
+                  ? "text-cyan-300 font-medium"
                   : "text-white/60 hover:text-white"
               }`}
             >
-              <span>📜</span>
-              <span>通道二：纯粹落雪音源专属</span>
+              {resolutionMode === "lx_only" && (
+                <motion.div
+                  layoutId="activeChannelMode"
+                  className="absolute inset-0 rounded-xl bg-cyan-500/15 border border-cyan-400/30 shadow-sm pointer-events-none"
+                  transition={
+                    shouldReduceMotion
+                      ? { duration: 0 }
+                      : { type: "spring", stiffness: 450, damping: 35 }
+                  }
+                />
+              )}
+              <ScrollText className="relative z-10 w-3.5 h-3.5" />
+              <span className="relative z-10">通道二：纯粹落雪音源专属</span>
             </button>
           </div>
         </div>
@@ -312,8 +366,20 @@ export function SourceMatrixTab({
           </div>
         </div>
 
-        <SettingSection title="官方音源" description="需要登录后才能解码的平台">
-          {OFFICIAL_IDS.map(renderRow)}
+        <SettingSection
+          title="官方音源"
+          description="需要登录后才能解码的平台"
+          action={
+            resolutionMode === "lx_only" ? (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-white/[0.06] text-white/50 border border-white/10">
+                当前通道已旁路（纯落雪优先）
+              </span>
+            ) : null
+          }
+        >
+          <div className={resolutionMode === "lx_only" ? "opacity-60 transition-opacity" : ""}>
+            {OFFICIAL_IDS.map(renderRow)}
+          </div>
         </SettingSection>
 
         <SettingSection title="扩展" description="本地母带与洛雪自定义脚本">
