@@ -13,7 +13,8 @@ import {
   Zap,
   Radio,
 } from "lucide-react";
-import { drawAnimeHandwrittenMV } from "@/components/visualization/effects/animeHandwrittenMV";
+// 暂时关闭动漫手书 MV 导入，保留占位
+import { drawAnimeHandwrittenMV as _drawAnimeHandwrittenMV } from "@/components/visualization/effects/animeHandwrittenMV";
 import { drawCinematicLyricDrift } from "@/components/visualization/effects/cinematicLyricDrift";
 import type { EffectContext } from "@/components/visualization/effects/types";
 import { FloatingCompactControlsState } from "@/components/player/floating/FloatingCompactControlsState";
@@ -47,7 +48,7 @@ const DEMO_LAB_SONG = {
 export default function VisualizersLabPage() {
   const [selectedEffect, setSelectedEffect] = useState<
     "animeHandwrittenMV" | "cinematicLyricDrift"
-  >("animeHandwrittenMV");
+  >("cinematicLyricDrift");
   const [isPlaying, setIsPlaying] = useState(true);
   const [currentLineIndex, setCurrentLineIndex] = useState(0);
   const [bpm, setBpm] = useState(120);
@@ -191,7 +192,8 @@ export default function VisualizersLabPage() {
       };
 
       if (selectedEffect === "animeHandwrittenMV") {
-        drawAnimeHandwrittenMV(effectCtx);
+        // 暂时关闭: 回退到温光浮字
+        drawCinematicLyricDrift(effectCtx);
       } else {
         drawCinematicLyricDrift(effectCtx);
       }
@@ -234,7 +236,8 @@ export default function VisualizersLabPage() {
         {/* Effect Selector Tabs */}
         <div className="flex items-center gap-1 bg-white/5 p-1 rounded-full border border-white/10">
           {[
-            { id: "animeHandwrittenMV", label: "动漫手书 MV (AE无裁切拉镜)" },
+            // 暂时关闭: 动漫手书 MV 选项
+            // { id: "animeHandwrittenMV", label: "动漫手书 MV (AE无裁切拉镜)" },
             { id: "cinematicLyricDrift", label: "温光浮字" },
           ].map((tab) => (
             <button
