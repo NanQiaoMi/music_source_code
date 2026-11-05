@@ -14,113 +14,207 @@ export interface BilingualLyrics {
   merged: BilingualLyricLine[];
 }
 
+/**
+ * 听觉与视觉的心理声学物理对齐：
+ * 人类视觉反应比听觉有微小延迟，业内标准（Apple Music / Spotify）
+ * 通常在音节真正发声前 150ms ~ 200ms 发起高亮平移动画，
+ * 使得当声音响起的瞬间，文字刚好抵达视线焦点。
+ */
+export const LYRIC_LEAD_TIME_SECONDS = 0.18;
+
+/**
+ * 检查某文本是否为 LRC 头部的纯元数据标签（作词、作曲、专辑等信息行非纯歌词行）
+ */
+export const isMetadataLine = (text: string): boolean => {
+  return /^(?:ti|ar|al|by|offset|re|ve|length):/i.test(text);
+};
+
+/**
+ * 解析 LRC 字符串并转换为结构化歌词数组（支持 [offset:xxx] 及多种时间戳）
+ */
+export const parseLRC = (lrc: string): BilingualLyricLine[] => {
+  if (!lrc || typeof lrc !== "string") return [];
+
+  // 1. 优先提取 LRC 规范标准中的 [offset: +/-xxx] 全局偏移标签 (毫秒)
+  let globalOffsetSec = 0;
+  const offsetMatch = lrc.match(/\[offset:\s*([+-]?\d+)\s*\]/i);
+  if (offsetMatch && offsetMatch[1]) {
+    const offsetMs = parseInt(offsetMatch[1], 10);
+    if (Number.isFinite(offsetMs)) {
+      // 在标准 LRC 规范中，正数 offset 表示推迟显示，负数表示提前显示
+      globalOffsetSec = offsetMs / 1000;
+    }
+  }
+
+  const lines = lrc.split(/\r?\n/);
+  const result: BilingualLyricLine[] = [];
+
+  // 兼容多种标准及变种 LRC 时间戳格式：
+  // [mm:ss.xx] - 百分秒
+  // [mm:ss.xxx] - 毫秒
+  // [mm:ss:xx] - 冒号替代点号
+  // [mm:ss] - 纯整秒
+  const timeRegex = /\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+
+  lines.forEach((line) => {
+    const trimmedLine = line.trim();
+    if (!trimmedLine) return;
+
+    // 跳过纯标签行（如 [offset:0]）
+    if (/^\[(offset|ti|ar|al|by|re|ve):.*\]$/i.test(trimmedLine)) return;
+
+    const matches = Array.from(trimmedLine.matchAll(timeRegex));
+
+    if (matches.length > 0) {
+      const lastMatch = matches[matches.length - 1];
+      const textStartIndex = lastMatch.index! + lastMatch[0].length;
+      let text = trimmedLine.substring(textStartIndex).trim();
+
+      // 移除多余的空字符和残留标签
+      text = text.replace(/<[^>]+>/g, "").trim();
+
+      if (text && !isMetadataLine(text)) {
+        matches.forEach((match) => {
+          const minutes = parseInt(match[1], 10);
+          const seconds = parseInt(match[2], 10);
+          const msStr = match[3] || "0";
+          // 归一化为 3 位毫秒数
+          const milliseconds = parseInt(msStr.padEnd(3, "0").substring(0, 3), 10);
+
+          // 应用 globalOffsetSec 补偿并保证非负
+          const rawTime = minutes * 60 + seconds + milliseconds / 1000;
+          const time = Math.max(0, Math.round((rawTime + globalOffsetSec) * 1000) / 1000);
+
+          result.push({ time, original: text });
+        });
+      }
+    }
+  });
+
+  // 去重并按精确时间升序排序
+  const uniqueLyrics = result.filter(
+    (lyric, index, self) =>
+      index ===
+      self.findIndex((l) => Math.abs(l.time - lyric.time) < 0.01 && l.original === lyric.original)
+  );
+
+  return uniqueLyrics.sort((a, b) => a.time - b.time);
+};
+
+/**
+ * 采用时间窗口模糊容差算法（Fuzzy Time Window Merge）合并多音轨/双语歌词：
+ * 避免由于原文与翻译打轴存在 10ms~300ms 细微偏差而造成分裂错位、空行翻倍。
+ */
+export const mergeLyrics = (
+  original: BilingualLyricLine[],
+  translation: BilingualLyricLine[],
+  transliteration: BilingualLyricLine[]
+): BilingualLyricLine[] => {
+  if (original.length === 0 && translation.length === 0 && transliteration.length === 0) {
+    return [];
+  }
+
+  // 如果只有原文，快速返回
+  if (translation.length === 0 && transliteration.length === 0) {
+    return original.map((l) => ({ ...l }));
+  }
+
+  // 深度克隆原文作为基准骨架
+  const merged: BilingualLyricLine[] = original.map((line) => ({
+    time: line.time,
+    original: line.original,
+  }));
+
+  const FUZZY_WINDOW_SECONDS = 0.4; // 400ms 容差窗口
+
+  // 辅助查找与给定时间最接近的已存在条目
+  const findClosestIndex = (list: BilingualLyricLine[], targetTime: number): number => {
+    let bestIdx = -1;
+    let minDiff = Infinity;
+    for (let i = 0; i < list.length; i++) {
+      const diff = Math.abs(list[i].time - targetTime);
+      if (diff < minDiff && diff <= FUZZY_WINDOW_SECONDS) {
+        minDiff = diff;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  };
+
+  // 合并翻译
+  translation.forEach((transLine) => {
+    if (!transLine.original.trim()) return;
+    const matchedIdx = findClosestIndex(merged, transLine.time);
+    if (matchedIdx >= 0) {
+      merged[matchedIdx].translation = transLine.original;
+    } else if (original.length === 0) {
+      // 原文不存在时独立成行
+      merged.push({
+        time: transLine.time,
+        original: "",
+        translation: transLine.original,
+      });
+    }
+  });
+
+  // 合并音译
+  transliteration.forEach((translitLine) => {
+    if (!translitLine.original.trim()) return;
+    const matchedIdx = findClosestIndex(merged, translitLine.time);
+    if (matchedIdx >= 0) {
+      merged[matchedIdx].transliteration = translitLine.original;
+    } else if (original.length === 0) {
+      merged.push({
+        time: translitLine.time,
+        original: "",
+        transliteration: translitLine.original,
+      });
+    }
+  });
+
+  return merged.sort((a, b) => a.time - b.time);
+};
+
+/**
+ * 毫秒级定位当前歌词索引：
+ * 支持附加用户微调偏移量（userOffset）以及心理声学提前量（LYRIC_LEAD_TIME_SECONDS）
+ */
+export const resolveActiveLyricIndex = (
+  lines: BilingualLyricLine[],
+  currentTime: number,
+  userOffset: number = 0
+): number => {
+  if (lines.length === 0) return -1;
+
+  // effectiveTime = 真实播放时间 + 用户自定义补偿 + 默认视觉提前量
+  const effectiveTime = currentTime + userOffset + LYRIC_LEAD_TIME_SECONDS;
+
+  // 如果当前播放时间还未到达第一句
+  if (effectiveTime < lines[0].time) {
+    return -1;
+  }
+
+  // 二分查找满足 line.time <= effectiveTime 的最后一行
+  let left = 0;
+  let right = lines.length - 1;
+
+  while (left <= right) {
+    const mid = Math.floor((left + right) / 2);
+    if (lines[mid].time <= effectiveTime) {
+      left = mid + 1;
+    } else {
+      right = mid - 1;
+    }
+  }
+
+  return right;
+};
+
 export const useBilingualLyricParser = (
   originalLrc?: string,
   translationLrc?: string,
   transliterationLrc?: string
 ) => {
-  const parseLRC = useCallback((lrc: string): BilingualLyricLine[] => {
-    if (!lrc || typeof lrc !== "string") return [];
-
-    const lines = lrc.split(/\r?\n/);
-    const result: BilingualLyricLine[] = [];
-
-    // Support multiple LRC time formats:
-    // [mm:ss.xx] - standard format
-    // [mm:ss.xxx] - millisecond format
-    // [mm:ss] - no milliseconds
-    const timeRegex = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]/g;
-
-    lines.forEach((line) => {
-      const trimmedLine = line.trim();
-      if (!trimmedLine) return;
-
-      // Find all time tags in the line
-      const matches = Array.from(trimmedLine.matchAll(timeRegex));
-
-      if (matches.length > 0) {
-        // Get the lyrics text (everything after the last time tag)
-        const lastMatch = matches[matches.length - 1];
-        const textStartIndex = lastMatch.index! + lastMatch[0].length;
-        const text = trimmedLine.substring(textStartIndex).trim();
-
-        if (text) {
-          // Create a lyric entry for each time tag
-          matches.forEach((match) => {
-            const minutes = parseInt(match[1], 10);
-            const seconds = parseInt(match[2], 10);
-            const msStr = match[3] || "0";
-            // Pad milliseconds to 3 digits
-            const milliseconds = parseInt(msStr.padEnd(3, "0").substring(0, 3), 10);
-
-            const time = minutes * 60 + seconds + milliseconds / 1000;
-
-            result.push({ time, original: text });
-          });
-        }
-      }
-    });
-
-    // Remove duplicates and sort by time
-    const uniqueLyrics = result.filter(
-      (lyric, index, self) =>
-        index === self.findIndex((l) => l.time === lyric.time && l.original === lyric.original)
-    );
-
-    return uniqueLyrics.sort((a, b) => a.time - b.time);
-  }, []);
-
-  // Merge lyrics from different sources by time
-  const mergeLyrics = useCallback(
-    (
-      original: BilingualLyricLine[],
-      translation: BilingualLyricLine[],
-      transliteration: BilingualLyricLine[]
-    ): BilingualLyricLine[] => {
-      const merged = new Map<number, BilingualLyricLine>();
-
-      // Add original lyrics
-      original.forEach((line) => {
-        merged.set(line.time, {
-          time: line.time,
-          original: line.original,
-        });
-      });
-
-      // Merge translation
-      translation.forEach((line) => {
-        const existing = merged.get(line.time);
-        if (existing) {
-          existing.translation = line.original;
-        } else {
-          merged.set(line.time, {
-            time: line.time,
-            original: "",
-            translation: line.original,
-          });
-        }
-      });
-
-      // Merge transliteration
-      transliteration.forEach((line) => {
-        const existing = merged.get(line.time);
-        if (existing) {
-          existing.transliteration = line.original;
-        } else {
-          merged.set(line.time, {
-            time: line.time,
-            original: "",
-            transliteration: line.original,
-          });
-        }
-      });
-
-      // Convert to array and sort by time
-      return Array.from(merged.values()).sort((a, b) => a.time - b.time);
-    },
-    []
-  );
-
   const lyrics = useMemo<BilingualLyrics>(() => {
     const parsedOriginal = originalLrc ? parseLRC(originalLrc) : [];
     const parsedTranslation = translationLrc ? parseLRC(translationLrc) : [];
@@ -134,33 +228,21 @@ export const useBilingualLyricParser = (
       transliteration: parsedTransliteration,
       merged,
     };
-  }, [originalLrc, translationLrc, transliterationLrc, parseLRC, mergeLyrics]);
+  }, [originalLrc, translationLrc, transliterationLrc]);
 
   const getCurrentLyricIndex = useCallback(
-    (currentTime: number): number => {
-      if (lyrics.merged.length === 0) return -1;
-
-      // Binary search for better performance
-      let left = 0;
-      let right = lyrics.merged.length - 1;
-
-      while (left <= right) {
-        const mid = Math.floor((left + right) / 2);
-        if (lyrics.merged[mid].time <= currentTime) {
-          left = mid + 1;
-        } else {
-          right = mid - 1;
-        }
-      }
-
-      return right;
+    (currentTime: number, userOffset: number = 0): number => {
+      return resolveActiveLyricIndex(lyrics.merged, currentTime, userOffset);
     },
     [lyrics.merged]
   );
 
   const getCurrentLyric = useCallback(
-    (currentTime: number): { current: BilingualLyricLine | null; index: number } => {
-      const index = getCurrentLyricIndex(currentTime);
+    (
+      currentTime: number,
+      userOffset: number = 0
+    ): { current: BilingualLyricLine | null; index: number } => {
+      const index = getCurrentLyricIndex(currentTime, userOffset);
       return {
         current: index >= 0 ? lyrics.merged[index] : null,
         index,
@@ -170,8 +252,8 @@ export const useBilingualLyricParser = (
   );
 
   const getLyricsAround = useCallback(
-    (currentTime: number, range: number = 2): BilingualLyricLine[] => {
-      const index = getCurrentLyricIndex(currentTime);
+    (currentTime: number, range: number = 2, userOffset: number = 0): BilingualLyricLine[] => {
+      const index = getCurrentLyricIndex(currentTime, userOffset);
       if (index < 0) return lyrics.merged.slice(0, Math.min(range * 2 + 1, lyrics.merged.length));
 
       const start = Math.max(0, index - range);

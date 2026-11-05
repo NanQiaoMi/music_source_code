@@ -7,8 +7,9 @@ import { useBilingualLyricParser } from "@/hooks/useBilingualLyricParser";
 import { useLyricSettingsStore } from "@/store/lyricSettingsStore";
 import { useAudioPlayer } from "@/hooks/useAudioPlayer";
 import { useAlbumTheme } from "@/hooks/useAlbumTheme";
+import { useInterpolatedTime } from "@/hooks/useInterpolatedTime";
 
-import { Settings, ChevronDown, Music2 } from "lucide-react";
+import { Settings, ChevronDown, Music2, RotateCcw } from "lucide-react";
 import { LyricSettingsPanel } from "./LyricSettingsPanel";
 
 interface FullscreenLyricsProps {
@@ -135,9 +136,10 @@ export const FullscreenLyrics: React.FC<FullscreenLyricsProps> = ({
   translationLyrics,
   transliterationLyrics,
 }) => {
-  const currentTime = useAudioStore((state) => state.currentTime);
+  const storeCurrentTime = useAudioStore((state) => state.currentTime);
   const currentSong = useAudioStore((state) => state.currentSong);
-  const _isPlaying = useAudioStore((state) => state.isPlaying);
+  const isPlaying = useAudioStore((state) => state.isPlaying);
+  const playbackRate = useAudioStore((state) => state.playbackRate || 1.0);
   const duration = useAudioStore((state) => state.duration);
 
   const { themeColors } = useAlbumTheme(currentSong?.cover);
@@ -165,6 +167,7 @@ export const FullscreenLyrics: React.FC<FullscreenLyricsProps> = ({
     textStroke,
     textStrokeColor,
     textStrokeWidth,
+    lyricOffset,
   } = useLyricSettingsStore();
 
   const originalContent = originalLyrics || currentSong?.lyrics || "";
@@ -177,11 +180,20 @@ export const FullscreenLyrics: React.FC<FullscreenLyricsProps> = ({
     transliterationContent
   );
 
+  // 毫秒级高精度平滑时钟追踪
+  const smoothTime = useInterpolatedTime(storeCurrentTime, isPlaying, playbackRate);
+
   const containerRef = useRef<HTMLDivElement>(null);
   const lyricsContainerRef = useRef<HTMLDivElement>(null);
-  const currentIndex = getCurrentLyricIndex(currentTime);
+  const currentIndex = getCurrentLyricIndex(smoothTime, lyricOffset);
   const [showSettings, setShowSettings] = useState(false);
   const [showHint, setShowHint] = useState(true);
+
+  // 滚轮浏览状态与自动恢复跟随
+  const [userScrollDelta, setUserScrollDelta] = useState(0);
+  const [isUserScrolling, setIsUserScrolling] = useState(false);
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const resumeTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // 点击退出相关
   const lastClickTimeRef = useRef<number>(0);
@@ -214,10 +226,13 @@ export const FullscreenLyrics: React.FC<FullscreenLyricsProps> = ({
     }
   }, [isOpen, onClose]);
 
-  // 处理歌词区域点击 - 退出全屏
+  // 处理歌词区域空白处点击 - 退出全屏（排除歌词行与按钮）
   const handleLyricsClick = useCallback(
     (e: React.MouseEvent) => {
-      if ((e.target as HTMLElement).closest("[data-settings-button]")) {
+      if (
+        (e.target as HTMLElement).closest("[data-settings-button]") ||
+        (e.target as HTMLElement).closest("[data-lyric-line]")
+      ) {
         return;
       }
 
@@ -300,25 +315,54 @@ export const FullscreenLyrics: React.FC<FullscreenLyricsProps> = ({
 
     if (currentIndex >= 0 && lyricRefs.current[currentIndex] && containerHeight > 0) {
       const element = lyricRefs.current[currentIndex];
-      const elementTop = element!.offsetTop;
-      const elementHeight = element!.offsetHeight;
-
-      // 计算目标偏移量：容器中心 - 元素顶部 - 元素高度的一半
-      const targetY = containerHeight / 2 - elementTop - elementHeight / 2;
-      setOffsetY(targetY);
+      if (element) {
+        const elementTop = element.offsetTop;
+        const elementHeight = element.offsetHeight;
+        const targetY = containerHeight / 2 - elementTop - elementHeight / 2;
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setOffsetY(targetY);
+      }
     } else if (currentIndex === -1 || containerHeight === 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setOffsetY(0);
     }
   }, [currentIndex, lyrics.merged, containerHeight, isInstrumentalOrShort]);
 
-  // 动画配置
+  const handleWheel = useCallback((e: React.WheelEvent) => {
+    e.stopPropagation();
+    setIsUserScrolling(true);
+    setUserScrollDelta((prev) => {
+      const next = prev - e.deltaY * 0.85;
+      return Math.max(-1200, Math.min(1200, next));
+    });
+
+    if (resumeTimerRef.current) {
+      clearTimeout(resumeTimerRef.current);
+    }
+
+    resumeTimerRef.current = setTimeout(() => {
+      setIsUserScrolling(false);
+      setUserScrollDelta(0);
+    }, 3500);
+  }, []);
+
+  const handleResumeFollow = useCallback((e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    setIsUserScrolling(false);
+    setUserScrollDelta(0);
+  }, []);
+
+  const targetOffsetY = isUserScrolling ? offsetY + userScrollDelta : offsetY;
+
+  // 极速灵动的 Apple 物理弹簧参数（告别迟钝）
   const scrollTransition = React.useMemo(
     () => ({
       type: "spring" as const,
-      stiffness: 80,
-      damping: 25,
-      mass: 1,
-      restDelta: 0.01,
+      stiffness: 240,
+      damping: 26,
+      mass: 0.65,
+      restDelta: 0.001,
     }),
     []
   );
@@ -381,6 +425,7 @@ export const FullscreenLyrics: React.FC<FullscreenLyricsProps> = ({
         <div
           ref={lyricsContainerRef}
           onClick={handleLyricsClick}
+          onWheel={handleWheel}
           className="relative h-full w-full overflow-hidden px-8 cursor-pointer z-10"
           style={{
             maskImage: isInstrumentalOrShort
@@ -391,6 +436,28 @@ export const FullscreenLyrics: React.FC<FullscreenLyricsProps> = ({
               : "linear-gradient(to bottom, transparent 0%, black 20%, black 80%, transparent 100%)",
           }}
         >
+          {/* 用户手动浏览时的“恢复跟随”悬浮胶囊 */}
+          <AnimatePresence>
+            {isUserScrolling && (
+              <motion.div
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 15 }}
+                className="absolute bottom-8 left-1/2 -translate-x-1/2 z-40"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  onClick={handleResumeFollow}
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-white/90 text-black text-sm font-semibold shadow-[0_8px_30px_rgba(0,0,0,0.6)] backdrop-blur-md hover:bg-white active:scale-95 transition-all"
+                >
+                  <RotateCcw className="w-4 h-4 animate-spin-once" />
+                  恢复自动跟随
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           {!hasLyrics ? (
             <div
               className={`h-full flex flex-col justify-center items-center ${alignmentClass} space-y-4`}
@@ -459,7 +526,7 @@ export const FullscreenLyrics: React.FC<FullscreenLyricsProps> = ({
             </motion.div>
           ) : (
             <motion.div
-              animate={{ y: offsetY }}
+              animate={{ y: targetOffsetY }}
               transition={scrollTransition}
               className={`absolute top-0 left-0 right-0 flex flex-col ${alignmentClass} space-y-10 max-w-5xl mx-auto w-full`}
               style={{
@@ -471,14 +538,16 @@ export const FullscreenLyrics: React.FC<FullscreenLyricsProps> = ({
               {lyrics.merged.map((lyric, idx) => {
                 const isCurrent = idx === currentIndex;
                 const distance = Math.abs(idx - currentIndex);
-                const _isPast = idx < currentIndex;
                 const isNear = distance <= 3;
+                const isHovered = hoveredIdx === idx;
 
                 const targetOpacity = isCurrent
                   ? 1.0
-                  : isNear
-                    ? Math.max(0.35, 0.65 - distance * 0.12)
-                    : 0.18;
+                  : isHovered
+                    ? 0.95
+                    : isNear
+                      ? Math.max(0.35, 0.68 - distance * 0.11)
+                      : 0.18;
 
                 return (
                   <motion.div
@@ -488,16 +557,24 @@ export const FullscreenLyrics: React.FC<FullscreenLyricsProps> = ({
                     }}
                     initial={false}
                     animate={{
-                      scale: isCurrent ? 1.05 : 1,
+                      scale: isCurrent ? 1.05 : isHovered ? 1.02 : 1,
                       opacity: targetOpacity,
                       filter: isCurrent
                         ? "none"
                         : isNear
-                          ? `blur(${Math.min(distance * 0.3, 1.5)}px)`
-                          : "blur(2.5px)",
+                          ? `blur(${Math.min(distance * 0.3, 1.2)}px)`
+                          : "blur(2.2px)",
                     }}
-                    transition={{ duration: 0.45, ease: "easeOut" }}
-                    className={`flex flex-col ${alignmentClass} transition-colors duration-300`}
+                    transition={{ duration: 0.3, ease: "easeOut" }}
+                    data-lyric-line
+                    onMouseEnter={() => setHoveredIdx(idx)}
+                    onMouseLeave={() => setHoveredIdx(null)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      useAudioStore.getState().seekTo(lyric.time);
+                      handleResumeFollow();
+                    }}
+                    className={`relative group flex flex-col ${alignmentClass} py-1.5 transition-colors duration-200 cursor-pointer`}
                   >
                     {/* 原文 */}
                     <p
@@ -526,6 +603,23 @@ export const FullscreenLyrics: React.FC<FullscreenLyricsProps> = ({
                     >
                       {lyric.original}
                     </p>
+
+                    {/* 悬停或手动浏览时显示的精美“跳到此句播放”小胶囊 */}
+                    <AnimatePresence>
+                      {isHovered && !isCurrent && (
+                        <motion.div
+                          initial={{ opacity: 0, y: -4, scale: 0.92 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: -4, scale: 0.92 }}
+                          transition={{ duration: 0.15 }}
+                          className="mt-2.5"
+                        >
+                          <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-xl border border-white/20 text-white text-xs font-medium shadow-[0_4px_16px_rgba(0,0,0,0.4)] transition-all">
+                            ▶ 点击跳到此句播放
+                          </span>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
 
                     {/* 翻译 */}
                     {showTranslation && lyric.translation && (
@@ -590,7 +684,7 @@ export const FullscreenLyrics: React.FC<FullscreenLyricsProps> = ({
           <div
             className="h-full bg-white/60"
             style={{
-              width: `${(currentTime / (duration || 1)) * 100}%`,
+              width: `${(smoothTime / (duration || 1)) * 100}%`,
             }}
           />
         </div>
