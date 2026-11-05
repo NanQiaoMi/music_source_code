@@ -44,6 +44,9 @@ export interface LyricSettings {
   textStrokeColor: string;
   textStrokeWidth: number;
 
+  // 歌词时间微调偏移量（秒，正数代表歌词延后，负数代表歌词提前）
+  lyricOffset: number;
+
   // 方法
   setShowTranslation: (show: boolean) => void;
   setShowTransliteration: (show: boolean) => void;
@@ -65,6 +68,8 @@ export interface LyricSettings {
   setTextStroke: (enabled: boolean) => void;
   setTextStrokeColor: (color: string) => void;
   setTextStrokeWidth: (width: number) => void;
+  setLyricOffset: (offset: number) => void;
+  adjustLyricOffset: (delta: number) => void;
   applyPreset: (preset: LyricPreset) => void;
 
   resetSettings: () => void;
@@ -91,6 +96,7 @@ const defaultSettings = {
   textStroke: false,
   textStrokeColor: "rgba(0,0,0,0.5)",
   textStrokeWidth: 1,
+  lyricOffset: 0,
 };
 
 export const lyricPresets: LyricPreset[] = [
@@ -192,6 +198,15 @@ export const useLyricSettingsStore = create<LyricSettings>()(
       setTextStroke: (enabled) => set({ textStroke: enabled }),
       setTextStrokeColor: (color) => set({ textStrokeColor: color }),
       setTextStrokeWidth: (width) => set({ textStrokeWidth: Math.max(0, Math.min(5, width)) }),
+      setLyricOffset: (offset) =>
+        set({ lyricOffset: Math.max(-10, Math.min(10, Math.round(offset * 100) / 100)) }),
+      adjustLyricOffset: (delta) =>
+        set((state) => ({
+          lyricOffset: Math.max(
+            -10,
+            Math.min(10, Math.round((state.lyricOffset + delta) * 100) / 100)
+          ),
+        })),
       applyPreset: (preset) => set({ ...defaultSettings, ...preset.settings }),
 
       resetSettings: () => set(defaultSettings),

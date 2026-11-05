@@ -38,6 +38,7 @@ import {
   Volume2,
   VolumeX,
   ListMusic,
+  Maximize2,
 } from "lucide-react";
 
 const CHUNK_RETRY_PREFIX = "dynamic-import-retry:";
@@ -584,13 +585,23 @@ export const Player3D: React.FC = () => {
 
             {/* 右侧歌词区域 */}
             <motion.div
-              className="w-full h-[500px] lg:h-[600px] cursor-pointer relative overflow-hidden"
+              className="w-full h-[500px] lg:h-[600px] relative overflow-hidden group"
               initial={{ opacity: 0, x: 30 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1], delay: 0.1 }}
-              onClick={() => setShowFullscreenLyrics(true)}
-              title="点击进入全屏歌词"
+              onDoubleClick={() => setShowFullscreenLyrics(true)}
             >
+              {/* 悬停展开全屏歌词按钮 */}
+              <button
+                type="button"
+                onClick={() => setShowFullscreenLyrics(true)}
+                className="absolute top-2 left-4 z-40 opacity-0 group-hover:opacity-100 transition-opacity duration-300 p-2 rounded-xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/10 text-white/70 hover:text-white text-xs flex items-center gap-1.5 shadow-lg active:scale-95"
+                title="全屏歌词"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>全屏歌词</span>
+              </button>
+
               <LyricVisualizer key={currentSong?.id} />
             </motion.div>
           </div>
