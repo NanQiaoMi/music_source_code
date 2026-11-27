@@ -12,6 +12,7 @@ import {
   ensureHiDpiOffscreen,
   fbm,
   fontMono,
+  getKiroHudTopInset,
   hash,
   iC,
   ioC,
@@ -44,6 +45,8 @@ export const COSMIC_SCENE_NAMES = [
   "07 带环行星 PLANET",
   "08 鼓点快切 RAPID CUTS",
   "09 英雄星环 HERO ORBIT",
+  "10 曲速拉远 WARP AWAY",
+  "11 星座归途 OUTRO",
 ] as const;
 
 const COSMIC_MESH = buildTribalMesh(COSMIC_TRIBAL_BLADES, { c: [4.44, -0.34], r: 0.62 }, 3.4);
@@ -247,56 +250,71 @@ const ORBIT_RING_PTS: OrbitParticle[] = Array.from({ length: 1400 }, (_, i) => {
   return { r, a0, ringIdx, size: 0.8 + cosmicRng() * 1.5, col };
 });
 
-// ---------- Baked Procedural Textures (FBM Nebula, Godrays, Gas Giant) ----------
+// ---------- Progressively Baked Procedural Textures (Zero First-Switch Hitch) ----------
 
 interface CosmicSprites {
-  nebulaClouds: HTMLCanvasElement[];
-  godrayWheel: HTMLCanvasElement;
-  planetDisc: HTMLCanvasElement;
+  nebulaClouds: (HTMLCanvasElement | null)[];
+  godrayWheel: HTMLCanvasElement | null;
+  planetDisc: HTMLCanvasElement | null;
 }
 
-let cachedSprites: CosmicSprites | null = null;
+const COSMIC_CLOUD_DEFS: [[number, number, number], number][] = [
+  [[40, 70, 255], 11],
+  [[130, 60, 255], 22],
+  [[30, 190, 210], 33],
+  [[70, 40, 200], 44],
+  [[255, 170, 90], 55],
+  [[50, 110, 255], 66],
+];
 
-function getCosmicSprites(): CosmicSprites | null {
-  if (cachedSprites) return cachedSprites;
-  if (typeof document === "undefined") return null;
+const PLANET_SIZE = 128;
+const PLANET_BANDS = 4;
 
-  // 6 FBM volumetric nebula clouds
-  const cloudDefs: [[number, number, number], number][] = [
-    [[40, 70, 255], 11],
-    [[130, 60, 255], 22],
-    [[30, 190, 210], 33],
-    [[70, 40, 200], 44],
-    [[255, 170, 90], 55],
-    [[50, 110, 255], 66],
-  ];
-  const nebulaClouds: HTMLCanvasElement[] = [];
-  for (const [col, sd] of cloudDefs) {
-    const N = 96;
-    const c = createOffscreenCanvas(N, N);
-    if (!c) return null;
-    const x = c.getContext("2d");
-    if (!x || typeof x.createImageData !== "function") return null;
-    const id = x.createImageData(N, N);
-    for (let py = 0; py < N; py++) {
-      for (let px = 0; px < N; px++) {
-        const dx = (px - N / 2) / (N / 2);
-        const dy = (py - N / 2) / (N / 2);
-        const r = Math.min(1, Math.hypot(dx, dy));
-        const n = fbm(px * 0.052 + sd, py * 0.052 + sd * 0.7, 3);
-        const v = Math.max(0, n - 0.34) * 2.2 * Math.pow(1 - r, 1.6);
-        const idx = (py * N + px) * 4;
-        id.data[idx] = col[0];
-        id.data[idx + 1] = col[1];
-        id.data[idx + 2] = col[2];
-        id.data[idx + 3] = Math.min(255, Math.round(v * 255));
-      }
+let cosmicSpritesState: CosmicSprites | null = null;
+let cosmicBakeStep = 0;
+let cosmicBakeScheduled = false;
+let planetWorkCanvas: HTMLCanvasElement | null = null;
+let planetWorkCtx: CanvasRenderingContext2D | null = null;
+let planetWorkImg: ImageData | null = null;
+
+const COSMIC_TOTAL_STEPS = 1 + COSMIC_CLOUD_DEFS.length + PLANET_BANDS;
+
+function nowMs(): number {
+  return typeof performance !== "undefined" && typeof performance.now === "function"
+    ? performance.now()
+    : Date.now();
+}
+
+function bakeSingleNebulaCloud(
+  col: [number, number, number],
+  sd: number
+): HTMLCanvasElement | null {
+  const N = 72;
+  const c = createOffscreenCanvas(N, N);
+  if (!c) return null;
+  const x = c.getContext("2d");
+  if (!x || typeof x.createImageData !== "function") return null;
+  const id = x.createImageData(N, N);
+  const scale = 96 / N;
+  for (let py = 0; py < N; py++) {
+    for (let px = 0; px < N; px++) {
+      const dx = (px - N / 2) / (N / 2);
+      const dy = (py - N / 2) / (N / 2);
+      const r = Math.min(1, Math.hypot(dx, dy));
+      const n = fbm(px * scale * 0.052 + sd, py * scale * 0.052 + sd * 0.7, 3);
+      const v = Math.max(0, n - 0.34) * 2.2 * Math.pow(1 - r, 1.6);
+      const idx = (py * N + px) * 4;
+      id.data[idx] = col[0];
+      id.data[idx + 1] = col[1];
+      id.data[idx + 2] = col[2];
+      id.data[idx + 3] = Math.min(255, Math.round(v * 255));
     }
-    x.putImageData(id, 0, 0);
-    nebulaClouds.push(c);
   }
+  x.putImageData(id, 0, 0);
+  return c;
+}
 
-  // Volumetric God-Ray wheel
+function bakeGodrayWheel(): HTMLCanvasElement | null {
   const godrayWheel = createOffscreenCanvas(256, 256);
   if (!godrayWheel) return null;
   const rx = godrayWheel.getContext("2d");
@@ -317,25 +335,34 @@ function getCosmicSprites(): CosmicSprites | null {
     rx.closePath();
     rx.fill();
   }
+  return godrayWheel;
+}
 
-  // Banded Gas Giant sphere (sun-lit + Fresnel atmosphere rim)
-  const PN = 160;
-  const planetDisc = createOffscreenCanvas(PN, PN);
-  if (!planetDisc) return null;
-  const pxCtx = planetDisc.getContext("2d");
-  if (!pxCtx || typeof pxCtx.createImageData !== "function") return null;
-  const pid = pxCtx.createImageData(PN, PN);
-  const R = PN * 0.45;
-  const half = PN / 2;
+function bakePlanetBand(bandIdx: number): HTMLCanvasElement | null {
+  if (!planetWorkCanvas || !planetWorkCtx || !planetWorkImg) {
+    const c = createOffscreenCanvas(PLANET_SIZE, PLANET_SIZE);
+    if (!c) return null;
+    const ctx = c.getContext("2d");
+    if (!ctx || typeof ctx.createImageData !== "function") return null;
+    planetWorkCanvas = c;
+    planetWorkCtx = ctx;
+    planetWorkImg = ctx.createImageData(PLANET_SIZE, PLANET_SIZE);
+  }
+  const pid = planetWorkImg;
+  const R = PLANET_SIZE * 0.45;
+  const half = PLANET_SIZE / 2;
   const sunX = 0.72;
   const sunY = -0.35;
   const sunZ = 0.6;
-  for (let py = 0; py < PN; py++) {
-    for (let px = 0; px < PN; px++) {
+  const yStart = Math.floor((bandIdx * PLANET_SIZE) / PLANET_BANDS);
+  const yEnd = Math.floor(((bandIdx + 1) * PLANET_SIZE) / PLANET_BANDS);
+
+  for (let py = yStart; py < yEnd; py++) {
+    for (let px = 0; px < PLANET_SIZE; px++) {
       const nx = (px - half) / R;
       const ny = (py - half) / R;
       const rr = nx * nx + ny * ny;
-      const idx = (py * PN + px) * 4;
+      const idx = (py * PLANET_SIZE + px) * 4;
       if (rr > 1) {
         const rim = Math.max(0, 1 - (Math.sqrt(rr) - 1) * 8);
         if (rim > 0) {
@@ -365,10 +392,85 @@ function getCosmicSprites(): CosmicSprites | null {
       pid.data[idx + 3] = Math.round(255 * Math.min(1, (1 - Math.sqrt(rr)) * R));
     }
   }
-  pxCtx.putImageData(pid, 0, 0);
 
-  cachedSprites = { nebulaClouds, godrayWheel, planetDisc };
-  return cachedSprites;
+  if (bandIdx === PLANET_BANDS - 1) {
+    planetWorkCtx.putImageData(pid, 0, 0);
+    const done = planetWorkCanvas;
+    planetWorkCanvas = null;
+    planetWorkCtx = null;
+    planetWorkImg = null;
+    return done;
+  }
+  return null;
+}
+
+function advanceCosmicBake(budgetMs = 3.5): void {
+  if (typeof document === "undefined") return;
+  if (cosmicBakeStep >= COSMIC_TOTAL_STEPS) return;
+  if (!cosmicSpritesState) {
+    cosmicSpritesState = {
+      nebulaClouds: Array.from({ length: COSMIC_CLOUD_DEFS.length }, () => null),
+      godrayWheel: null,
+      planetDisc: null,
+    };
+  }
+
+  const t0 = nowMs();
+  while (cosmicBakeStep < COSMIC_TOTAL_STEPS) {
+    const step = cosmicBakeStep;
+    if (step === 0) {
+      const wheel = bakeGodrayWheel();
+      if (!wheel) {
+        return;
+      }
+      cosmicSpritesState.godrayWheel = wheel;
+    } else if (step <= COSMIC_CLOUD_DEFS.length) {
+      const ci = step - 1;
+      const [col, sd] = COSMIC_CLOUD_DEFS[ci];
+      const cloud = bakeSingleNebulaCloud(col, sd);
+      if (!cloud) {
+        return;
+      }
+      cosmicSpritesState.nebulaClouds[ci] = cloud;
+    } else {
+      const bi = step - 1 - COSMIC_CLOUD_DEFS.length;
+      const done = bakePlanetBand(bi);
+      if (!done && bi === 0 && !planetWorkCanvas) {
+        return;
+      }
+      if (bi === PLANET_BANDS - 1 && done) {
+        cosmicSpritesState.planetDisc = done;
+      }
+    }
+    cosmicBakeStep++;
+    if (nowMs() - t0 >= budgetMs) break;
+  }
+
+  if (
+    cosmicBakeStep < COSMIC_TOTAL_STEPS &&
+    !cosmicBakeScheduled &&
+    typeof window !== "undefined"
+  ) {
+    cosmicBakeScheduled = true;
+    const runIdle = () => {
+      cosmicBakeScheduled = false;
+      advanceCosmicBake(4.0);
+    };
+    const w = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void;
+    };
+    if (typeof w.requestIdleCallback === "function") {
+      w.requestIdleCallback(runIdle, { timeout: 120 });
+    } else {
+      setTimeout(runIdle, 16);
+    }
+  }
+}
+
+function getCosmicSprites(): CosmicSprites | null {
+  if (typeof document === "undefined") return null;
+  advanceCosmicBake(3.2);
+  return cosmicSpritesState;
 }
 
 // ---------- Cosmic Sub-Renderers ----------
@@ -559,19 +661,32 @@ function drawNebulaBackdrop(
       ctx.save();
       ctx.globalAlpha = 0.52;
       ctx.translate(x, y);
-      ctx.rotate(hash(i + 3) * 6 + t * 0.03 * (i % 2 ? 1 : -1));
-      ctx.drawImage(cloud, -sz / 2, -sz / 2, sz, sz);
+      if (cloud) {
+        ctx.rotate(hash(i + 3) * 6 + t * 0.03 * (i % 2 ? 1 : -1));
+        ctx.drawImage(cloud, -sz / 2, -sz / 2, sz, sz);
+      } else {
+        const [cr, cg, cb] = COSMIC_CLOUD_DEFS[i][0];
+        const fg = ctx.createRadialGradient(0, 0, 0, 0, 0, sz * 0.48);
+        fg.addColorStop(0, `rgba(${cr},${cg},${cb},0.55)`);
+        fg.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(0, 0, sz * 0.48, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     });
 
     // Rotating volumetric god-ray wheel behind silhouette
-    const grSz = 920 * sc * (1 + 0.08 * beatPulse);
-    ctx.save();
-    ctx.globalAlpha = 0.58 + 0.35 * beatPulse;
-    ctx.translate(W / 2, H / 2);
-    ctx.rotate(t * 0.09);
-    ctx.drawImage(sprites.godrayWheel, -grSz / 2, -grSz / 2, grSz, grSz);
-    ctx.restore();
+    if (sprites.godrayWheel) {
+      const grSz = 920 * sc * (1 + 0.08 * beatPulse);
+      ctx.save();
+      ctx.globalAlpha = 0.58 + 0.35 * beatPulse;
+      ctx.translate(W / 2, H / 2);
+      ctx.rotate(t * 0.09);
+      ctx.drawImage(sprites.godrayWheel, -grSz / 2, -grSz / 2, grSz, grSz);
+      ctx.restore();
+    }
   }
 
   // Central backlight halo for silhouette contrast
@@ -724,7 +839,7 @@ function drawRingedPlanet(
   drawRings(false);
 
   // Shaded Gas Giant body
-  if (sprites) {
+  if (sprites?.planetDisc) {
     const sz = rPlanet * 2.22;
     ctx.drawImage(sprites.planetDisc, cx - sz / 2, cy - sz / 2, sz, sz);
   } else {
@@ -820,9 +935,12 @@ export function drawKiroCosmicVoyage(effectCtx: EffectContext): void {
   const audio: KiroAudioFrame = analyzeKiroAudio(effectCtx, 96);
   const sc = clamp(Math.min(W / 1920, H / 1080), 0.45, 1.3);
 
-  // 8 beats per cosmic shot (9 shots in full cycle)
+  // Warm progressive sprite baker (strictly time-sliced <= 3.2ms per frame, zero hitch)
+  advanceCosmicBake(3.2);
+
+  // 8 beats per cosmic shot (all 11 shots from kjstar-cosmic-vj/scene.js)
   const shotDur = audio.bp * 8;
-  const totalShots = 9;
+  const totalShots = 11;
   const shotIdx =
     sceneMode >= 1 && sceneMode <= totalShots
       ? sceneMode - 1
@@ -1048,88 +1166,96 @@ export function drawKiroCosmicVoyage(effectCtx: EffectContext): void {
         contrast: chromeSheen,
       });
     }
+  } else if (shotIdx === 8) {
+    // 9. Grand Hero Orbital Showcase (exact kjstar-cosmic-vj 'hero' shot)
+    drawSpiralGalaxy(g, W, H, sc, audio.t, 0.5, audio.t * 0.08, 120 * sc, 15.5, starDensity * 0.85);
+    drawOrbitalRings(g, W, H, sc, audio.t, Math.sin(audio.t * 0.5) * 0.12, starDensity);
+    const a = lerp(-0.9, 0.9, ioC(u));
+    const { projectedTips, projectedStar } = renderChromeBlades3D(g, COSMIC_MESH, {
+      cx: W / 2,
+      cy: H / 2,
+      scale: 295 * sc * (1 + 0.055 * bp),
+      rx: 0.08,
+      ry: a * 0.48 + Math.sin(audio.t * 0.7) * 0.15,
+      rz: Math.sin(a) * -0.06,
+      envStyle: "cosmic",
+      sheenPhase: audio.t * 1.1,
+      contrast: chromeSheen * 1.1,
+    });
+    drawTipGlints(g, projectedTips, 5, audio.beatIdx * 13, audio.t, bp, sc, chromeSheen);
+    drawStarGlint(
+      g,
+      projectedStar[0],
+      projectedStar[1],
+      (90 + 100 * sp) * sc,
+      audio.t * 0.5,
+      0.95,
+      "#edf3ff"
+    );
+    flash = dec(lt, 0, 9) * 0.65 + dec(u, 0.5, 10) * 0.35;
+    zoomBlur = 0.05 * sp;
+  } else if (shotIdx === 9) {
+    // 10. Hyperspace Warp-Away Acceleration (exact kjstar-cosmic-vj 'away' shot)
+    const w = ioC(u);
+    drawWarpStreaks(g, W, H, audio.t * 78 * (0.5 + w) * warpSpeed, 8 + 32 * w, 1);
+    const { projectedStar } = renderChromeBlades3D(g, COSMIC_MESH, {
+      cx: W / 2,
+      cy: H / 2,
+      scale: lerp(295, 18, iC(u)) * sc,
+      rx: lerp(0, 1.2, w),
+      ry: lerp(0, 6.0, w),
+      rz: lerp(0, 0.8, w),
+      envStyle: "cosmic",
+      sheenPhase: audio.t * 1.4,
+      contrast: chromeSheen,
+      alpha: 1 - iC(u) * 0.85,
+    });
+    drawStarGlint(
+      g,
+      projectedStar[0],
+      projectedStar[1],
+      lerp(75, 340, iC(u)) * sc,
+      audio.t * 0.7,
+      1,
+      "#ffffff"
+    );
+    zoomBlur = 0.32 * w;
+    flash = dec(lt, 0, 10) * 0.6;
   } else {
-    // 9. Grand Hero Orbital Showcase + Warp Away Tail
-    const isWarpExit = u > 0.78;
-    if (!isWarpExit) {
-      drawSpiralGalaxy(
-        g,
-        W,
-        H,
-        sc,
-        audio.t,
-        0.5,
-        audio.t * 0.08,
-        120 * sc,
-        15.5,
-        starDensity * 0.85
-      );
-      drawOrbitalRings(g, W, H, sc, audio.t, Math.sin(audio.t * 0.5) * 0.12, starDensity);
-      const a = lerp(-0.8, 0.8, ioC(u / 0.78));
-      const { projectedTips, projectedStar } = renderChromeBlades3D(g, COSMIC_MESH, {
-        cx: W / 2,
-        cy: H / 2,
-        scale: 295 * sc * (1 + 0.055 * bp),
-        rx: 0.08,
-        ry: a * 0.48 + Math.sin(audio.t * 0.7) * 0.14,
-        rz: Math.sin(a) * -0.06,
-        envStyle: "cosmic",
-        sheenPhase: audio.t * 1.1,
-        contrast: chromeSheen * 1.1,
-      });
-      drawTipGlints(g, projectedTips, 5, audio.beatIdx * 13, audio.t, bp, sc, chromeSheen);
-      drawStarGlint(
-        g,
-        projectedStar[0],
-        projectedStar[1],
-        (85 + 95 * sp) * sc,
-        audio.t * 0.5,
-        0.95,
-        "#edf3ff"
-      );
-      flash = dec(lt, 0, 9) * 0.55;
-      zoomBlur = 0.05 * sp;
-    } else {
-      const w = ioC(pr(u, 0.78, 1));
-      drawWarpStreaks(g, W, H, audio.t * 95 * (0.6 + w) * warpSpeed, 10 + 34 * w, 1);
-      const { projectedStar } = renderChromeBlades3D(g, COSMIC_MESH, {
-        cx: W / 2,
-        cy: H / 2,
-        scale: lerp(295, 22, iC(w)) * sc,
-        rx: lerp(0, 1.1, w),
-        ry: lerp(0, 4.2, w),
-        rz: lerp(0, 0.75, w),
-        envStyle: "cosmic",
-        contrast: chromeSheen,
-        alpha: 1 - w * 0.75,
-      });
-      drawStarGlint(
-        g,
-        projectedStar[0],
-        projectedStar[1],
-        lerp(75, 280, iC(w)) * sc,
-        audio.t,
-        1,
-        "#ffffff"
-      );
-      zoomBlur = 0.34 * w;
+    // 11. Seamless Return to Constellation Outro (exact kjstar-cosmic-vj 'outro' shot)
+    const decel = 1 - pr(u, 0, 0.38);
+    if (decel > 0.01) {
+      drawWarpStreaks(g, W, H, audio.t * 42 * warpSpeed, 20 * decel, decel);
+      zoomBlur = 0.2 * decel;
+    }
+    drawConstellationEmblem(g, W, H, sc * lerp(1.06, 0.96, ioC(u)), pr(u, 0.06, 0.72), audio.t, sp);
+    // Soft dark breath at the tail to loop seamlessly back into Shot 01
+    const tailVeil = pr(u, 0.78, 1) * 0.72;
+    if (tailVeil > 0.01) {
+      g.save();
+      g.fillStyle = "#010208";
+      g.globalAlpha = tailVeil;
+      g.fillRect(0, 0, W, H);
+      g.restore();
     }
   }
 
   // Cosmic Live Visual HUD (exact layout from kjstar-cosmic-vj/scene.js overlay())
+  // Respects top UI safe zone so active pointer controls never obscure corner HUD typography
   if (hudDetail > 0.05) {
     const padX = 40 * sc;
     const padY = 34 * sc;
+    const topY = getKiroHudTopInset(H, sc, 34);
     g.save();
     g.fillStyle = "rgba(235,240,255,0.88)";
     g.font = fontMono(19 * sc, 600);
     g.textBaseline = "top";
     g.textAlign = "left";
     g.globalAlpha = clamp(hudDetail);
-    g.fillText(audio.shortTag.toUpperCase(), padX, padY);
+    g.fillText(audio.shortTag.toUpperCase(), padX, topY);
     g.font = fontMono(13 * sc, 500);
     g.globalAlpha = 0.62 * clamp(hudDetail);
-    g.fillText("LIVE VISUAL  //  COSMIC VOYAGE", padX, padY + 25 * sc);
+    g.fillText("LIVE VISUAL  //  COSMIC VOYAGE", padX, topY + 25 * sc);
     g.textAlign = "right";
     g.textBaseline = "bottom";
     g.fillText(

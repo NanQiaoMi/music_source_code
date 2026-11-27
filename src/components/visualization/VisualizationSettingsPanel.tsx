@@ -14,6 +14,7 @@ import { COSMIC_SCENE_NAMES } from "@/components/visualization/effects/kiroCosmi
 import { COLLAGE_SCENE_NAMES } from "@/components/visualization/effects/kiroSunnyCollage";
 import { HOLO_SCENE_NAMES } from "@/components/visualization/effects/kiroHoloLyricMV";
 import { CHROME_SCENE_NAMES } from "@/components/visualization/effects/kiroChromeTribal";
+import { CINEMA_SCENE_NAMES } from "@/components/visualization/effects/kiroCinemaShowcase";
 
 interface VisualizationSettingsPanelProps {
   isOpen: boolean;
@@ -113,6 +114,7 @@ export function VisualizationSettingsPanel({ isOpen, onClose }: VisualizationSet
     kiroSunnyCollage: "阳光拼贴",
     kiroHoloLyricMV: "全息恋人 MV",
     kiroChromeTribal: "部落铬金",
+    kiroCinemaShowcase: "影院展映台",
   };
 
   return (
@@ -1328,6 +1330,93 @@ export function VisualizationSettingsPanel({ isOpen, onClose }: VisualizationSet
                   max={2.0}
                   step={0.1}
                   onChange={(v) => updateEffectSettings("kiroChromeTribal", { chromeContrast: v })}
+                />
+              </div>
+            )}
+
+            {currentEffect === "kiroCinemaShowcase" && effectSettings.kiroCinemaShowcase && (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-sm text-white/80">展映分镜章节</label>
+                    <span className="text-xs text-blue-300/90 font-mono bg-blue-500/15 px-2 py-0.5 rounded-md border border-blue-400/25">
+                      {CINEMA_SCENE_NAMES[
+                        Math.round(effectSettings.kiroCinemaShowcase.sceneMode ?? 0)
+                      ] || CINEMA_SCENE_NAMES[0]}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={CINEMA_SCENE_NAMES.length - 1}
+                    step={1}
+                    value={effectSettings.kiroCinemaShowcase.sceneMode ?? 0}
+                    onChange={(e) =>
+                      updateEffectSettings("kiroCinemaShowcase", {
+                        sceneMode: parseInt(e.target.value, 10),
+                      })
+                    }
+                    className="w-full h-1.5 rounded-full appearance-none cursor-pointer bg-white/10"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm text-white/80">展映色板</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { v: 0, label: "克莱因经典" },
+                      { v: 1, label: "霓虹青粉" },
+                      { v: 2, label: "酸性工业" },
+                      { v: 3, label: "封面自适应" },
+                    ].map((m) => (
+                      <button
+                        key={m.v}
+                        onClick={() =>
+                          updateEffectSettings("kiroCinemaShowcase", { colorScheme: m.v })
+                        }
+                        className={`py-1.5 rounded-lg text-xs font-medium transition-all ${
+                          Math.round(effectSettings.kiroCinemaShowcase.colorScheme ?? 0) === m.v
+                            ? "bg-blue-500/30 text-blue-200 border border-blue-400/40"
+                            : "bg-white/5 text-white/50 border border-transparent hover:bg-white/10"
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <SettingSlider
+                  label="参考节拍 BPM"
+                  value={effectSettings.kiroCinemaShowcase.bpm ?? 120}
+                  min={60}
+                  max={180}
+                  step={2}
+                  onChange={(v) => updateEffectSettings("kiroCinemaShowcase", { bpm: v })}
+                />
+                <SettingSlider
+                  label="2.39:1 宽银幕遮幅"
+                  value={effectSettings.kiroCinemaShowcase.letterbox ?? 0.7}
+                  min={0.0}
+                  max={1.5}
+                  step={0.1}
+                  onChange={(v) => updateEffectSettings("kiroCinemaShowcase", { letterbox: v })}
+                />
+                <SettingSlider
+                  label="鼓点故障与色差"
+                  value={effectSettings.kiroCinemaShowcase.glitchIntensity ?? 1.0}
+                  min={0.0}
+                  max={2.0}
+                  step={0.1}
+                  onChange={(v) =>
+                    updateEffectSettings("kiroCinemaShowcase", { glitchIntensity: v })
+                  }
+                />
+                <SettingSlider
+                  label="章节条与 HUD 细节"
+                  value={effectSettings.kiroCinemaShowcase.hudDetail ?? 1.0}
+                  min={0.0}
+                  max={1.5}
+                  step={0.1}
+                  onChange={(v) => updateEffectSettings("kiroCinemaShowcase", { hudDetail: v })}
                 />
               </div>
             )}

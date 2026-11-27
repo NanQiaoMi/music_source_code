@@ -18,6 +18,7 @@ import {
   fontCJK,
   fontDisplay,
   fontMono,
+  getKiroHudTopInset,
   hash2,
   jit,
   lerp,
@@ -28,6 +29,7 @@ import {
   createDoodler,
   drawSkyGradient,
   getCollageAssetBank,
+  getCollageBakeVersion,
   type CollageAssetBank,
   type KiroDoodler,
 } from "./kiroCollageAssets";
@@ -559,7 +561,8 @@ function drawShotC(
   sc: number,
   w: number,
   audio: KiroAudioFrame,
-  glitchContrast: number
+  glitchContrast: number,
+  snapB: HTMLCanvasElement | null
 ): void {
   const b = Math.floor(w / BEAT) % 4;
   const p = w - Math.floor(w / BEAT) * BEAT;
@@ -610,22 +613,41 @@ function drawShotC(
     snapshotCurrent();
     applySliceShift(ctx, snapCanvas, W, H, 120 * glitchContrast, 7 + sm(w, 24), 10);
   } else if (b === 2) {
+    // Exact baifu-collage-vj/scene.js line 300: slice real cached Shot B across 16 collage tiles
     ctx.fillStyle = "#efece4";
     ctx.fillRect(0, 0, W, H);
     const r = createRng(500 + sm(w, 12));
-    for (let i = 0; i < 14; i++) {
-      const tw = (130 + r() * 320) * sc;
-      const th = (90 + r() * 230) * sc;
-      const x = r() * (W - tw);
-      const y = r() * (H - th);
-      ctx.fillStyle = i % 3 === 0 ? "#2448ff" : i % 3 === 1 ? "#0b1236" : "#80b8ff";
-      ctx.fillRect(x, y, tw, th);
-      if (r() < 0.35) {
+    const scaleX = snapB ? snapB.width / Math.max(1, W) : 1;
+    const scaleY = snapB ? snapB.height / Math.max(1, H) : 1;
+    for (let i = 0; i < 16; i++) {
+      const tw = (160 + r() * 420) * sc;
+      const th = (120 + r() * 300) * sc;
+      const x = r() * Math.max(1, W - tw);
+      const y = r() * Math.max(1, H - th);
+      const sx = r() * Math.max(1, W - tw);
+      const sy = r() * Math.max(1, H - th);
+      if (snapB) {
+        ctx.drawImage(
+          snapB,
+          sx * scaleX,
+          sy * scaleY,
+          Math.max(1, tw * scaleX),
+          Math.max(1, th * scaleY),
+          x,
+          y,
+          tw,
+          th
+        );
+      } else {
+        ctx.fillStyle = i % 3 === 0 ? "#2448ff" : i % 3 === 1 ? "#0b1236" : "#80b8ff";
+        ctx.fillRect(x, y, tw, th);
+      }
+      if (r() < 0.3) {
         ctx.fillStyle = "#05070f";
-        ctx.fillRect(x + tw * 0.55, y - 16 * sc, tw * 0.32, th * 0.6);
+        ctx.fillRect(x + tw * 0.6, y - 20 * sc, tw * 0.3, th * 0.6);
       }
     }
-    applyDuotone(ctx, W, H, "#1d3cff", 0.85 * clamp(glitchContrast, 0.2, 1.2));
+    applyDuotone(ctx, W, H, "#1d3cff", 0.9 * clamp(glitchContrast, 0.2, 1.2));
     drawIridescentTitle(ctx, audio.shortTag, W / 2, H / 2, 210 * sc, 0.2, 0, 1.05 + p * 0.22);
   } else {
     ctx.fillStyle = "#04060f";
@@ -902,10 +924,24 @@ function drawShotF(
   f: number,
   audio: KiroAudioFrame,
   stopFps: number,
-  snaps: { a: HTMLCanvasElement | null; b: HTMLCanvasElement | null; e: HTMLCanvasElement | null }
+  activeSnap: HTMLCanvasElement | null
 ): void {
+  // Scrapbook cream paper background + tiled paper-grain overlay (scene.js line 383)
   ctx.fillStyle = "#efebe1";
   ctx.fillRect(0, 0, W, H);
+  if (bank.paper) {
+    ctx.save();
+    ctx.globalAlpha = 0.18;
+    ctx.globalCompositeOperation = "multiply";
+    const pw = Math.max(64, bank.paper.width);
+    const ph = Math.max(64, bank.paper.height);
+    for (let px = 0; px < W; px += pw) {
+      for (let py = 0; py < H; py += ph) {
+        ctx.drawImage(bank.paper, px, py, pw, ph);
+      }
+    }
+    ctx.restore();
+  }
 
   const b = Math.floor(f / BEAT) % 4;
   const al = b === 3 ? eout(clamp((f - 1.5) / 0.3)) : 0;
@@ -918,6 +954,11 @@ function drawShotF(
     const h = rh * H;
     const jx = (hash2(i, fr) - 0.5) * 10 * sc;
     const jy = (hash2(i + 9, fr) - 0.5) * 10 * sc;
+    // Exact shuffled source offsets on beats 0..2, aligning smoothly into Shot G on beat 3
+    const ox =
+      b === 3 ? (1 - al) * (hash2(i, 3) - 0.5) * 260 * sc : (hash2(i, b + 7) - 0.5) * 160 * sc;
+    const oy =
+      b === 3 ? (1 - al) * (hash2(i, 4) - 0.5) * 160 * sc : (hash2(i, b + 3) - 0.5) * 120 * sc;
     const pop = popScale(f, (i % 6) * 0.04, 0.2);
 
     ctx.save();
@@ -925,7 +966,7 @@ function drawShotF(
     ctx.scale(pop, pop);
     ctx.translate(-w / 2, -h / 2);
 
-    // White scrapbook border + fast paper backing offset shadow (avoids 12x per-frame shadowBlur)
+    // White scrapbook border + fast paper backing offset shadow
     ctx.fillStyle = "rgba(0,0,0,0.22)";
     ctx.fillRect(-2 * sc, 2 * sc, w + 10 * sc, h + 10 * sc);
     ctx.fillStyle = "#ffffff";
@@ -935,32 +976,67 @@ function drawShotF(
     ctx.rect(0, 0, w, h);
     ctx.clip();
 
-    // Slice real cached shot snapshots (Shot E -> Shot B -> Shot A -> Aligned Hero Title)
-    if (b === 0 && snaps.e) {
-      ctx.drawImage(snaps.e, -x, -y, W, H);
-    } else if (b === 1 && snaps.b) {
-      ctx.drawImage(snaps.b, -x, -y, W, H);
-    } else if (b >= 2 && snaps.a) {
-      const ox = b === 3 ? (1 - al) * (hash2(i, 3) - 0.5) * 180 * sc : 0;
-      const oy = b === 3 ? (1 - al) * (hash2(i, 4) - 0.5) * 120 * sc : 0;
-      ctx.drawImage(snaps.a, -x + ox, -y + oy, W, H);
+    // Slice real cached shot snapshots (Shot E -> Shot B -> Shot A -> Shot G base)
+    if (activeSnap) {
+      ctx.drawImage(activeSnap, -(x + ox), -(y + oy), W, H);
     } else if (b === 0) {
-      ctx.drawImage(bank.stars, -x * 0.4, -y * 0.4, W, H);
+      ctx.drawImage(bank.stars, -(x + ox) * 0.4, -(y + oy) * 0.4, W, H);
       if (i % 3 === 0) putSprite(ctx, bank.sheep[i % bank.sheep.length], w / 2, h / 2, 0.55 * sc);
     } else {
       drawSkyGradient(ctx, w, h, "#3a8ae6", "#7cc0f7", "#e3f4ff");
-      ctx.drawImage(bank.bed, -x * 0.6, h * 0.45, W, H * 0.5);
+      ctx.drawImage(bank.bed, -(x + ox) * 0.6, h * 0.45, W, H * 0.5);
     }
 
-    if (b < 3 && hash2(i, b) < 0.32) {
-      applyDuotone(ctx, w, h, "#2040ff", 0.88);
+    if (b < 3 && hash2(i, b) < 0.3) {
+      applyDuotone(ctx, w, h, "#2040ff", 0.9);
     }
     ctx.restore();
   });
 
+  // Beat 3 bridge into Shot G: tile-clipped iridescent hero title aligning into place (scene.js line 398)
+  if (b === 3) {
+    MOSAIC_RECTS.forEach(([rx, ry, rw, rh], i) => {
+      const x = rx * W;
+      const y = ry * H;
+      const w = rw * W;
+      const h = rh * H;
+      const jx = (hash2(i, fr) - 0.5) * 10 * sc;
+      const jy = (hash2(i + 9, fr) - 0.5) * 10 * sc;
+      const ox = (1 - al) * (hash2(i, 3) - 0.5) * 260 * sc;
+      const oy = (1 - al) * (hash2(i, 4) - 0.5) * 160 * sc;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x + jx, y + jy, w, h);
+      ctx.clip();
+      drawIridescentTitle(ctx, audio.shortTag, W / 2 + ox, H * 0.45 + oy, 220 * sc, 0.1, 0, 1.08);
+      ctx.restore();
+    });
+  }
+
   D.setTarget(ctx);
   D.seed(sm(f, 8) + 300);
   D.text("cut · paste · repeat", W * 0.78, H * 0.94, 28 * sc, "#1a1a1a", -0.04);
+}
+
+function drawShotGbase(
+  ctx: CanvasRenderingContext2D,
+  bank: CollageAssetBank,
+  W: number,
+  H: number,
+  sc: number,
+  h: number
+): void {
+  const pan = h * 22 * sc;
+  drawSkyGradient(ctx, W, H, "#3584e4", "#78bdf6", "#e8f6ff");
+  drawSunGlow(ctx, W * 0.17, H * 0.11, 580 * sc, 1);
+  drawSunRays(ctx, W * 0.17, H * 0.11, h, Math.max(W, H) * 1.4, 0.08);
+
+  putSprite(ctx, bank.clouds[2], W * 0.78 - pan * 0.3, H * 0.2, 1.55 * sc);
+  putSprite(ctx, bank.clouds[4], W * 0.42 - pan * 0.2, H * 0.12, 1.05 * sc, 0, 0.95);
+  putSprite(ctx, bank.clouds[5], W * 0.08 - pan * 0.25, H * 0.35, 1.2 * sc);
+
+  ctx.drawImage(bank.hFar, -W * 0.08 - pan * 0.3, H * 0.48, W * 1.45, H * 0.48);
+  ctx.drawImage(bank.hMid, -W * 0.18 - pan * 0.55, H * 0.6, W * 1.45, H * 0.55);
 }
 
 function drawShotG(
@@ -976,16 +1052,7 @@ function drawShotG(
   doodleDensity: number
 ): void {
   const pan = h * 22 * sc;
-  drawSkyGradient(ctx, W, H, "#3584e4", "#78bdf6", "#e8f6ff");
-  drawSunGlow(ctx, W * 0.17, H * 0.11, 580 * sc, 1);
-  drawSunRays(ctx, W * 0.17, H * 0.11, h, Math.max(W, H) * 1.4, 0.08);
-
-  putSprite(ctx, bank.clouds[2], W * 0.78 - pan * 0.3, H * 0.2, 1.55 * sc);
-  putSprite(ctx, bank.clouds[4], W * 0.42 - pan * 0.2, H * 0.12, 1.05 * sc, 0, 0.95);
-  putSprite(ctx, bank.clouds[5], W * 0.08 - pan * 0.25, H * 0.35, 1.2 * sc);
-
-  ctx.drawImage(bank.hFar, -W * 0.08 - pan * 0.3, H * 0.48, W * 1.45, H * 0.48);
-  ctx.drawImage(bank.hMid, -W * 0.18 - pan * 0.55, H * 0.6, W * 1.45, H * 0.55);
+  drawShotGbase(ctx, bank, W, H, sc, h);
 
   drawLogoShadow(ctx, W / 2, H * 0.74, 460 * sc, 0.3);
   drawIridescentTitle(
@@ -1041,11 +1108,12 @@ interface CachedShotSnaps {
   a: HTMLCanvasElement | null;
   b: HTMLCanvasElement | null;
   e: HTMLCanvasElement | null;
+  gBase: HTMLCanvasElement | null;
 }
-let cachedShotSnaps: CachedShotSnaps = { key: "", a: null, b: null, e: null };
+let cachedShotSnaps: CachedShotSnaps = { key: "", a: null, b: null, e: null, gBase: null };
 
 function ensureShotSnap(
-  kind: "a" | "b" | "e",
+  kind: "a" | "b" | "e" | "gBase",
   bank: CollageAssetBank,
   W: number,
   H: number,
@@ -1054,9 +1122,9 @@ function ensureShotSnap(
   stopFps: number,
   doodleDensity: number
 ): HTMLCanvasElement | null {
-  const key = `${Math.round(W)}x${Math.round(H)}:${audio.shortTag}`;
+  const key = `${Math.round(W)}x${Math.round(H)}:${audio.shortTag}:v${getCollageBakeVersion()}`;
   if (cachedShotSnaps.key !== key) {
-    cachedShotSnaps = { key, a: null, b: null, e: null };
+    cachedShotSnaps = { key, a: null, b: null, e: null, gBase: null };
   }
   if (cachedShotSnaps[kind]) return cachedShotSnaps[kind];
 
@@ -1072,8 +1140,10 @@ function ensureShotSnap(
     drawShotA(off.ctx, bank, d2, W, H, sc, 2.5, audio, doodleDensity);
   } else if (kind === "b") {
     drawShotB(off.ctx, bank, d2, W, H, sc, 3.4, audio, stopFps, doodleDensity);
-  } else {
+  } else if (kind === "e") {
     drawShotE(off.ctx, bank, d2, W, H, sc, 3.2, audio, stopFps);
+  } else {
+    drawShotGbase(off.ctx, bank, W, H, sc, 0);
   }
   cachedShotSnaps[kind] = off.canvas;
   return off.canvas;
@@ -1146,10 +1216,25 @@ export function drawKiroSunnyCollage(effectCtx: EffectContext): void {
     chroma += blast * 10 + audio.beatPulse * 2;
     flash = Math.max(0, (v - 5.85) / 0.15) * 0.78;
   } else if (T < 12) {
-    // Shot C: 4-Beat Cold Klein-Blue Glitch Break
+    // Shot C: 4-Beat Cold Klein-Blue Glitch Break (beat 2 slices real cached Shot B)
     const w = T - 10;
+    const beatC = Math.floor(w / BEAT) % 4;
+    const snapB =
+      beatC === 2 ? ensureShotSnap("b", bank, W, H, sc, audio, stopFps, doodleDensity) : null;
     if (off && snapOff) {
-      drawShotC(g, snapOff.canvas, snapOff.ctx, off.canvas, W, H, sc, w, audio, glitchContrast);
+      drawShotC(
+        g,
+        snapOff.canvas,
+        snapOff.ctx,
+        off.canvas,
+        W,
+        H,
+        sc,
+        w,
+        audio,
+        glitchContrast,
+        snapB
+      );
     } else {
       g.fillStyle = "#08123a";
       g.fillRect(0, 0, W, H);
@@ -1170,14 +1255,12 @@ export function drawKiroSunnyCollage(effectCtx: EffectContext): void {
     drawShotE(g, bank, D, W, H, sc, e, audio, stopFps);
     chroma = 1.4 + audio.beatPulse * 2.5;
   } else if (T < 22) {
-    // Shot F: Scrapbook 12-Tile Mosaic (slicing cached Shot E / B / A snapshots)
+    // Shot F: Scrapbook 12-Tile Mosaic (lazily caches only the beat's active snapshot: E / B / A / G-base)
     const f = T - 20;
-    const snaps = {
-      a: ensureShotSnap("a", bank, W, H, sc, audio, stopFps, doodleDensity),
-      b: ensureShotSnap("b", bank, W, H, sc, audio, stopFps, doodleDensity),
-      e: ensureShotSnap("e", bank, W, H, sc, audio, stopFps, doodleDensity),
-    };
-    drawShotF(g, bank, D, W, H, sc, f, audio, stopFps, snaps);
+    const beatF = Math.floor(f / BEAT) % 4;
+    const snapKind = beatF === 0 ? "e" : beatF === 1 ? "b" : beatF === 2 ? "a" : "gBase";
+    const activeSnap = ensureShotSnap(snapKind, bank, W, H, sc, audio, stopFps, doodleDensity);
+    drawShotF(g, bank, D, W, H, sc, f, audio, stopFps, activeSnap);
     chroma = 1.6 + audio.beatPulse * 5.5;
     flash = Math.max(0, (f - 1.85) / 0.15) * 0.75;
   } else if (T < 26) {
@@ -1284,19 +1367,20 @@ export function drawKiroSunnyCollage(effectCtx: EffectContext): void {
     }
   }
 
-  // Restrained Sunny HUD (hidden during Shot D strips)
+  // Restrained Sunny HUD (hidden during Shot D strips; respects top UI safe zone)
   if (!(T >= 12 && T < 16)) {
+    const topY = getKiroHudTopInset(H, sc, 26);
     g.save();
     g.font = fontMono(16 * sc, 600);
     g.fillStyle = "rgba(255,255,255,0.78)";
     g.textBaseline = "top";
     g.textAlign = "left";
-    g.fillText(`${audio.shortTag.toUpperCase()} ✿ SUNNY LOOP`, 32 * sc, 26 * sc);
+    g.fillText(`${audio.shortTag.toUpperCase()} ✿ SUNNY LOOP`, 32 * sc, topY);
     g.textAlign = "right";
     g.fillText(
       `${Math.round(audio.bpm)} BPM // ${String(Math.floor(T / 2) + 1).padStart(2, "0")}/15`,
       W - 32 * sc,
-      26 * sc
+      topY
     );
     g.restore();
   }

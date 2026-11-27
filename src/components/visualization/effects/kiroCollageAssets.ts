@@ -760,6 +760,25 @@ export function bakeStarsSky(seed = 77, w = 1280, h = 900, n = 1200): HTMLCanvas
   return c;
 }
 
+export function bakePaperTex(seed = 3, w = 256, h = 256): HTMLCanvasElement | null {
+  const c = createOffscreenCanvas(w, h);
+  if (!c) return null;
+  const g = c.getContext("2d");
+  if (!g || typeof g.createImageData !== "function") return null;
+  const im = g.createImageData(w, h);
+  const d = im.data;
+  const r = createRng(seed);
+  for (let i = 0; i < d.length; i += 4) {
+    const v = Math.round(128 + (r() - 0.5) * 70);
+    d[i] = v;
+    d[i + 1] = v;
+    d[i + 2] = v;
+    d[i + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+  return c;
+}
+
 export function bakeFoliageFrame(): HTMLCanvasElement | null {
   const FW = 1280;
   const FH = 720;
@@ -784,7 +803,7 @@ export function bakeFoliageFrame(): HTMLCanvasElement | null {
   });
 
   if (lv.length) {
-    for (let i = 0; i < 1100; i++) {
+    for (let i = 0; i < 700; i++) {
       const L = lv[i % lv.length];
       q.save();
       q.translate(r() * FW, r() * FH);
@@ -796,7 +815,7 @@ export function bakeFoliageFrame(): HTMLCanvasElement | null {
   }
   q.globalAlpha = 1;
   if (fl.length) {
-    for (let i = 0; i < 180; i++) {
+    for (let i = 0; i < 130; i++) {
       const F = fl[i % fl.length];
       const s = 0.45 + r() * 0.85;
       q.save();
@@ -824,8 +843,8 @@ export function bakeFoliageFrame(): HTMLCanvasElement | null {
   q.save();
   q.globalCompositeOperation = "destination-out";
   q.beginPath();
-  for (let i = 0; i <= 240; i++) {
-    const a = (i / 240) * Math.PI * 2;
+  for (let i = 0; i <= 200; i++) {
+    const a = (i / 200) * Math.PI * 2;
     const R = edge(a);
     const px = cx + Math.cos(a) * R;
     const py = cy + Math.sin(a) * R;
@@ -837,7 +856,7 @@ export function bakeFoliageFrame(): HTMLCanvasElement | null {
   q.restore();
 
   // Overhanging leaves & flowers along window border
-  for (let i = 0; i < 280; i++) {
+  for (let i = 0; i < 210; i++) {
     const a = r() * Math.PI * 2;
     const R = edge(a) * (0.97 + r() * 0.08);
     const x = cx + Math.cos(a) * R;
@@ -883,68 +902,53 @@ export interface CollageAssetBank {
   cosmos: HTMLCanvasElement;
   pool: HTMLCanvasElement;
   stars: HTMLCanvasElement;
+  paper: HTMLCanvasElement;
   petals: HTMLCanvasElement[];
   frame: HTMLCanvasElement;
 }
 
 let cachedCollageBank: CollageAssetBank | null = null;
+let collageBakeQueue: (() => void)[] = [];
+let collageBakeCursor = 0;
+let collageBakeVersion = 0;
+let collageBakeScheduled = false;
 
-export function getCollageAssetBank(): CollageAssetBank | null {
-  if (cachedCollageBank) return cachedCollageBank;
-  if (typeof document === "undefined") return null;
+function nowMs(): number {
+  return typeof performance !== "undefined" && typeof performance.now === "function"
+    ? performance.now()
+    : Date.now();
+}
 
-  const clouds: HTMLCanvasElement[] = [];
-  for (let i = 0; i < 6; i++) {
-    const cl = bakeCloud(100 + i, 380, 220);
-    if (!cl) return null;
-    clouds.push(cl);
+function makeFastStubCanvas(w = 4, h = 4, fill?: string): HTMLCanvasElement | null {
+  const c = createOffscreenCanvas(w, h);
+  if (!c) return null;
+  if (fill) {
+    const g = c.getContext("2d");
+    if (g) {
+      g.fillStyle = fill;
+      g.fillRect(0, 0, w, h);
+    }
   }
-  const cloudSt = clouds.slice(0, 3).map((c) => makeSticker(c, 5));
-  const hFar = bakeHills(11, 960, 220, 130, 38, ["#8fc6a0", "#79b28a", "#6a9e7a"], 14);
-  const hMid = bakeHills(12, 960, 240, 130, 46, ["#7cc24a", "#5ea83a", "#3f7f2a"], 16);
-  const hNear = bakeHills(13, 960, 220, 100, 36, ["#a6dc56", "#78bf3c", "#4e8f2c"], 4);
-  const bed = bakeFlowerBed(21, 960, 180, 0.9);
-  const bedFront = bakeFlowerBed(22, 960, 220, 1.0);
-  const sheepRaw = [0, 1, 2, 3].map((i) => bakeSheep(30 + i, 0.56 + (i % 3) * 0.12));
-  const earthRaw = bakePlanet(0.3, 72, "earth");
-  const moonRaw = bakePlanet(1.7, 42, "moon");
-  const rainbowRaw = bakeRainbow(150);
-  const balloonRaw = [bakeBalloon(0), bakeBalloon(3)];
-  const bflyRaw = [bakeButterfly(20), bakeButterfly(205), bakeButterfly(48)];
-  const daisyRaw = bakeFlower("daisy", 58, 9);
-  const cosmosRaw = bakeFlower("cosmos", 50, 8);
-  const poolRaw = bakePool(240, 115);
-  const stars = bakeStarsSky(77, 960, 680, 720);
-  const frame = bakeFoliageFrame();
+  return c;
+}
 
-  if (
-    !hFar ||
-    !hMid ||
-    !hNear ||
-    !bed ||
-    !bedFront ||
-    !earthRaw ||
-    !moonRaw ||
-    !rainbowRaw ||
-    !daisyRaw ||
-    !cosmosRaw ||
-    !poolRaw ||
-    !stars ||
-    !frame ||
-    sheepRaw.some((s) => !s) ||
-    balloonRaw.some((b) => !b) ||
-    bflyRaw.some((b) => !b)
-  ) {
-    return null;
-  }
+function makeFastFoliageStub(): HTMLCanvasElement | null {
+  const FW = 320;
+  const FH = 180;
+  const c = createOffscreenCanvas(FW, FH);
+  if (!c) return null;
+  const q = c.getContext("2d");
+  if (!q) return null;
+  q.fillStyle = "#16351a";
+  q.fillRect(0, 0, FW, FH);
+  q.globalCompositeOperation = "destination-out";
+  q.beginPath();
+  q.ellipse(FW / 2, FH / 2, FW * 0.36, FH * 0.33, 0, 0, Math.PI * 2);
+  q.fill();
+  return c;
+}
 
-  const orbHues = [200, 30, 50, 160, 280, 10, 190, 45, 120, 220, 330, 60];
-  const orbs: HTMLCanvasElement[] = [];
-  for (let i = 0; i < 12; i++) {
-    const o = bakeOrb(12 + ((i * 23) % 24), orbHues[i], i);
-    if (o) orbs.push(o);
-  }
-
+function bakePetalsSprites(): HTMLCanvasElement[] {
   const petals: HTMLCanvasElement[] = [];
   for (let i = 0; i < 3; i++) {
     const c = createOffscreenCanvas(90, 65);
@@ -962,29 +966,194 @@ export function getCollageAssetBank(): CollageAssetBank | null {
     q.fill();
     petals.push(c);
   }
+  return petals;
+}
 
-  cachedCollageBank = {
-    clouds,
-    cloudSt,
-    hFar,
-    hMid,
-    hNear,
-    bed,
-    bedFront,
-    sheep: (sheepRaw as HTMLCanvasElement[]).map((s) => makeSticker(s, 4)),
-    earth: makeSticker(earthRaw, 5, true),
-    moon: makeSticker(moonRaw, 4, true),
-    orbs,
-    rainbow: makeSticker(rainbowRaw, 5),
-    balloons: (balloonRaw as HTMLCanvasElement[]).map((b) => makeSticker(b, 4)),
-    bfly: (bflyRaw as HTMLCanvasElement[]).map((b) => makeSticker(b, 3)),
-    daisy: makeSticker(daisyRaw, 5),
-    cosmos: makeSticker(cosmosRaw, 5),
-    pool: makeSticker(poolRaw, 3),
-    stars,
+function initProgressiveCollageBank(): CollageAssetBank | null {
+  const empty = makeFastStubCanvas(8, 8);
+  const frameStub = makeFastFoliageStub();
+  if (!empty || !frameStub) {
+    return null;
+  }
+
+  const petals = bakePetalsSprites();
+  const bank: CollageAssetBank = {
+    clouds: Array.from({ length: 6 }, () => empty),
+    cloudSt: Array.from({ length: 3 }, () => empty),
+    hFar: empty,
+    hMid: empty,
+    hNear: empty,
+    bed: empty,
+    bedFront: empty,
+    sheep: Array.from({ length: 4 }, () => empty),
+    earth: empty,
+    moon: empty,
+    orbs: Array.from({ length: 12 }, () => empty),
+    rainbow: empty,
+    balloons: [empty, empty],
+    bfly: [empty, empty, empty],
+    daisy: empty,
+    cosmos: empty,
+    pool: empty,
+    stars: makeFastStubCanvas(8, 8, "#050920") ?? empty,
+    paper: makeFastStubCanvas(16, 16, "#808080") ?? empty,
     petals,
-    frame,
+    frame: frameStub,
   };
+
+  const orbHues = [200, 30, 50, 160, 280, 10, 190, 45, 120, 220, 330, 60];
+  const tasks: (() => void)[] = [];
+
+  // Priority 1: Shot A visuals (clouds 0..2, hills far/mid, balloon 0, foliage frame)
+  for (let i = 0; i < 3; i++) {
+    tasks.push(() => {
+      const cl = bakeCloud(100 + i, 380, 220);
+      if (cl) bank.clouds[i] = cl;
+    });
+  }
+  tasks.push(() => {
+    const h = bakeHills(11, 960, 220, 130, 38, ["#8fc6a0", "#79b28a", "#6a9e7a"], 14);
+    if (h) bank.hFar = h;
+  });
+  tasks.push(() => {
+    const h = bakeHills(12, 960, 240, 130, 46, ["#7cc24a", "#5ea83a", "#3f7f2a"], 16);
+    if (h) bank.hMid = h;
+  });
+  tasks.push(() => {
+    const b = bakeBalloon(0);
+    if (b) bank.balloons[0] = makeSticker(b, 4);
+  });
+  tasks.push(() => {
+    const f = bakeFoliageFrame();
+    if (f) bank.frame = f;
+  });
+
+  // Priority 2: Shot B / D meadow collage assets
+  for (let i = 3; i < 6; i++) {
+    tasks.push(() => {
+      const cl = bakeCloud(100 + i, 380, 220);
+      if (cl) bank.clouds[i] = cl;
+    });
+  }
+  for (let i = 0; i < 3; i++) {
+    tasks.push(() => {
+      bank.cloudSt[i] = makeSticker(bank.clouds[i], 5);
+    });
+  }
+  tasks.push(() => {
+    const h = bakeHills(13, 960, 220, 100, 36, ["#a6dc56", "#78bf3c", "#4e8f2c"], 4);
+    if (h) bank.hNear = h;
+  });
+  tasks.push(() => {
+    const bed = bakeFlowerBed(21, 960, 180, 0.9);
+    if (bed) bank.bed = bed;
+  });
+  for (let i = 0; i < 4; i++) {
+    tasks.push(() => {
+      const s = bakeSheep(30 + i, 0.56 + (i % 3) * 0.12);
+      if (s) bank.sheep[i] = makeSticker(s, 4);
+    });
+  }
+  tasks.push(() => {
+    const rb = bakeRainbow(150);
+    if (rb) bank.rainbow = makeSticker(rb, 5);
+  });
+  tasks.push(() => {
+    const b = bakeBalloon(3);
+    if (b) bank.balloons[1] = makeSticker(b, 4);
+    const hues = [20, 205, 48];
+    hues.forEach((hue, idx) => {
+      const bf = bakeButterfly(hue);
+      if (bf) bank.bfly[idx] = makeSticker(bf, 3);
+    });
+  });
+  tasks.push(() => {
+    const d = bakeFlower("daisy", 58, 9);
+    if (d) bank.daisy = makeSticker(d, 5);
+    const c = bakeFlower("cosmos", 50, 8);
+    if (c) bank.cosmos = makeSticker(c, 5);
+  });
+  tasks.push(() => {
+    for (let i = 0; i < 12; i++) {
+      const o = bakeOrb(12 + ((i * 23) % 24), orbHues[i], i);
+      if (o) bank.orbs[i] = o;
+    }
+  });
+
+  // Priority 3: Shot E space sheep & Shot F/G paper + foreground bed
+  tasks.push(() => {
+    const e = bakePlanet(0.3, 64, "earth");
+    if (e) bank.earth = makeSticker(e, 5, true);
+  });
+  tasks.push(() => {
+    const m = bakePlanet(1.7, 38, "moon");
+    if (m) bank.moon = makeSticker(m, 4, true);
+    const p = bakePool(240, 115);
+    if (p) bank.pool = makeSticker(p, 3);
+  });
+  tasks.push(() => {
+    const st = bakeStarsSky(77, 960, 680, 720);
+    if (st) bank.stars = st;
+  });
+  tasks.push(() => {
+    const pt = bakePaperTex(3, 256, 256);
+    if (pt) bank.paper = pt;
+  });
+  tasks.push(() => {
+    const bf = bakeFlowerBed(22, 960, 220, 1.0);
+    if (bf) bank.bedFront = bf;
+  });
+
+  cachedCollageBank = bank;
+  collageBakeQueue = tasks;
+  collageBakeCursor = 0;
+  collageBakeVersion = 1;
+  return bank;
+}
+
+function advanceCollageBake(budgetMs = 4.0): void {
+  if (!cachedCollageBank || collageBakeCursor >= collageBakeQueue.length) return;
+  const t0 = nowMs();
+  let progressed = false;
+  while (collageBakeCursor < collageBakeQueue.length) {
+    collageBakeQueue[collageBakeCursor++]();
+    progressed = true;
+    if (nowMs() - t0 >= budgetMs) break;
+  }
+  if (progressed && collageBakeCursor >= collageBakeQueue.length) {
+    collageBakeVersion++;
+  }
+  if (
+    collageBakeCursor < collageBakeQueue.length &&
+    !collageBakeScheduled &&
+    typeof window !== "undefined"
+  ) {
+    collageBakeScheduled = true;
+    const runIdle = () => {
+      collageBakeScheduled = false;
+      advanceCollageBake(4.5);
+    };
+    const w = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void;
+    };
+    if (typeof w.requestIdleCallback === "function") {
+      w.requestIdleCallback(runIdle, { timeout: 120 });
+    } else {
+      setTimeout(runIdle, 16);
+    }
+  }
+}
+
+export function getCollageBakeVersion(): number {
+  return collageBakeVersion;
+}
+
+export function getCollageAssetBank(): CollageAssetBank | null {
+  if (typeof document === "undefined") return null;
+  if (!cachedCollageBank) {
+    if (!initProgressiveCollageBank()) return null;
+  }
+  advanceCollageBake(4.0);
   return cachedCollageBank;
 }
 

@@ -1264,6 +1264,16 @@ export interface TechHudTarget {
   r: number;
 }
 
+/**
+ * Compute comfortable top safe inset for corner HUD typography so the VisualizationView
+ * top header controls (close button, effect pill switcher, settings/record/fullscreen buttons)
+ * never obscure key HUD labels while the pointer is active.
+ */
+export function getKiroHudTopInset(H: number, sc: number, compactFallback = 28): number {
+  if (H < 520) return compactFallback * sc;
+  return Math.max(88, Math.round(92 * sc));
+}
+
 export function drawKiroTechHUD(
   ctx: CanvasRenderingContext2D,
   W: number,
@@ -1273,35 +1283,37 @@ export function drawKiroTechHUD(
   tgt: TechHudTarget | null,
   sceneLabel: string,
   dark: boolean,
-  hudDetail = 1
+  hudDetail = 1,
+  showTopRuler = true
 ): void {
   if (hudDetail <= 0.05) return;
   const sc = clamp(Math.min(W / 1920, H / 1080), 0.55, 1.25);
   const m = 34 * sc;
+  const topY = getKiroHudTopInset(H, sc, 34);
   ctx.save();
   ctx.fillStyle = fg;
   ctx.strokeStyle = fg;
 
-  // Top-left title & top-right timecode
+  // Top-left title & top-right timecode (respects top UI safe zone)
   ctx.globalAlpha = 0.82 * clamp(hudDetail);
   ctx.font = fontMono(14 * sc, 600);
   ctx.textBaseline = "top";
   ctx.textAlign = "left";
-  ctx.fillText(`KIRO // ${audio.shortTag.toUpperCase()}`, m, m);
+  ctx.fillText(`KIRO // ${audio.shortTag.toUpperCase()}`, m, topY);
 
   const fr = Math.floor(audio.musicTime * 60);
   const mm2 = String(Math.floor(audio.musicTime / 60)).padStart(2, "0");
   const ss = String(Math.floor(audio.musicTime % 60)).padStart(2, "0");
   const ff = String(fr % 60).padStart(2, "0");
   ctx.textAlign = "right";
-  ctx.fillText(`TC 00:${mm2}:${ss}:${ff}`, W - m, m);
+  ctx.fillText(`TC 00:${mm2}:${ss}:${ff}`, W - m, topY);
 
   ctx.font = fontMono(11 * sc);
   ctx.globalAlpha = 0.55 * clamp(hudDetail);
   ctx.fillText(
     `RMS ${audio.rms.toFixed(3)}  /  BAR ${String(audio.barIdx + 1).padStart(2, "0")}.${audio.beatInBar + 1}`,
     W - m,
-    m + 20 * sc
+    topY + 20 * sc
   );
 
   // Bottom labels + 4-beat step sequencer
@@ -1363,19 +1375,21 @@ export function drawKiroTechHUD(
   ctx.fillRect(m, waveY, waveW, 1);
 
   if (hudDetail >= 0.7) {
-    // Top scrolling ruler
-    ctx.globalAlpha = 0.32;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    const step = 22 * sc;
-    const ro = (audio.t * 54) % step;
-    for (let px = W * 0.2 - ro; px < W * 0.8; px += step) {
-      const idx = Math.round((px + ro) / step);
-      const l = idx % 5 === 0 ? 10 * sc : 5 * sc;
-      ctx.moveTo(px, m + 4 * sc);
-      ctx.lineTo(px, m + 4 * sc + l);
+    // Top scrolling ruler (skipped when a top chapter strip occupies the center header band)
+    if (showTopRuler) {
+      ctx.globalAlpha = 0.32;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      const step = 22 * sc;
+      const ro = (audio.t * 54) % step;
+      for (let px = W * 0.2 - ro; px < W * 0.8; px += step) {
+        const idx = Math.round((px + ro) / step);
+        const l = idx % 5 === 0 ? 10 * sc : 5 * sc;
+        ctx.moveTo(px, topY + 4 * sc);
+        ctx.lineTo(px, topY + 4 * sc + l);
+      }
+      ctx.stroke();
     }
-    ctx.stroke();
 
     // Hex data stream column (right margin)
     ctx.globalAlpha = 0.36;

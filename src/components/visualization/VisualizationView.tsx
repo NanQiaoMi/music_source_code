@@ -79,6 +79,7 @@ const EFFECTS_LIST: { id: VisualizationEffect; name: string }[] = [
   { id: "kiroCosmicVoyage", name: "星海铬金" },
   { id: "kiroSunnyCollage", name: "阳光拼贴" },
   { id: "kiroChromeTribal", name: "部落铬金" },
+  { id: "kiroCinemaShowcase", name: "影院展映台" },
   // 暂时关闭: 动画手书 MV
   // { id: "animeHandwrittenMV", name: "动漫手书 MV" },
   { id: "orientalLandscape", name: "青绿千里" },
@@ -567,6 +568,9 @@ export function VisualizationView() {
             break;
           case "kiroChromeTribal":
             Effects.drawKiroChromeTribal(effectCtx);
+            break;
+          case "kiroCinemaShowcase":
+            Effects.drawKiroCinemaShowcase(effectCtx);
             break;
 
           default:

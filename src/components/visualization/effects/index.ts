@@ -19,3 +19,4 @@ export * from "./kiroCosmicVoyage";
 export * from "./kiroSunnyCollage";
 export * from "./kiroHoloLyricMV";
 export * from "./kiroChromeTribal";
+export * from "./kiroCinemaShowcase";
