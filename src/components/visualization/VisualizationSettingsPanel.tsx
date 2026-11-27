@@ -10,10 +10,7 @@ import {
   HANDWRITTEN_PALETTES,
 } from "@/components/visualization/effects/handwrittenPalette";
 import { SIGNAL_SCENE_NAMES } from "@/components/visualization/effects/kiroSignalMotion";
-import { COSMIC_SCENE_NAMES } from "@/components/visualization/effects/kiroCosmicVoyage";
-import { COLLAGE_SCENE_NAMES } from "@/components/visualization/effects/kiroSunnyCollage";
 import { HOLO_SCENE_NAMES } from "@/components/visualization/effects/kiroHoloLyricMV";
-import { CHROME_SCENE_NAMES } from "@/components/visualization/effects/kiroChromeTribal";
 import { CINEMA_SCENE_NAMES } from "@/components/visualization/effects/kiroCinemaShowcase";
 import {
   ARK_STYLE_MODE_NAMES,
@@ -114,10 +111,7 @@ export function VisualizationSettingsPanel({ isOpen, onClose }: VisualizationSet
     cinematicLyricDrift: "温光浮字",
     animeHandwrittenMV: "动漫手书 MV",
     kiroSignalMotion: "AE 动力矩阵",
-    kiroCosmicVoyage: "星海铬金",
-    kiroSunnyCollage: "阳光拼贴",
     kiroHoloLyricMV: "全息恋人 MV",
-    kiroChromeTribal: "部落铬金",
     kiroCinemaShowcase: "影院展映台",
     arknightsKineticCanvas: "泰拉无限画布",
   };
@@ -1025,150 +1019,6 @@ export function VisualizationSettingsPanel({ isOpen, onClose }: VisualizationSet
               </div>
             )}
 
-            {currentEffect === "kiroCosmicVoyage" && effectSettings.kiroCosmicVoyage && (
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="text-sm text-white/80">宇宙分镜模式</label>
-                    <span className="text-xs text-indigo-300/90 font-mono bg-indigo-500/15 px-2 py-0.5 rounded-md border border-indigo-400/25">
-                      {COSMIC_SCENE_NAMES[
-                        Math.round(effectSettings.kiroCosmicVoyage.sceneMode ?? 0)
-                      ] || COSMIC_SCENE_NAMES[0]}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={COSMIC_SCENE_NAMES.length - 1}
-                    step={1}
-                    value={effectSettings.kiroCosmicVoyage.sceneMode ?? 0}
-                    onChange={(e) =>
-                      updateEffectSettings("kiroCosmicVoyage", {
-                        sceneMode: parseInt(e.target.value, 10),
-                      })
-                    }
-                    className="w-full h-1.5 rounded-full appearance-none cursor-pointer bg-white/10"
-                  />
-                </div>
-                <SettingSlider
-                  label="星海 / 星系密度"
-                  value={effectSettings.kiroCosmicVoyage.starDensity ?? 1.0}
-                  min={0.4}
-                  max={2.0}
-                  step={0.1}
-                  onChange={(v) => updateEffectSettings("kiroCosmicVoyage", { starDensity: v })}
-                />
-                <SettingSlider
-                  label="铬金属高光与星芒"
-                  value={effectSettings.kiroCosmicVoyage.chromeSheen ?? 1.2}
-                  min={0.3}
-                  max={2.0}
-                  step={0.1}
-                  onChange={(v) => updateEffectSettings("kiroCosmicVoyage", { chromeSheen: v })}
-                />
-                <SettingSlider
-                  label="曲速跃迁速度"
-                  value={effectSettings.kiroCosmicVoyage.warpSpeed ?? 1.0}
-                  min={0.3}
-                  max={2.5}
-                  step={0.1}
-                  onChange={(v) => updateEffectSettings("kiroCosmicVoyage", { warpSpeed: v })}
-                />
-                <SettingSlider
-                  label="快切故障强度"
-                  value={effectSettings.kiroCosmicVoyage.glitchIntensity ?? 1.0}
-                  min={0.0}
-                  max={2.0}
-                  step={0.1}
-                  onChange={(v) => updateEffectSettings("kiroCosmicVoyage", { glitchIntensity: v })}
-                />
-                <SettingSlider
-                  label="VJ 信息层透明度"
-                  value={effectSettings.kiroCosmicVoyage.hudDetail ?? 1.0}
-                  min={0.0}
-                  max={1.5}
-                  step={0.1}
-                  onChange={(v) => updateEffectSettings("kiroCosmicVoyage", { hudDetail: v })}
-                />
-              </div>
-            )}
-
-            {currentEffect === "kiroSunnyCollage" && effectSettings.kiroSunnyCollage && (
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="text-sm text-white/80">拼贴分镜选择</label>
-                    <span className="text-xs text-amber-300/90 font-mono bg-amber-500/15 px-2 py-0.5 rounded-md border border-amber-400/25">
-                      {COLLAGE_SCENE_NAMES[
-                        Math.round(effectSettings.kiroSunnyCollage.sceneMode ?? 0)
-                      ] || COLLAGE_SCENE_NAMES[0]}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={COLLAGE_SCENE_NAMES.length - 1}
-                    step={1}
-                    value={effectSettings.kiroSunnyCollage.sceneMode ?? 0}
-                    onChange={(e) =>
-                      updateEffectSettings("kiroSunnyCollage", {
-                        sceneMode: parseInt(e.target.value, 10),
-                      })
-                    }
-                    className="w-full h-1.5 rounded-full appearance-none cursor-pointer bg-white/10"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-sm text-white/80">定格抖动帧率 (Boil FPS)</label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {[
-                      { v: 8, label: "8fps 复古" },
-                      { v: 12, label: "12fps 经典" },
-                      { v: 24, label: "24fps 流畅" },
-                    ].map((m) => (
-                      <button
-                        key={m.v}
-                        onClick={() =>
-                          updateEffectSettings("kiroSunnyCollage", { stopMotionFps: m.v })
-                        }
-                        className={`py-1.5 rounded-lg text-[11px] font-medium transition-all ${
-                          Math.round(effectSettings.kiroSunnyCollage.stopMotionFps ?? 12) === m.v
-                            ? "bg-amber-500/30 text-amber-200 border border-amber-400/40"
-                            : "bg-white/5 text-white/50 border border-transparent hover:bg-white/10"
-                        }`}
-                      >
-                        {m.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <SettingSlider
-                  label="克莱因蓝冷暖故障反差"
-                  value={effectSettings.kiroSunnyCollage.glitchContrast ?? 1.0}
-                  min={0.0}
-                  max={2.0}
-                  step={0.1}
-                  onChange={(v) => updateEffectSettings("kiroSunnyCollage", { glitchContrast: v })}
-                />
-                <SettingSlider
-                  label="手绘白笔涂鸦密度"
-                  value={effectSettings.kiroSunnyCollage.doodleDensity ?? 1.0}
-                  min={0.0}
-                  max={1.5}
-                  step={0.1}
-                  onChange={(v) => updateEffectSettings("kiroSunnyCollage", { doodleDensity: v })}
-                />
-                <SettingSlider
-                  label="阳光暖色辉光"
-                  value={effectSettings.kiroSunnyCollage.warmBloom ?? 1.0}
-                  min={0.0}
-                  max={2.0}
-                  step={0.1}
-                  onChange={(v) => updateEffectSettings("kiroSunnyCollage", { warmBloom: v })}
-                />
-              </div>
-            )}
-
             {currentEffect === "kiroHoloLyricMV" && effectSettings.kiroHoloLyricMV && (
               <div className="space-y-4">
                 <div className="space-y-2">
@@ -1258,83 +1108,6 @@ export function VisualizationSettingsPanel({ isOpen, onClose }: VisualizationSet
                   max={2.0}
                   step={0.1}
                   onChange={(v) => updateEffectSettings("kiroHoloLyricMV", { glitchIntensity: v })}
-                />
-              </div>
-            )}
-
-            {currentEffect === "kiroChromeTribal" && effectSettings.kiroChromeTribal && (
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="text-sm text-white/80">棚拍分镜阶段</label>
-                    <span className="text-xs text-lime-300/90 font-mono bg-lime-500/15 px-2 py-0.5 rounded-md border border-lime-400/25">
-                      {CHROME_SCENE_NAMES[
-                        Math.round(effectSettings.kiroChromeTribal.sceneMode ?? 0)
-                      ] || CHROME_SCENE_NAMES[0]}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={CHROME_SCENE_NAMES.length - 1}
-                    step={1}
-                    value={effectSettings.kiroChromeTribal.sceneMode ?? 0}
-                    onChange={(e) =>
-                      updateEffectSettings("kiroChromeTribal", {
-                        sceneMode: parseInt(e.target.value, 10),
-                      })
-                    }
-                    className="w-full h-1.5 rounded-full appearance-none cursor-pointer bg-white/10"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-sm text-white/80">高反差反光色板</label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {[
-                      { v: 0, label: "酸性荧光绿" },
-                      { v: 1, label: "银白极光" },
-                      { v: 2, label: "克莱因电蓝" },
-                      { v: 3, label: "炽金烈焰" },
-                    ].map((m) => (
-                      <button
-                        key={m.v}
-                        onClick={() =>
-                          updateEffectSettings("kiroChromeTribal", { accentTheme: m.v })
-                        }
-                        className={`py-1.5 rounded-lg text-xs font-medium transition-all ${
-                          Math.round(effectSettings.kiroChromeTribal.accentTheme ?? 0) === m.v
-                            ? "bg-lime-500/25 text-lime-200 border border-lime-400/40"
-                            : "bg-white/5 text-white/50 border border-transparent hover:bg-white/10"
-                        }`}
-                      >
-                        {m.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <SettingSlider
-                  label="刀锋星芒强度"
-                  value={effectSettings.kiroChromeTribal.glintIntensity ?? 1.2}
-                  min={0.0}
-                  max={2.0}
-                  step={0.1}
-                  onChange={(v) => updateEffectSettings("kiroChromeTribal", { glintIntensity: v })}
-                />
-                <SettingSlider
-                  label="3D 运镜能量"
-                  value={effectSettings.kiroChromeTribal.cameraEnergy ?? 1.0}
-                  min={0.3}
-                  max={2.0}
-                  step={0.1}
-                  onChange={(v) => updateEffectSettings("kiroChromeTribal", { cameraEnergy: v })}
-                />
-                <SettingSlider
-                  label="铬金属反光锐度"
-                  value={effectSettings.kiroChromeTribal.chromeContrast ?? 1.2}
-                  min={0.5}
-                  max={2.0}
-                  step={0.1}
-                  onChange={(v) => updateEffectSettings("kiroChromeTribal", { chromeContrast: v })}
                 />
               </div>
             )}

@@ -17,6 +17,7 @@ import {
   drawRosette,
   drawShutterTransition,
   drawSpiroRig,
+  drawStarGlint,
   drawTicks,
   drawWedge,
   drawWireCube,
@@ -39,6 +40,7 @@ import {
   KIRO_PK,
   KIRO_WHITE,
   lerp,
+  measureCachedText,
   measureWordChars,
   oC,
   oE,
@@ -63,6 +65,7 @@ interface SignalPalette {
   ink: string;
   paper: string;
   accent: string;
+  paperAccent: string;
   secondary: string;
   deep: string;
   white: string;
@@ -78,6 +81,7 @@ function resolvePalette(colorScheme: number, themePrimaryHue: number): SignalPal
       ink: "#040612",
       paper: "#eef9ff",
       accent: "#00c8ff",
+      paperAccent: "#0068b8",
       secondary: KIRO_PK,
       deep: "#0f205a",
       white: KIRO_WHITE,
@@ -86,11 +90,12 @@ function resolvePalette(colorScheme: number, themePrimaryHue: number): SignalPal
     };
   }
   if (mode === 2) {
-    // Acid Lime Industrial
+    // Acid Lime Industrial (deep tactical olive ink on light paper for razor readability)
     return {
       ink: "#060806",
       paper: "#f3f5ec",
       accent: KIRO_LIME,
+      paperAccent: "#182400",
       secondary: "#a8d820",
       deep: "#2a3b00",
       white: KIRO_WHITE,
@@ -101,12 +106,14 @@ function resolvePalette(colorScheme: number, themePrimaryHue: number): SignalPal
   if (mode === 3) {
     // Theme Adaptive
     const accent = hslToHex(themePrimaryHue, 82, 54);
+    const paperAccent = hslToHex(themePrimaryHue, 80, 36);
     const secondary = hslToHex((themePrimaryHue + 38) % 360, 74, 76);
     const deep = hslToHex(themePrimaryHue, 72, 24);
     return {
       ink: "#07070d",
       paper: "#f2f1fa",
       accent,
+      paperAccent,
       secondary,
       deep,
       white: KIRO_WHITE,
@@ -119,6 +126,7 @@ function resolvePalette(colorScheme: number, themePrimaryHue: number): SignalPal
     ink: KIRO_INK,
     paper: KIRO_PAPER,
     accent: KIRO_BLUE,
+    paperAccent: KIRO_BLUE,
     secondary: KIRO_LAV,
     deep: KIRO_DEEP,
     white: KIRO_WHITE,
@@ -416,7 +424,7 @@ function sceneForm(
   drawGrid(ctx, W, H, Math.max(24, 56 * sc), pal.secondary, 0.28, -lt * 30);
 
   const cxm = W * 0.32;
-  const fg = pal.accent === KIRO_LIME ? "#182400" : pal.accent;
+  const fg = pal.paperAccent;
   const g = oE(pr(lt, 0, 0.5));
   ctx.save();
   ctx.strokeStyle = fg;
@@ -584,9 +592,8 @@ function sceneMarquee(
   const rowH = 142 * sc;
   const fSize = 122 * sc;
   const font = isCJK ? fontCJK(900, fSize) : fontDisplay(900, fSize);
-  ctx.font = font;
-  const unit = Math.max(220 * sc, ctx.measureText(`${wordText}  `).width);
-  const chars = Array.from(wordText);
+  const unit = Math.max(220 * sc, measureCachedText(ctx, `${wordText}  `, font));
+  const { chars, ws: charWs } = measureWordChars(ctx, wordText, font, 0);
 
   for (let j = 0; j < 9; j++) {
     const y = H / 2 + (j - 4) * rowH;
@@ -605,12 +612,12 @@ function sceneMarquee(
     for (; px < W + unit; px += unit) {
       if (j === 4) {
         let cxp = px;
-        chars.forEach((ch) => {
+        ctx.fillStyle = inv ? pal.white : pal.ink;
+        for (let ci = 0; ci < chars.length; ci++) {
           const yy = Math.sin(lt * 9 + cxp * 0.012) * (12 + 12 * audio.bass) * sc;
-          ctx.fillStyle = inv ? pal.white : pal.ink;
-          ctx.fillText(ch, cxp, y + 44 * sc + yy);
-          cxp += ctx.measureText(ch).width;
-        });
+          ctx.fillText(chars[ci], cxp, y + 44 * sc + yy);
+          cxp += charWs[ci];
+        }
       } else if (flash) {
         ctx.fillStyle = col;
         ctx.fillText(wordText, px, y + 44 * sc);
@@ -710,40 +717,51 @@ function sceneDepthGrid(
   for (const fy of [300, -300]) {
     ctx.strokeStyle = fy > 0 ? pal.secondary : pal.accent;
     ctx.lineWidth = 1.2;
+    // Batched longitudinal lines (1 stroke per plane instead of 29)
+    ctx.globalAlpha = 0.48;
+    ctx.beginPath();
     for (let gx = -3500; gx <= 3500; gx += 250) {
       const p1 = proj3D([gx, fy, 60], f, W / 2, H / 2);
       const p2 = proj3D([gx, fy, 6800], f, W / 2, H / 2);
-      ctx.globalAlpha = 0.48;
-      ctx.beginPath();
       ctx.moveTo(p1[0], p1[1]);
       ctx.lineTo(p2[0], p2[1]);
-      ctx.stroke();
     }
-    for (let k = 0; k < 28; k++) {
-      const z = k * 250 - (travel % 250) + 60;
-      if (z < 60) continue;
-      const p1 = proj3D([-3500, fy, z], f, W / 2, H / 2);
-      const p2 = proj3D([3500, fy, z], f, W / 2, H / 2);
-      ctx.globalAlpha = clamp(1 - z / 6800) * 0.78;
+    ctx.stroke();
+
+    // Depth-batched horizontal rails (3 alpha bands instead of 28 strokes)
+    for (let band = 0; band < 3; band++) {
+      ctx.globalAlpha = band === 0 ? 0.72 : band === 1 ? 0.44 : 0.2;
       ctx.beginPath();
-      ctx.moveTo(p1[0], p1[1]);
-      ctx.lineTo(p2[0], p2[1]);
+      for (let k = 0; k < 28; k++) {
+        const z = k * 250 - (travel % 250) + 60;
+        if (z < 60) continue;
+        const bi = z < 2100 ? 0 : z < 4400 ? 1 : 2;
+        if (bi !== band) continue;
+        const p1 = proj3D([-3500, fy, z], f, W / 2, H / 2);
+        const p2 = proj3D([3500, fy, z], f, W / 2, H / 2);
+        ctx.moveTo(p1[0], p1[1]);
+        ctx.lineTo(p2[0], p2[1]);
+      }
       ctx.stroke();
     }
   }
 
-  // Warp particles
+  // Batched warp particles (2 depth buckets instead of 220 individual strokes)
   ctx.strokeStyle = pal.white;
   ctx.lineWidth = 1.2;
-  for (const s of STAR_POINTS) {
-    const z = ((((s[2] - travel * 1.6) % 4000) + 4000) % 4000) + 40;
-    if (Math.abs(s[1]) > 280) continue;
-    const p1 = proj3D([s[0], s[1], z], f, W / 2, H / 2);
-    const p2 = proj3D([s[0], s[1], z + 90], f, W / 2, H / 2);
-    ctx.globalAlpha = clamp(1 - z / 4000) * 0.7;
+  for (let band = 0; band < 2; band++) {
+    ctx.globalAlpha = band === 0 ? 0.68 : 0.28;
     ctx.beginPath();
-    ctx.moveTo(p1[0], p1[1]);
-    ctx.lineTo(p2[0], p2[1]);
+    for (let i = 0; i < STAR_POINTS.length; i++) {
+      const s = STAR_POINTS[i];
+      if (Math.abs(s[1]) > 280) continue;
+      const z = ((((s[2] - travel * 1.6) % 4000) + 4000) % 4000) + 40;
+      if ((z < 2000 ? 0 : 1) !== band) continue;
+      const p1 = proj3D([s[0], s[1], z], f, W / 2, H / 2);
+      const p2 = proj3D([s[0], s[1], z + 90], f, W / 2, H / 2);
+      ctx.moveTo(p1[0], p1[1]);
+      ctx.lineTo(p2[0], p2[1]);
+    }
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
@@ -863,6 +881,13 @@ function scenePointCloud(
   const tilt = 0.35 + m * 0.75;
   const scr: [number, number][] = [];
 
+  // Volumetric studio depth glow behind the morphing 3D point cloud
+  const coreGlow = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, 460 * sc);
+  coreGlow.addColorStop(0, `rgba(${pal.rayRgb},${0.32 + 0.16 * pulse})`);
+  coreGlow.addColorStop(1, "rgba(7,7,12,0)");
+  ctx.fillStyle = coreGlow;
+  ctx.fillRect(0, 0, W, H);
+
   // 2 tilted comet orbit rings
   for (let o = 0; o < 2; o++) {
     const tl = o ? 1.1 : -0.5;
@@ -903,28 +928,68 @@ function scenePointCloud(
     ctx.restore();
   }
 
+  // Zero-allocation scalar 3D projection + 3-bucket fill batching for 900 points
+  const cosRy = Math.cos(lt * 0.7);
+  const sinRy = Math.sin(lt * 0.7);
+  const cosTx = Math.cos(tilt);
+  const sinTx = Math.sin(tilt);
+  const focal = 1100 * sc;
+  const halfW = W / 2;
+  const halfH = H / 2;
+
+  const backPts: number[] = [];
+  const frontPts: number[] = [];
+  const bandPts: number[] = [];
+
   for (let i = 0; i < CLOUD_NP; i++) {
-    let p: Vec3 = [
-      lerp(SPHERE_PTS[i][0], TORUS_PTS[i][0], m),
-      lerp(SPHERE_PTS[i][1], TORUS_PTS[i][1], m),
-      lerp(SPHERE_PTS[i][2], TORUS_PTS[i][2], m),
-    ];
-    const inBand = Math.abs(p[1] - scanY) < 0.065;
-    p = rotX(rotY(p, lt * 0.7), tilt);
-    const q = proj3D(
-      [p[0] * cloudSc, p[1] * cloudSc, p[2] * cloudSc + 1100],
-      1100 * sc,
-      W / 2,
-      H / 2
-    );
-    const dpt = clamp((1 - p[2]) / 2);
-    ctx.fillStyle = inBand || dpt > 0.5 ? pal.white : pal.secondary;
-    ctx.globalAlpha = inBand ? 1 : 0.28 + 0.62 * dpt;
-    const s = (inBand ? 4.8 : 1.2 + 2.3 * dpt) * sc;
-    ctx.fillRect(q[0] - s / 2, q[1] - s / 2, s, s);
-    if (i % 10 === 0 && dpt > 0.55) scr.push(q);
+    const sp = SPHERE_PTS[i];
+    const tp = TORUS_PTS[i];
+    const lx = sp[0] + (tp[0] - sp[0]) * m;
+    const ly = sp[1] + (tp[1] - sp[1]) * m;
+    const lz = sp[2] + (tp[2] - sp[2]) * m;
+    const inBand = Math.abs(ly - scanY) < 0.065;
+
+    // Inline rotY then rotX
+    const rx1 = lx * cosRy + lz * sinRy;
+    const rz1 = -lx * sinRy + lz * cosRy;
+    const ry2 = ly * cosTx - rz1 * sinTx;
+    const rz2 = ly * sinTx + rz1 * cosTx;
+
+    const pz = Math.max(10, rz2 * cloudSc + 1100);
+    const invZ = focal / pz;
+    const qx = halfW + rx1 * cloudSc * invZ;
+    const qy = halfH + ry2 * cloudSc * invZ;
+    const dpt = clamp((1 - rz2) * 0.5);
+
+    if (inBand) {
+      bandPts.push(qx, qy);
+    } else if (dpt > 0.5) {
+      frontPts.push(qx, qy, (1.4 + 2.1 * dpt) * sc);
+      if (i % 10 === 0 && dpt > 0.55) scr.push([qx, qy]);
+    } else {
+      backPts.push(qx, qy, (1.2 + 1.8 * dpt) * sc);
+    }
   }
+
+  ctx.fillStyle = pal.secondary;
+  ctx.globalAlpha = 0.42;
+  for (let k = 0; k < backPts.length; k += 3) {
+    const s = backPts[k + 2];
+    ctx.fillRect(backPts[k] - s * 0.5, backPts[k + 1] - s * 0.5, s, s);
+  }
+
+  ctx.fillStyle = pal.white;
+  ctx.globalAlpha = 0.84;
+  for (let k = 0; k < frontPts.length; k += 3) {
+    const s = frontPts[k + 2];
+    ctx.fillRect(frontPts[k] - s * 0.5, frontPts[k + 1] - s * 0.5, s, s);
+  }
+
   ctx.globalAlpha = 1;
+  const bs = 4.6 * sc;
+  for (let k = 0; k < bandPts.length; k += 2) {
+    ctx.fillRect(bandPts[k] - bs * 0.5, bandPts[k + 1] - bs * 0.5, bs, bs);
+  }
   drawPlexus(ctx, scr, 92 * sc, pal.secondary, 0.52);
 
   // Horizontal scan slice ring
@@ -1012,16 +1077,16 @@ function sceneImpact(
   fillBg(ctx, W, H, pal.ink);
   const bHalf = audio.beatInBar >= 2 ? 1 : 0;
 
-  // Rotating volumetric light rays
+  // Rotating volumetric light rays (single shared gradient across all 12 rotated beams)
   ctx.save();
   ctx.translate(W / 2, H / 2);
   ctx.rotate(lt * 0.45);
+  const rayGrad = ctx.createLinearGradient(0, 0, 1050 * sc, 0);
+  rayGrad.addColorStop(0, `rgba(${pal.rayRgb},${0.32 + audio.bass * 0.2})`);
+  rayGrad.addColorStop(1, `rgba(${pal.rayRgb},0)`);
+  ctx.fillStyle = rayGrad;
   for (let i = 0; i < 12; i++) {
     ctx.rotate(Math.PI / 6);
-    const g = ctx.createLinearGradient(0, 0, 1050 * sc, 0);
-    g.addColorStop(0, `rgba(${pal.rayRgb},${0.32 + audio.bass * 0.2})`);
-    g.addColorStop(1, `rgba(${pal.rayRgb},0)`);
-    ctx.fillStyle = g;
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.lineTo(1050 * sc, -85 * sc);
@@ -1031,19 +1096,21 @@ function sceneImpact(
   }
   ctx.restore();
 
-  // Radial speed streaks
+  // Batched radial speed streaks (1 stroke call instead of 84)
   ctx.save();
   ctx.strokeStyle = pal.white;
   ctx.lineWidth = 2;
   ctx.globalAlpha = 0.28 + audio.beatPulse * 0.2;
+  ctx.beginPath();
   for (let i = 0; i < 84; i++) {
     const a = hash(i * 3.3) * Math.PI * 2;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
     const r1 = (((hash(i) * 1300 + lt * 2600) % 1300) + 80) * sc;
-    ctx.beginPath();
-    ctx.moveTo(W / 2 + Math.cos(a) * r1, H / 2 + Math.sin(a) * r1);
-    ctx.lineTo(W / 2 + Math.cos(a) * (r1 + 130 * sc), H / 2 + Math.sin(a) * (r1 + 130 * sc));
-    ctx.stroke();
+    ctx.moveTo(W / 2 + ca * r1, H / 2 + sa * r1);
+    ctx.lineTo(W / 2 + ca * (r1 + 130 * sc), H / 2 + sa * (r1 + 130 * sc));
   }
+  ctx.stroke();
   ctx.restore();
 
   // Expanding beat shockwaves
@@ -1136,7 +1203,7 @@ function sceneImpact(
     });
   }
 
-  // Anamorphic lens flare bar
+  // Anamorphic lens flare bar + beat peak star glint
   const flareW = W * (0.55 + 0.35 * audio.beatPulse);
   const fg = ctx.createLinearGradient(W / 2 - flareW / 2, 0, W / 2 + flareW / 2, 0);
   fg.addColorStop(0, "rgba(120,140,255,0)");
@@ -1144,6 +1211,16 @@ function sceneImpact(
   fg.addColorStop(1, "rgba(120,140,255,0)");
   ctx.fillStyle = fg;
   ctx.fillRect(W / 2 - flareW / 2, H / 2 - 2 * sc, flareW, 4 * sc);
+  if (audio.beatPulse > 0.25) {
+    drawStarGlint(
+      ctx,
+      W / 2,
+      H / 2,
+      (48 + audio.beatPulse * 42) * sc,
+      lt * 0.4,
+      audio.beatPulse * 0.72
+    );
+  }
 
   drawDecodeLabel(
     ctx,
@@ -1197,17 +1274,21 @@ function sceneTunnel(
   ctx.rotate(lt * 0.35);
   ctx.translate(-W / 2, -H / 2);
 
-  // Warp star streaks
+  // Batched warp star streaks (2 depth buckets instead of 220 individual strokes)
   ctx.strokeStyle = pal.white;
   ctx.lineWidth = 1.5;
-  for (const s of STAR_POINTS) {
-    const z = ((((s[2] - travel * 2.2) % 4000) + 4000) % 4000) + 30;
-    const p1 = proj3D([s[0] * 0.6, s[1] * 0.6, z], f, W / 2, H / 2);
-    const p2 = proj3D([s[0] * 0.6, s[1] * 0.6, z + 220], f, W / 2, H / 2);
-    ctx.globalAlpha = clamp(1 - z / 4000) * 0.78;
+  for (let band = 0; band < 2; band++) {
+    ctx.globalAlpha = band === 0 ? 0.76 : 0.32;
     ctx.beginPath();
-    ctx.moveTo(p1[0], p1[1]);
-    ctx.lineTo(p2[0], p2[1]);
+    for (let si = 0; si < STAR_POINTS.length; si++) {
+      const s = STAR_POINTS[si];
+      const z = ((((s[2] - travel * 2.2) % 4000) + 4000) % 4000) + 30;
+      if ((z < 2000 ? 0 : 1) !== band) continue;
+      const p1 = proj3D([s[0] * 0.6, s[1] * 0.6, z], f, W / 2, H / 2);
+      const p2 = proj3D([s[0] * 0.6, s[1] * 0.6, z + 220], f, W / 2, H / 2);
+      ctx.moveTo(p1[0], p1[1]);
+      ctx.lineTo(p2[0], p2[1]);
+    }
     ctx.stroke();
   }
 
@@ -1217,11 +1298,14 @@ function sceneTunnel(
   }
   rings.sort((a, b) => b.z - a.z);
 
-  for (const { i, z } of rings) {
+  let textRingsDrawn = 0;
+  for (let ri = 0; ri < rings.length; ri++) {
+    const { i, z } = rings[ri];
     const r = (f * R) / z;
     if (r > Math.max(W, H) * 0.95) continue;
     const a =
       clamp((N * sp - z) / (N * sp * 0.6)) * clamp((Math.max(W, H) * 0.95 - r) / (300 * sc));
+    if (a <= 0.02) continue;
     const col = i % 2 ? pal.white : pal.secondary;
     ctx.strokeStyle = col;
     ctx.globalAlpha = a;
@@ -1233,8 +1317,15 @@ function sceneTunnel(
       ctx.arc(W / 2, H / 2, r, 0, Math.PI * 2);
       ctx.stroke();
     }
-    const cFontSize = (f * 36) / z;
-    if (cFontSize > 6 && r > 45 * sc) {
+    const cFontSize = Math.round((f * 36) / z / 2) * 2;
+    if (
+      ri >= rings.length - 6 &&
+      textRingsDrawn < 5 &&
+      cFontSize >= 10 &&
+      r > 65 * sc &&
+      a > 0.14
+    ) {
+      textRingsDrawn++;
       drawCircularText(
         ctx,
         ringText,
@@ -1289,7 +1380,7 @@ function sceneMirror(
   const bHalf = audio.beatInBar >= 2 ? 1 : 0;
   const Ac = bHalf ? pal.ink : pal.paper;
   const Bc = bHalf ? pal.paper : pal.ink;
-  const darkAccent = pal.accent === KIRO_LIME ? "#182400" : pal.accent;
+  const darkAccent = pal.paperAccent;
   const ca = bHalf ? pal.white : darkAccent;
   const cb = bHalf ? darkAccent : pal.white;
   const slide = (1 - oE(clamp(audio.beatPhase * 2.2))) * 75 * sc;
@@ -1401,7 +1492,7 @@ function sceneWall(
     const txt =
       j % 3 === 0 ? `${tag}  SIGNAL  ` : j % 3 === 1 ? `${tag}  FORM  ` : `${tag}  NOISE  `;
     ctx.font = font;
-    const unit = Math.max(200 * sc, ctx.measureText(txt).width);
+    const unit = Math.max(200 * sc, measureCachedText(ctx, txt, font));
     const off = dir * lt * (780 + hash(j + 3) * 1100) * sc + hash(j + 5) * unit;
     let px = (((off % unit) + unit) % unit) - unit * 2;
     if (j === hlRow) {
@@ -1465,6 +1556,13 @@ function sceneBloom(
   const [R, r, d] = BLOOM_RATIOS[bi];
   const p = oE(clamp(audio.beatPhase * 1.45 + 0.15));
   const pop = 1 + 0.08 * audio.beatPulse + 0.06 * audio.bass;
+
+  // Soft studio bloom aura behind hypotrochoid flower
+  const bgGlow = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, 540 * sc);
+  bgGlow.addColorStop(0, `rgba(${pal.rayRgb},${0.3 + 0.18 * audio.beatPulse})`);
+  bgGlow.addColorStop(1, "rgba(7,7,12,0)");
+  ctx.fillStyle = bgGlow;
+  ctx.fillRect(0, 0, W, H);
 
   const layers: [string, number, number, number][] = [
     [pal.accent, 460 * sc, lt * 0.5, 2.4],
@@ -1617,13 +1715,13 @@ function sceneRise(
   } else if (v === 1) {
     // PAPER light contrast + Klein wedge + spinning mark + orbiting dot + wavy "endless"
     bgc = pal.paper;
-    fg = pal.accent;
+    fg = pal.paperAccent;
     fillBg(ctx, W, H, pal.paper);
     drawWedge(ctx, W, H, pal.wedgeRgb);
     drawGrid(ctx, W, H, 58 * sc, pal.secondary, 0.3, -clt * 95 * sc);
-    drawMarkSeal(ctx, W * 0.24, H / 2, 95 * sc, audio.t, pal.accent, oE(cu * 2.5));
+    drawMarkSeal(ctx, W * 0.24, H / 2, 95 * sc, audio.t, fg, oE(cu * 2.5));
     ctx.save();
-    ctx.strokeStyle = pal.accent;
+    ctx.strokeStyle = fg;
     ctx.lineWidth = 2;
     const la = clt * 6.5;
     ctx.beginPath();
@@ -1631,12 +1729,12 @@ function sceneRise(
     ctx.stroke();
     const ex = W * 0.24 + Math.cos(la + 4.6) * 128 * sc;
     const ey = H / 2 + Math.sin(la + 4.6) * 128 * sc;
-    ctx.fillStyle = pal.accent;
+    ctx.fillStyle = fg;
     ctx.beginPath();
     ctx.arc(ex, ey, 6 * sc, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-    drawTicks(ctx, W * 0.24, H / 2, 146 * sc, 60, 5 * sc, -clt, pal.accent, 0.6);
+    drawTicks(ctx, W * 0.24, H / 2, 146 * sc, 60, 5 * sc, -clt, fg, 0.6);
     ctx.save();
     ctx.beginPath();
     ctx.rect(W * 0.34, 0, W, H);
@@ -1650,7 +1748,7 @@ function sceneRise(
       185 * sc,
       {
         align: "left",
-        col: pal.accent,
+        col: fg,
         dy: (i) => Math.sin(clt * 10 + i * 0.8) * 10 * sc,
       }
     );
@@ -1662,14 +1760,15 @@ function sceneRise(
       H / 2 + 135 * sc,
       pr(cu, 0, 0.35),
       audio.t,
-      pal.accent,
+      fg,
       16 * sc
     );
     tgt = { x: W * 0.24, y: H / 2, r: 160 * sc };
   } else if (v >= 2 && v <= 5) {
     // 4 rapid giant glyph flash cuts alternating BLUE / INK / PAPER / BLUE + Unicode hex telemetry
     const bgs = [pal.accent, pal.ink, pal.paper, pal.accent];
-    const fgs = [pal.white, pal.white, pal.accent, pal.white];
+    const onAccentFg = pal.accent === KIRO_LIME ? pal.ink : pal.white;
+    const fgs = [onAccentFg, pal.white, pal.paperAccent, onAccentFg];
     bgc = bgs[v - 2];
     fg = fgs[v - 2];
     fillBg(ctx, W, H, bgc);
@@ -1749,7 +1848,7 @@ function sceneRise(
     tgt = null;
   }
 
-  const bc = bgc === pal.paper ? pal.accent : pal.white;
+  const bc = bgc === pal.paper ? pal.paperAccent : fg;
   if (v !== 7) {
     ctx.save();
     ctx.fillStyle = bc;
@@ -1863,6 +1962,7 @@ function sceneOutro(
   pal: SignalPalette
 ): SceneMeta {
   const u = clamp(lt / Math.max(0.01, sceneDur));
+  const inkFg = pal.paperAccent;
   fillBg(ctx, W, H, pal.paper);
   drawWedge(ctx, W, H, pal.wedgeRgb);
   drawGrid(ctx, W, H, 56 * sc, pal.secondary, 0.25);
@@ -1871,24 +1971,11 @@ function sceneOutro(
   const gA = pr(u, 0.04, 0.22) * (1 - pr(u, 0.84, 0.98) * 0.45);
   const sealR = 148 * sc;
 
-  drawRosette(
-    ctx,
-    mx,
-    H / 2,
-    8,
-    3,
-    5,
-    295 * sc,
-    lt * 0.16,
-    oC(pr(u, 0, 0.65)),
-    pal.accent,
-    1,
-    0.32
-  );
+  drawRosette(ctx, mx, H / 2, 8, 3, 5, 295 * sc, lt * 0.16, oC(pr(u, 0, 0.65)), inkFg, 1, 0.32);
 
   // Golden-ratio construction circles & diagonal guides
   ctx.save();
-  ctx.strokeStyle = pal.accent;
+  ctx.strokeStyle = inkFg;
   ctx.lineWidth = 1;
   ctx.globalAlpha = 0.58 * gA;
   ctx.setLineDash([4, 6]);
@@ -1917,19 +2004,10 @@ function sceneOutro(
       H / 2 - sealR * 1.618 * 0.71,
       gA,
       audio.t,
-      pal.accent,
+      inkFg,
       12 * sc
     );
-    drawDecodeLabel(
-      ctx,
-      "r 165",
-      mx + sealR + 8 * sc,
-      H / 2 - 8 * sc,
-      gA,
-      audio.t,
-      pal.accent,
-      12 * sc
-    );
+    drawDecodeLabel(ctx, "r 165", mx + sealR + 8 * sc, H / 2 - 8 * sc, gA, audio.t, inkFg, 12 * sc);
   }
 
   drawMarkSeal(
@@ -1938,7 +2016,7 @@ function sceneOutro(
     H / 2,
     sealR * (1 + 0.03 * audio.beatPulse),
     audio.t,
-    pal.accent,
+    inkFg,
     pr(u, 0, 0.48),
     {
       disc: pal.paper,
@@ -1953,7 +2031,7 @@ function sceneOutro(
   const wordX = W * 0.43;
   const pos = drawWord(ctx, brandWord, wordX, H / 2 - 10 * sc, fnt, fSize, {
     align: "left",
-    col: pal.accent,
+    col: inkFg,
     track,
     reveal: (i) => oE(pr(u, 0.05 + i * 0.05, 0.25 + i * 0.05)),
   });
@@ -1964,7 +2042,7 @@ function sceneOutro(
 
   // Vertical letter bounding guides + cap-height / baseline hairlines
   ctx.save();
-  ctx.strokeStyle = pal.accent;
+  ctx.strokeStyle = inkFg;
   ctx.lineWidth = 1;
   ctx.globalAlpha = 0.52 * gA;
   for (const bp of pos) {
@@ -1990,7 +2068,7 @@ function sceneOutro(
         pos[i].x + pos[i].w,
         pos[i + 1].x,
         H / 2 - 138 * sc,
-        pal.accent,
+        inkFg,
         `${Math.round(track)}`,
         gA * 0.9
       );
@@ -2002,7 +2080,7 @@ function sceneOutro(
       H / 2 - 80 * sc,
       gA,
       audio.t,
-      pal.accent,
+      inkFg,
       11 * sc
     );
     drawDecodeLabel(
@@ -2012,12 +2090,12 @@ function sceneOutro(
       H / 2 + 70 * sc,
       gA,
       audio.t,
-      pal.accent,
+      inkFg,
       11 * sc
     );
   }
 
-  ctx.fillStyle = pal.accent;
+  ctx.fillStyle = inkFg;
   ctx.fillRect(wordX, H / 2 + 116 * sc, ww * oE(pr(u, 0.3, 0.58)), 3);
   drawDecodeLabel(
     ctx,
@@ -2026,14 +2104,14 @@ function sceneOutro(
     H / 2 + 156 * sc,
     pr(u, 0.34, 0.62),
     audio.t,
-    pal.accent,
+    inkFg,
     19 * sc,
     "left",
     9
   );
 
   return {
-    fg: pal.accent,
+    fg: inkFg,
     label: "SCENE 13 — KIRO",
     tgt: gA > 0.05 ? { x: mx, y: H / 2, r: 190 * sc } : null,
     dark: false,
@@ -2133,15 +2211,16 @@ export function drawKiroSignalMotion(effectCtx: EffectContext): void {
     const h = audio.hit;
     const frameIdx = Math.floor(audio.t * 60);
     applyKiroPostFX(ctx, off.canvas, W, H, {
-      chromaPx: (1.4 + h * 9.5) * chromaAmount,
-      shakePx: h * 11 * glitchIntensity,
-      zoomKick: 1 + 0.025 * h,
-      glitchSlices: h > 0.42 && glitchIntensity > 0.05 ? 3 + h * 6 * glitchIntensity : 0,
-      glitchAmt: 160 * h * glitchIntensity,
+      chromaPx: (0.9 + h * 8.8) * chromaAmount,
+      shakePx: h * 9.5 * glitchIntensity,
+      zoomKick: 1 + 0.022 * h,
+      glitchSlices: h > 0.45 && glitchIntensity > 0.05 ? 3 + h * 5 * glitchIntensity : 0,
+      glitchAmt: 145 * h * glitchIntensity,
       glitchDiff: true,
       flash: meta.flash ?? 0,
-      grain: 0.065,
-      vignette: 0.36,
+      bloomAlpha: meta.dark ? 0.12 + 0.08 * audio.beatPulse : 0,
+      grain: 0.05,
+      vignette: meta.dark ? 0.34 : 0.16,
       frameIdx,
     });
   }

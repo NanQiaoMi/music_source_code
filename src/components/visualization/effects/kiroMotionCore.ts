@@ -3,7 +3,10 @@ import { useAudioStore } from "@/store/audioStore";
 
 // ============================================================================
 // KIRO Motion Studio — Shared Real-Time Visual Engine Core
-// Migrated faithfully from kiro-motion-studio (2d-canvas, kjstar, baifu, mv, 3d-logo)
+// High-FPS, zero-stutter 2D canvas motion engine for:
+//   - kiroHoloLyricMV (全息恋人 MV)
+//   - kiroSignalMotion (AE 动力矩阵)
+//   - kiroCinemaShowcase (影院展映台)
 // ============================================================================
 
 export const KIRO_INK = "#07070c";
@@ -52,13 +55,6 @@ export const hash = (n: number): number => {
   return x - Math.floor(x);
 };
 
-export const hash2 = (a: number, b = 0): number => {
-  let h = Math.imul(a * 374761393 + b * 668265263, 1274126177);
-  h ^= h >>> 13;
-  h = Math.imul(h, 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-};
-
 export function createRng(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -70,58 +66,17 @@ export function createRng(seed: number): () => number {
   };
 }
 
-// Value noise + FBM (seeded)
-const NOISE_PERM = (() => {
-  const p = new Uint8Array(512);
-  const r = createRng(7);
-  const base = Array.from({ length: 256 }, (_, i) => i);
-  for (let i = 255; i > 0; i--) {
-    const j = Math.floor(r() * (i + 1));
-    [base[i], base[j]] = [base[j], base[i]];
-  }
-  for (let i = 0; i < 512; i++) p[i] = base[i & 255];
-  return p;
-})();
-
-const smoothFade = (t: number): number => t * t * (3 - 2 * t);
-
-export function vnoise(x: number, y: number): number {
-  const xi = Math.floor(x);
-  const yi = Math.floor(y);
-  const xf = x - xi;
-  const yf = y - yi;
-  const h = (i: number, j: number) => NOISE_PERM[(NOISE_PERM[(xi + i) & 255] + yi + j) & 255] / 255;
-  const u = smoothFade(xf);
-  const v = smoothFade(yf);
-  return (h(0, 0) * (1 - u) + h(1, 0) * u) * (1 - v) + (h(0, 1) * (1 - u) + h(1, 1) * u) * v;
+/** Frame-rate independent exponential smoothing factor (reference: 60fps). */
+export function dtSmoothFactor(baseRetention60fps: number, dtSec: number): number {
+  const safeDt = clamp(dtSec, 1 / 240, 1 / 15);
+  return Math.pow(clamp(baseRetention60fps, 0.001, 0.999), safeDt * 60);
 }
 
-export function fbm(x: number, y: number, octaves = 5): number {
-  let sum = 0;
-  let amp = 0.5;
-  let freq = 1;
-  for (let i = 0; i < octaves; i++) {
-    sum += amp * vnoise(x * freq, y * freq);
-    freq *= 2.03;
-    amp *= 0.5;
-  }
-  return sum;
-}
-
-/** Stop-motion frame index for 12fps boil contrasting with 60fps camera. */
-export const sm = (t: number, fps = 12): number => Math.floor(t * Math.max(1, fps));
-
-/** Deterministic stop-motion jitter [dx, dy, drot]. */
-export function jit(id: number, t: number, amp = 3, fps = 12): [number, number, number] {
-  const f = sm(t, fps);
-  return [
-    (hash2(id, f) - 0.5) * amp * 2,
-    (hash2(id + 77, f) - 0.5) * amp * 2,
-    (hash2(id + 131, f) - 0.5) * amp * 0.012,
-  ];
-}
+const hexRgbCache = new Map<string, [number, number, number]>();
 
 export function hexToRgb(hex: string): [number, number, number] {
+  const hit = hexRgbCache.get(hex);
+  if (hit) return hit;
   const clean = hex.replace("#", "");
   const full =
     clean.length === 3
@@ -130,11 +85,14 @@ export function hexToRgb(hex: string): [number, number, number] {
           .map((c) => c + c)
           .join("")
       : clean.padEnd(6, "0");
-  return [
+  const rgb: [number, number, number] = [
     parseInt(full.slice(0, 2), 16) || 0,
     parseInt(full.slice(2, 4), 16) || 0,
     parseInt(full.slice(4, 6), 16) || 0,
   ];
+  if (hexRgbCache.size > 128) hexRgbCache.clear();
+  hexRgbCache.set(hex, rgb);
+  return rgb;
 }
 
 export function mixHex(a: string, b: string, u: number): string {
@@ -169,7 +127,7 @@ export function hslToHex(h: number, s: number, l: number): string {
   return `#${toByte(r)}${toByte(g)}${toByte(b)}`;
 }
 
-// ---------- Safe Offscreen Canvas Pool ----------
+// ---------- Safe Offscreen Canvas Pool & Cached Masks ----------
 
 export function isUsable2DContext(
   ctx: CanvasRenderingContext2D | null
@@ -210,9 +168,12 @@ export function ensureOffscreen(
   return { canvas, ctx };
 }
 
+// Cap total offscreen pixel budget (~3.68M pixels = 2560x1440) so 4K/2x displays stay locked at 60fps
+const MAX_STAGE_PIXELS = 2560 * 1440;
+
 /**
  * DPR-aware offscreen buffer that matches the active target canvas's device pixel scaling
- * so text, HUD hairlines, and vector strokes stay Retina-crisp while effects draw in CSS coords.
+ * while enforcing a smooth pixel-fill budget so Retina/4K displays stay stutter-free.
  */
 export function ensureHiDpiOffscreen(
   existing: HTMLCanvasElement | null,
@@ -232,6 +193,10 @@ export function ensureHiDpiOffscreen(
   } catch {
     dpr = 1;
   }
+  const basePixels = Math.max(1, cssW * cssH);
+  const budgetDpr = Math.sqrt(MAX_STAGE_PIXELS / basePixels);
+  dpr = clamp(Math.min(dpr, budgetDpr), 1, maxDpr);
+
   const off = ensureOffscreen(existing, cssW * dpr, cssH * dpr);
   if (!off) return null;
   off.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -241,24 +206,33 @@ export function ensureHiDpiOffscreen(
 }
 
 let cachedGrainTiles: HTMLCanvasElement[] | null = null;
+const grainPatternCache = new WeakMap<CanvasRenderingContext2D, (CanvasPattern | null)[]>();
 
+/**
+ * Pre-baked subtle alpha film grain tiles (256×256 seamless square tiles) designed for
+ * crisp 1:1 `CanvasPattern` tiling in `source-over` mode (eliminates both expensive
+ * `overlay` blend stalls and blurry stretched-bitmap grain artifacts).
+ */
 export function getGrainTile(frameIdx: number): HTMLCanvasElement | null {
   if (typeof document === "undefined") return null;
   if (!cachedGrainTiles) {
     cachedGrainTiles = [];
     for (let g = 0; g < 4; g++) {
-      const c = createOffscreenCanvas(320, 180);
+      const c = createOffscreenCanvas(256, 256);
       if (!c) return null;
       const x = c.getContext("2d");
       if (!x || typeof x.createImageData !== "function") return null;
-      const id = x.createImageData(320, 180);
+      const id = x.createImageData(256, 256);
       const r = createRng(901 + g * 97);
       for (let i = 0; i < id.data.length; i += 4) {
-        const v = Math.floor(r() * 255);
-        id.data[i] = v;
-        id.data[i + 1] = v;
-        id.data[i + 2] = v;
-        id.data[i + 3] = 255;
+        const n = r();
+        const bright = n > 0.5;
+        const lum = bright ? 255 : 0;
+        const intensity = Math.abs(n - 0.5) * 2; // 0..1
+        id.data[i] = lum;
+        id.data[i + 1] = lum;
+        id.data[i + 2] = lum;
+        id.data[i + 3] = Math.round(intensity * 155);
       }
       x.putImageData(id, 0, 0);
       cachedGrainTiles.push(c);
@@ -267,10 +241,99 @@ export function getGrainTile(frameIdx: number): HTMLCanvasElement | null {
   return cachedGrainTiles[Math.abs(frameIdx) % cachedGrainTiles.length] ?? null;
 }
 
-// ---------- Real-Time Audio + Beat Pulse Analyzer ----------
+function getGrainPattern(ctx: CanvasRenderingContext2D, frameIdx: number): CanvasPattern | null {
+  if (typeof ctx.createPattern !== "function") return null;
+  const tile = getGrainTile(frameIdx);
+  if (!tile) return null;
+  const idx = Math.abs(frameIdx) % 4;
+  let arr = grainPatternCache.get(ctx);
+  if (!arr) {
+    arr = [null, null, null, null];
+    grainPatternCache.set(ctx, arr);
+  }
+  if (!arr[idx]) {
+    arr[idx] = ctx.createPattern(tile, "repeat");
+  }
+  return arr[idx];
+}
+
+let cachedVignetteMask: HTMLCanvasElement | null = null;
+
+/** Pre-baked 256×256 smooth radial vignette mask (zero per-frame radial gradient allocations). */
+function getVignetteMask(): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  if (cachedVignetteMask) return cachedVignetteMask;
+  const c = createOffscreenCanvas(256, 256);
+  if (!c) return null;
+  const x = c.getContext("2d");
+  if (!isUsable2DContext(x)) return null;
+  const vg = x.createRadialGradient(128, 128, 56, 128, 128, 178);
+  vg.addColorStop(0, "rgba(0,0,0,0)");
+  vg.addColorStop(0.55, "rgba(0,0,0,0.28)");
+  vg.addColorStop(1, "rgba(0,0,0,1)");
+  x.fillStyle = vg;
+  x.fillRect(0, 0, 256, 256);
+  cachedVignetteMask = c;
+  return c;
+}
+
+let cachedGlintSprite: HTMLCanvasElement | null = null;
+
+function getGlintSprite(): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  if (cachedGlintSprite) return cachedGlintSprite;
+  const S = 128;
+  const c = createOffscreenCanvas(S, S);
+  if (!c) return null;
+  const x = c.getContext("2d");
+  if (!isUsable2DContext(x)) return null;
+  const half = S / 2;
+
+  // Soft core halo
+  const cg = x.createRadialGradient(half, half, 0, half, half, half * 0.42);
+  cg.addColorStop(0, "rgba(255,255,255,1)");
+  cg.addColorStop(0.28, "rgba(210,235,255,0.65)");
+  cg.addColorStop(1, "rgba(255,255,255,0)");
+  x.fillStyle = cg;
+  x.beginPath();
+  x.arc(half, half, half * 0.42, 0, Math.PI * 2);
+  x.fill();
+
+  const arms: [number, number, number][] = [
+    [0, 0.96, 1.0],
+    [Math.PI / 2, 0.96, 1.0],
+    [Math.PI / 4, 0.46, 0.55],
+    [-Math.PI / 4, 0.46, 0.55],
+  ];
+  for (const [a, L, wd] of arms) {
+    x.save();
+    x.translate(half, half);
+    x.rotate(a);
+    const len = half * L;
+    const thick = Math.max(1.2, half * 0.042 * wd);
+    const lg = x.createLinearGradient(-len, 0, len, 0);
+    lg.addColorStop(0, "rgba(255,255,255,0)");
+    lg.addColorStop(0.5, "rgba(255,255,255,0.96)");
+    lg.addColorStop(1, "rgba(255,255,255,0)");
+    x.fillStyle = lg;
+    x.beginPath();
+    x.moveTo(-len, 0);
+    x.lineTo(0, -thick);
+    x.lineTo(len, 0);
+    x.lineTo(0, thick);
+    x.closePath();
+    x.fill();
+    x.restore();
+  }
+  cachedGlintSprite = c;
+  return c;
+}
+
+// ---------- Real-Time Audio + Beat Pulse Analyzer (dt-Normalized) ----------
 
 export interface KiroAudioFrame {
   t: number;
+  dt: number;
   bpm: number;
   bp: number;
   beatIdx: number;
@@ -285,6 +348,7 @@ export interface KiroAudioFrame {
   treble: number;
   rms: number;
   spec: Float32Array;
+  specPeaks: Float32Array;
   wave: Float32Array;
   songTitle: string;
   songArtist: string;
@@ -296,17 +360,24 @@ export interface KiroAudioFrame {
 }
 
 const sharedSpec = new Float32Array(48);
+const sharedSpecPeaks = new Float32Array(48);
 const sharedWave = new Float32Array(160);
 let prevAudioBass = 0;
 let prevAudioMid = 0;
 let liveBeatEnergy = 0;
 let liveSnareEnergy = 0;
+let lastAudioClockSec = -1;
 
 export function analyzeKiroAudio(effectCtx: EffectContext, bpm = 120): KiroAudioFrame {
   const { data, time, musicTime, refs } = effectCtx;
   const safeBpm = clamp(Number.isFinite(bpm) ? bpm : 120, 60, 200);
   const bp = 60 / safeBpm;
   const t = Number.isFinite(time) ? time * 0.001 : 0;
+
+  // Compute safe delta-time so smoothing & decay feel identical across 60Hz/120Hz/144Hz monitors
+  const rawDt = lastAudioClockSec >= 0 ? t - lastAudioClockSec : 1 / 60;
+  const dt = rawDt > 0 && rawDt < 0.25 ? clamp(rawDt, 1 / 240, 1 / 15) : 1 / 60;
+  lastAudioClockSec = t;
 
   let rawBass = 0;
   let rawMid = 0;
@@ -333,19 +404,36 @@ export function analyzeKiroAudio(effectCtx: EffectContext, bpm = 120): KiroAudio
   const rmsRaw = len > 0 ? Math.sqrt(rawSum / len) : 0;
   const hasLiveSignal = rmsRaw > 0.015;
 
-  // Smooth audio bands onto shared refs
-  refs.smoothBass.current = (refs.smoothBass.current || 0) * 0.78 + rawBass * 0.22;
-  refs.smoothMid.current = (refs.smoothMid.current || 0) * 0.82 + rawMid * 0.18;
-  refs.smoothTreble.current = (refs.smoothTreble.current || 0) * 0.85 + rawTreble * 0.15;
-
-  // Onset flux detection for real beats & snares
-  const bassFlux = Math.max(0, rawBass - prevAudioBass);
-  const snareFlux = Math.max(0, rawMid * 0.6 + rawTreble * 0.4 - prevAudioMid);
+  // Frame-rate independent onset flux: combines envelope-relative rise (invariant across 60/120/144Hz)
+  // with sharp single-frame step flux so kick/snare transients punch identically on any refresh rate.
+  const prevSmoothBass = refs.smoothBass.current || 0;
+  const prevSmoothSnare =
+    (refs.smoothMid.current || 0) * 0.6 + (refs.smoothTreble.current || 0) * 0.4;
+  const rawSnare = rawMid * 0.6 + rawTreble * 0.4;
+  const bassFlux = Math.max(0, rawBass - prevAudioBass, (rawBass - prevSmoothBass) * 0.85);
+  const snareFlux = Math.max(0, rawSnare - prevAudioMid, (rawSnare - prevSmoothSnare) * 0.85);
   prevAudioBass = rawBass;
-  prevAudioMid = rawMid * 0.6 + rawTreble * 0.4;
+  prevAudioMid = rawSnare;
 
-  liveBeatEnergy = Math.max(liveBeatEnergy * 0.84, bassFlux > 0.08 ? clamp(bassFlux * 4.5) : 0);
-  liveSnareEnergy = Math.max(liveSnareEnergy * 0.82, snareFlux > 0.06 ? clamp(snareFlux * 5.2) : 0);
+  // Frame-rate independent smooth audio bands onto shared refs
+  const kBass = dtSmoothFactor(0.76, dt);
+  const kMid = dtSmoothFactor(0.8, dt);
+  const kTreble = dtSmoothFactor(0.84, dt);
+  refs.smoothBass.current = prevSmoothBass * kBass + rawBass * (1 - kBass);
+  refs.smoothMid.current = (refs.smoothMid.current || 0) * kMid + rawMid * (1 - kMid);
+  refs.smoothTreble.current =
+    (refs.smoothTreble.current || 0) * kTreble + rawTreble * (1 - kTreble);
+
+  const beatDecay = dtSmoothFactor(0.84, dt);
+  const snareDecay = dtSmoothFactor(0.82, dt);
+  liveBeatEnergy = Math.max(
+    liveBeatEnergy * beatDecay,
+    bassFlux > 0.075 ? clamp(bassFlux * 4.5) : 0
+  );
+  liveSnareEnergy = Math.max(
+    liveSnareEnergy * snareDecay,
+    snareFlux > 0.055 ? clamp(snareFlux * 5.2) : 0
+  );
 
   let songTitle = "KIRO MOTION";
   let songArtist = "MIMI STUDIO";
@@ -390,18 +478,24 @@ export function analyzeKiroAudio(effectCtx: EffectContext, bpm = 120): KiroAudio
     : gridSnarePulse * (isPlaying ? 0.75 : 0.36);
   const hit = clamp(Math.max(beatPulse, snarePulse * 0.92));
 
-  // Populate 48-band spectrum and 160-sample waveform
+  // Populate 48-band spectrum + smooth falling peak-hold caps
+  const kSpec = dtSmoothFactor(0.55, dt);
+  const peakFall = 0.52 * dt;
   for (let i = 0; i < 48; i++) {
+    let val: number;
     if (hasLiveSignal && len > 0) {
       const idx = Math.min(len - 1, Math.floor((i / 48) * (len * 0.8)));
-      sharedSpec[i] = sharedSpec[i] * 0.55 + ((data[idx] || 0) / 255) * 0.45;
+      val = sharedSpec[i] * kSpec + ((data[idx] || 0) / 255) * (1 - kSpec);
     } else {
-      const synthetic =
+      val = clamp(
         (0.18 + 0.32 * beatPulse) *
-        Math.pow(1 - i / 56, 1.3) *
-        (0.6 + 0.4 * Math.sin(t * 5.2 + i * 0.45));
-      sharedSpec[i] = clamp(synthetic);
+          Math.pow(1 - i / 56, 1.3) *
+          (0.6 + 0.4 * Math.sin(t * 5.2 + i * 0.45))
+      );
     }
+    sharedSpec[i] = val;
+    sharedSpecPeaks[i] =
+      val >= sharedSpecPeaks[i] ? val : Math.max(val, sharedSpecPeaks[i] - peakFall);
   }
 
   const waveAmp = hasLiveSignal ? 0.25 + rmsRaw * 1.1 : 0.2 + beatPulse * 0.55;
@@ -420,6 +514,7 @@ export function analyzeKiroAudio(effectCtx: EffectContext, bpm = 120): KiroAudio
 
   return {
     t,
+    dt,
     bpm: safeBpm,
     bp,
     beatIdx,
@@ -434,6 +529,7 @@ export function analyzeKiroAudio(effectCtx: EffectContext, bpm = 120): KiroAudio
     treble: hasLiveSignal ? refs.smoothTreble.current : 0.15 + Math.abs(Math.sin(t * 3.1)) * 0.25,
     rms: hasLiveSignal ? rmsRaw : 0.22 + beatPulse * 0.35,
     spec: sharedSpec,
+    specPeaks: sharedSpecPeaks,
     wave: sharedWave,
     songTitle,
     songArtist,
@@ -445,7 +541,7 @@ export function analyzeKiroAudio(effectCtx: EffectContext, bpm = 120): KiroAudio
   };
 }
 
-// ---------- Typography & Layout Helpers ----------
+// ---------- Typography, Caching & Layout Helpers ----------
 
 export const fontDisplay = (weight: number, size: number): string =>
   `${weight} ${Math.max(8, Math.round(size))}px "Space Grotesk", "Inter", "PingFang SC", "Microsoft YaHei", sans-serif`;
@@ -456,11 +552,26 @@ export const fontMono = (size: number, weight = 500): string =>
 export const fontCJK = (weight: number, size: number): string =>
   `${weight} ${Math.max(8, Math.round(size))}px "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif`;
 
-export const fontSerif = (size: number, weight = 600): string =>
-  `${weight} ${Math.max(8, Math.round(size))}px "Playfair Display", "Times New Roman", "Songti SC", Georgia, serif`;
+const textWidthCache = new Map<string, number>();
 
-export const fontHand = (size: number): string =>
-  `italic 700 ${Math.max(10, Math.round(size))}px "Comic Sans MS", "Bradley Hand", "STKaiti", "KaiTi", cursive`;
+export function measureCachedText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  font: string
+): number {
+  const key = `${font}\0${text}`;
+  const cached = textWidthCache.get(key);
+  if (cached !== undefined) return cached;
+  const prevFont = ctx.font;
+  if (prevFont !== font) ctx.font = font;
+  const w = ctx.measureText(text).width;
+  if (prevFont && prevFont !== font) ctx.font = prevFont;
+  if (textWidthCache.size > 2048) {
+    textWidthCache.clear();
+  }
+  textWidthCache.set(key, w);
+  return w;
+}
 
 const ASCII_GLITCH = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#/%<>*+=";
 const CJK_GLITCH = "数据模型声浪律动光谱星海全息信号共振执行节拍";
@@ -508,7 +619,7 @@ export function drawDecodeLabel(
   ctx.fillStyle = col;
   ctx.textAlign = align;
   ctx.textBaseline = "alphabetic";
-  ctx.fillText(decodeGlitchText(str, u, nowSec, seed), px, py);
+  ctx.fillText(u >= 1 ? str : decodeGlitchText(str, u, nowSec, seed), px, py);
   ctx.restore();
 }
 
@@ -529,10 +640,15 @@ export function measureWordChars(
   font: string,
   track: number
 ): { chars: string[]; ws: number[]; total: number } {
-  ctx.font = font;
   const chars = Array.from(str);
-  const ws = chars.map((ch) => ctx.measureText(ch).width);
-  const total = ws.reduce((a, b) => a + b, 0) + track * Math.max(0, ws.length - 1);
+  const ws = new Array<number>(chars.length);
+  let sum = 0;
+  for (let i = 0; i < chars.length; i++) {
+    const w = measureCachedText(ctx, chars[i], font);
+    ws[i] = w;
+    sum += w;
+  }
+  const total = sum + track * Math.max(0, chars.length - 1);
   return { chars, ws, total };
 }
 
@@ -558,6 +674,7 @@ export function drawWord(
   const { chars, ws, total } = measureWordChars(ctx, str, font, track);
   let sx0 = align === "center" ? px - total / 2 : align === "right" ? px - total : px;
   const base = cy + size * 0.36;
+
   ctx.save();
   if (scale !== 1) {
     ctx.translate(px, cy);
@@ -567,35 +684,58 @@ export function drawWord(
   ctx.font = font;
   ctx.textBaseline = "alphabetic";
   ctx.textAlign = "left";
-  const pos: { x: number; w: number }[] = [];
-  chars.forEach((ch, i) => {
+  if (stroke) {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = lw;
+  } else {
+    ctx.fillStyle = col;
+  }
+
+  const pos: { x: number; w: number }[] = new Array(chars.length);
+
+  // Fast single-call path when no per-character reveal, dy, or extra tracking is active
+  if (!reveal && !dy && Math.abs(track) < 0.01) {
+    let cur = sx0;
+    for (let i = 0; i < chars.length; i++) {
+      pos[i] = { x: cur, w: ws[i] };
+      cur += ws[i];
+    }
+    if (stroke) ctx.strokeText(str, sx0, base);
+    else ctx.fillText(str, sx0, base);
+    ctx.restore();
+    return pos;
+  }
+
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
     const u = reveal ? reveal(i) : 1;
-    pos.push({ x: sx0, w: ws[i] });
+    pos[i] = { x: sx0, w: ws[i] };
     if (u > 0) {
-      ctx.save();
+      const yy = dy ? dy(i) : 0;
       if (u < 1) {
+        ctx.save();
         ctx.beginPath();
         ctx.rect(sx0 - 20, cy - size * 0.65, ws[i] + 40, size * 1.3);
         ctx.clip();
-        ctx.translate(0, (1 - u) * size * 1.15);
-      }
-      const yy = dy ? dy(i) : 0;
-      if (stroke) {
-        ctx.strokeStyle = col;
-        ctx.lineWidth = lw;
-        ctx.strokeText(ch, sx0, base + yy);
+        const ty = base + yy + (1 - u) * size * 1.15;
+        if (stroke) ctx.strokeText(ch, sx0, ty);
+        else ctx.fillText(ch, sx0, ty);
+        ctx.restore();
       } else {
-        ctx.fillStyle = col;
-        ctx.fillText(ch, sx0, base + yy);
+        if (stroke) ctx.strokeText(ch, sx0, base + yy);
+        else ctx.fillText(ch, sx0, base + yy);
       }
-      ctx.restore();
     }
     sx0 += ws[i] + track;
-  });
+  }
   ctx.restore();
   return pos;
 }
 
+/**
+ * High-performance 3D extruded typography: measures glyph metrics ONCE instead of
+ * per-extrusion-layer, cutting drawExtrudedWord overhead by >90%.
+ */
 export function drawExtrudedWord(
   ctx: CanvasRenderingContext2D,
   str: string,
@@ -611,19 +751,58 @@ export function drawExtrudedWord(
   track = 10,
   scale = 1
 ): void {
-  const steps = Math.max(1, Math.min(24, Math.round(depth)));
-  for (let k = steps; k >= 1; k--) {
-    drawWord(
-      ctx,
-      str,
-      px + Math.cos(ang) * k * 2.2 * scale,
-      py + Math.sin(ang) * k * 2.2 * scale,
-      font,
-      size,
-      { col: mixHex(backCol, midCol, 1 - k / steps), track, scale }
-    );
+  const steps = Math.max(1, Math.min(20, Math.round(depth)));
+  const { chars, ws, total } = measureWordChars(ctx, str, font, track);
+  const startX = px - total / 2;
+  const base = py + size * 0.36;
+  const cosA = Math.cos(ang) * 2.2 * scale;
+  const sinA = Math.sin(ang) * 2.2 * scale;
+
+  // Precompute character offsets once
+  const charX = new Float32Array(chars.length);
+  let cur = startX;
+  for (let i = 0; i < chars.length; i++) {
+    charX[i] = cur;
+    cur += ws[i] + track;
   }
-  drawWord(ctx, str, px, py, font, size, { col: front, track, scale });
+
+  ctx.save();
+  if (scale !== 1) {
+    ctx.translate(px, py);
+    ctx.scale(scale, scale);
+    ctx.translate(-px, -py);
+  }
+  ctx.font = font;
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left";
+
+  const invScale = scale !== 0 ? 1 / scale : 1;
+  const dxStep = cosA * invScale;
+  const dyStep = sinA * invScale;
+  const useSingle = Math.abs(track) < 0.01;
+
+  for (let k = steps; k >= 1; k--) {
+    ctx.fillStyle = mixHex(backCol, midCol, 1 - k / steps);
+    const ox = dxStep * k;
+    const oy = dyStep * k;
+    if (useSingle) {
+      ctx.fillText(str, startX + ox, base + oy);
+    } else {
+      for (let i = 0; i < chars.length; i++) {
+        ctx.fillText(chars[i], charX[i] + ox, base + oy);
+      }
+    }
+  }
+
+  ctx.fillStyle = front;
+  if (useSingle) {
+    ctx.fillText(str, startX, base);
+  } else {
+    for (let i = 0; i < chars.length; i++) {
+      ctx.fillText(chars[i], charX[i], base);
+    }
+  }
+  ctx.restore();
 }
 
 export function drawRoundedRect(
@@ -644,7 +823,7 @@ export function drawRoundedRect(
   ctx.closePath();
 }
 
-// ---------- Geometric & Spirograph Primitives ----------
+// ---------- Geometric & Spirograph Primitives (Precomputed LUT) ----------
 
 function gcd(a: number, b: number): number {
   return b ? gcd(b, a % b) : a;
@@ -652,6 +831,26 @@ function gcd(a: number, b: number): number {
 
 export function rosetteMetrics(R: number, r: number): { period: number; k: number } {
   return { period: (2 * Math.PI * r) / gcd(R, r), k: (R - r) / r };
+}
+
+const ROSETTE_STEPS = 420;
+const rosetteTableCache = new Map<string, Float32Array>();
+
+function getRosetteUnitPoints(R: number, r: number, d: number): Float32Array {
+  const key = `${R}_${r}_${d}`;
+  const cached = rosetteTableCache.get(key);
+  if (cached) return cached;
+  const { period, k } = rosetteMetrics(R, r);
+  const invNorm = 1 / Math.max(0.001, R - r + d);
+  const pts = new Float32Array((ROSETTE_STEPS + 1) * 2);
+  for (let i = 0; i <= ROSETTE_STEPS; i++) {
+    const th = (i / ROSETTE_STEPS) * period;
+    pts[i * 2] = ((R - r) * Math.cos(th) + d * Math.cos(k * th)) * invNorm;
+    pts[i * 2 + 1] = ((R - r) * Math.sin(th) - d * Math.sin(k * th)) * invNorm;
+  }
+  if (rosetteTableCache.size > 64) rosetteTableCache.clear();
+  rosetteTableCache.set(key, pts);
+  return pts;
 }
 
 export function drawRosette(
@@ -668,11 +867,9 @@ export function drawRosette(
   lw: number,
   alpha = 1
 ): void {
-  const { period, k } = rosetteMetrics(R, r);
-  const steps = 900;
-  const s = scale / (R - r + d);
-  const n = Math.floor(steps * clamp(prog));
-  if (n < 2) return;
+  const n = Math.floor(ROSETTE_STEPS * clamp(prog));
+  if (n < 2 || scale <= 0.5 || alpha <= 0.005) return;
+  const pts = getRosetteUnitPoints(R, r, d);
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.strokeStyle = col;
@@ -680,12 +877,9 @@ export function drawRosette(
   ctx.translate(cx, cy);
   ctx.rotate(rot);
   ctx.beginPath();
-  for (let i = 0; i <= n; i++) {
-    const th = (i / steps) * period;
-    const px = ((R - r) * Math.cos(th) + d * Math.cos(k * th)) * s;
-    const py = ((R - r) * Math.sin(th) - d * Math.sin(k * th)) * s;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
+  ctx.moveTo(pts[0] * scale, pts[1] * scale);
+  for (let i = 1; i <= n; i++) {
+    ctx.lineTo(pts[i * 2] * scale, pts[i * 2 + 1] * scale);
   }
   ctx.stroke();
   ctx.restore();
@@ -766,31 +960,48 @@ export function drawCircularText(
   col: string,
   alpha = 1
 ): void {
-  if (rad < 12 || alpha <= 0.01) return;
+  if (rad < 16 || alpha <= 0.025) return;
+  const unit = Math.max(8, measureCachedText(ctx, str, font));
+  const circ = 2 * Math.PI * rad;
+  const baseChars = Array.from(str);
+  if (baseChars.length === 0) return;
+
+  const maxRepsByGlyphCap = Math.max(1, Math.floor(84 / baseChars.length));
+  const reps = clamp(Math.floor(circ / unit), 1, Math.min(12, maxRepsByGlyphCap));
+  const charWidths = new Float32Array(baseChars.length);
+  let unitSum = 0;
+  for (let i = 0; i < baseChars.length; i++) {
+    const w = measureCachedText(ctx, baseChars[i], font);
+    charWidths[i] = w;
+    unitSum += w;
+  }
+  const totalWidth = Math.max(1, unitSum * reps);
+  const spread = circ / totalWidth;
+
   ctx.save();
   ctx.font = font;
   ctx.fillStyle = col;
   ctx.globalAlpha = alpha;
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
-  const circ = 2 * Math.PI * rad;
-  const unit = Math.max(8, ctx.measureText(str).width);
-  const reps = clamp(Math.floor(circ / unit), 1, 16);
-  const full = str.repeat(reps);
-  const chars = Array.from(full);
-  const fullWidth = Math.max(1, ctx.measureText(full).width);
-  const spread = circ / fullWidth;
+
   let a = a0;
-  for (const ch of chars) {
-    const cw = ctx.measureText(ch).width;
-    const w = cw * spread;
-    a += w / 2 / rad;
-    ctx.save();
-    ctx.translate(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad);
-    ctx.rotate(a + Math.PI / 2);
-    ctx.fillText(ch, -cw / 2, 0);
-    ctx.restore();
-    a += w / 2 / rad;
+  const invRad = 1 / rad;
+  for (let rep = 0; rep < reps; rep++) {
+    for (let i = 0; i < baseChars.length; i++) {
+      const cw = charWidths[i];
+      const halfStep = cw * spread * 0.5 * invRad;
+      a += halfStep;
+      const ch = baseChars[i];
+      if (ch !== " ") {
+        ctx.save();
+        ctx.translate(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad);
+        ctx.rotate(a + Math.PI / 2);
+        ctx.fillText(ch, -cw * 0.5, 0);
+        ctx.restore();
+      }
+      a += halfStep;
+    }
   }
   ctx.restore();
 }
@@ -808,21 +1019,26 @@ export function drawTicks(
   lw = 1.2,
   every = 5
 ): void {
+  if (r <= 1 || alpha <= 0.01) return;
   ctx.save();
   ctx.strokeStyle = col;
   ctx.globalAlpha = alpha;
   ctx.lineWidth = lw;
   ctx.beginPath();
+  const step = (Math.PI * 2) / n;
   for (let i = 0; i < n; i++) {
-    const a = rot + (i / n) * Math.PI * 2;
+    const a = rot + i * step;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
     const l = i % every === 0 ? len * 2 : len;
-    ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
-    ctx.lineTo(cx + Math.cos(a) * (r + l), cy + Math.sin(a) * (r + l));
+    ctx.moveTo(cx + ca * r, cy + sa * r);
+    ctx.lineTo(cx + ca * (r + l), cy + sa * (r + l));
   }
   ctx.stroke();
   ctx.restore();
 }
 
+/** Single-path native dashed ring (replaces 24-42 individual arc draw calls). */
 export function drawDashedRing(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -835,17 +1051,18 @@ export function drawDashedRing(
   seg = 24,
   fill = 0.55
 ): void {
-  if (r <= 1) return;
+  if (r <= 1 || alpha <= 0.01) return;
+  const segLen = (Math.PI * 2 * r) / Math.max(1, seg);
+  const dash = Math.max(1, segLen * clamp(fill, 0.05, 0.95));
+  const gap = Math.max(1, segLen - dash);
   ctx.save();
   ctx.strokeStyle = col;
   ctx.globalAlpha = alpha;
   ctx.lineWidth = lw;
-  for (let i = 0; i < seg; i++) {
-    const a = rot + (i / seg) * Math.PI * 2;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, a, a + ((Math.PI * 2) / seg) * fill);
-    ctx.stroke();
-  }
+  ctx.setLineDash([dash, gap]);
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, rot, rot + Math.PI * 2);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -879,6 +1096,7 @@ export function drawMarkSeal(
   ctx.arc(cx, cy, r * 0.66, Math.PI / 2, Math.PI / 2 + 2 * Math.PI * oE(clamp(u * 1.3 - 0.2)));
   ctx.stroke();
   if (u > 0.2 && r >= 22) {
+    const quantizedSize = Math.max(8, Math.round((r * 0.13) / 2) * 2);
     drawCircularText(
       ctx,
       label,
@@ -886,7 +1104,7 @@ export function drawMarkSeal(
       cy,
       r * 0.83,
       t * 0.6 + spin,
-      fontMono(Math.max(8, r * 0.13)),
+      fontMono(quantizedSize),
       col,
       clamp((u - 0.2) * 2)
     );
@@ -944,16 +1162,18 @@ export function drawBrackets(
   ctx.globalAlpha = alpha;
   ctx.lineWidth = lw;
   ctx.beginPath();
-  for (const [px, py, dx, dy] of [
-    [bx, by, 1, 1],
-    [bx + bw, by, -1, 1],
-    [bx, by + bh, 1, -1],
-    [bx + bw, by + bh, -1, -1],
-  ]) {
-    ctx.moveTo(px + dx * L, py);
-    ctx.lineTo(px, py);
-    ctx.lineTo(px, py + dy * L);
-  }
+  ctx.moveTo(bx + L, by);
+  ctx.lineTo(bx, by);
+  ctx.lineTo(bx, by + L);
+  ctx.moveTo(bx + bw - L, by);
+  ctx.lineTo(bx + bw, by);
+  ctx.lineTo(bx + bw, by + L);
+  ctx.moveTo(bx + L, by + bh);
+  ctx.lineTo(bx, by + bh);
+  ctx.lineTo(bx, by + bh - L);
+  ctx.moveTo(bx + bw - L, by + bh);
+  ctx.lineTo(bx + bw, by + bh);
+  ctx.lineTo(bx + bw, by + bh - L);
   ctx.stroke();
   ctx.restore();
 }
@@ -995,17 +1215,18 @@ export function drawGrid(
   alpha: number,
   off = 0
 ): void {
+  const safeStep = Math.max(12, step);
   ctx.save();
   ctx.strokeStyle = col;
   ctx.globalAlpha = alpha;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  const o = ((off % step) + step) % step;
-  for (let i = -step + o; i <= W; i += step) {
+  const o = ((off % safeStep) + safeStep) % safeStep;
+  for (let i = -safeStep + o; i <= W; i += safeStep) {
     ctx.moveTo(i + 0.5, 0);
     ctx.lineTo(i + 0.5, H);
   }
-  for (let j = 0; j <= H; j += step) {
+  for (let j = 0; j <= H; j += safeStep) {
     ctx.moveTo(0, j + 0.5);
     ctx.lineTo(W, j + 0.5);
   }
@@ -1032,6 +1253,7 @@ export function drawWedge(
   ctx.fill();
 }
 
+/** 3-bucket batched plexus network (3 stroke calls instead of O(N²) individual strokes). */
 export function drawPlexus(
   ctx: CanvasRenderingContext2D,
   pts: [number, number][],
@@ -1039,25 +1261,46 @@ export function drawPlexus(
   col: string,
   alpha: number
 ): void {
+  const n = pts.length;
+  if (n < 2 || alpha <= 0.01 || maxd <= 0) return;
+  const maxdSq = maxd * maxd;
+  const b1 = maxdSq * 0.16; // close (high opacity)
+  const b2 = maxdSq * 0.52; // medium
+
   ctx.save();
   ctx.strokeStyle = col;
   ctx.lineWidth = 0.85;
-  const maxdSq = maxd * maxd;
-  for (let i = 0; i < pts.length; i++) {
-    const [x1, y1] = pts[i];
-    for (let j = i + 1; j < pts.length; j++) {
-      const dx = x1 - pts[j][0];
-      const dy = y1 - pts[j][1];
+
+  // Bucket 0: strong close links; Bucket 1: mid links; Bucket 2: distant gossamer links
+  const buckets: [number, number, number, number][][] = [[], [], []];
+  for (let i = 0; i < n; i++) {
+    const x1 = pts[i][0];
+    const y1 = pts[i][1];
+    for (let j = i + 1; j < n; j++) {
+      const x2 = pts[j][0];
+      const y2 = pts[j][1];
+      const dx = x1 - x2;
+      const dy = y1 - y2;
       const dSq = dx * dx + dy * dy;
       if (dSq < maxdSq) {
-        const d = Math.sqrt(dSq);
-        ctx.globalAlpha = alpha * (1 - d / maxd);
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(pts[j][0], pts[j][1]);
-        ctx.stroke();
+        const bi = dSq < b1 ? 0 : dSq < b2 ? 1 : 2;
+        buckets[bi].push([x1, y1, x2, y2]);
       }
     }
+  }
+
+  const bucketAlphas = [alpha * 0.82, alpha * 0.46, alpha * 0.2];
+  for (let b = 0; b < 3; b++) {
+    const segs = buckets[b];
+    if (segs.length === 0) continue;
+    ctx.globalAlpha = bucketAlphas[b];
+    ctx.beginPath();
+    for (let k = 0; k < segs.length; k++) {
+      const s = segs[k];
+      ctx.moveTo(s[0], s[1]);
+      ctx.lineTo(s[2], s[3]);
+    }
+    ctx.stroke();
   }
   ctx.restore();
 }
@@ -1082,28 +1325,55 @@ export function drawShutterTransition(
   ctx.restore();
 }
 
+/** Fast cached additive 4-point specular anamorphic lens glint sprite. */
+export function drawStarGlint(
+  ctx: CanvasRenderingContext2D,
+  px: number,
+  py: number,
+  radius: number,
+  rot = 0,
+  alpha = 1
+): void {
+  if (radius < 2 || alpha <= 0.01) return;
+  const sprite = getGlintSprite();
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = clamp(alpha);
+  ctx.translate(px, py);
+  if (rot !== 0) ctx.rotate(rot);
+  if (sprite) {
+    ctx.drawImage(sprite, -radius, -radius, radius * 2, radius * 2);
+  } else {
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.25, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 // ---------- 3D & 4D Math + Polyhedra ----------
 
 export type Vec3 = [number, number, number];
 export type Vec4 = [number, number, number, number];
 
-export const rotY = (p: Vec3, a: number): Vec3 => [
-  p[0] * Math.cos(a) + p[2] * Math.sin(a),
-  p[1],
-  -p[0] * Math.sin(a) + p[2] * Math.cos(a),
-];
+export const rotY = (p: Vec3, a: number): Vec3 => {
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return [p[0] * c + p[2] * s, p[1], -p[0] * s + p[2] * c];
+};
 
-export const rotX = (p: Vec3, a: number): Vec3 => [
-  p[0],
-  p[1] * Math.cos(a) - p[2] * Math.sin(a),
-  p[1] * Math.sin(a) + p[2] * Math.cos(a),
-];
+export const rotX = (p: Vec3, a: number): Vec3 => {
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return [p[0], p[1] * c - p[2] * s, p[1] * s + p[2] * c];
+};
 
-export const rotZ = (p: Vec3, a: number): Vec3 => [
-  p[0] * Math.cos(a) - p[1] * Math.sin(a),
-  p[0] * Math.sin(a) + p[1] * Math.cos(a),
-  p[2],
-];
+export const rotZ = (p: Vec3, a: number): Vec3 => {
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return [p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]];
+};
 
 export const proj3D = (p: Vec3, f: number, ox: number, oy: number): [number, number] => {
   const z = Math.max(10, p[2]);
@@ -1161,6 +1431,32 @@ export const TESS: { v: Vec4[]; e: [number, number][] } = (() => {
   return { v, e };
 })();
 
+const CUBE_VERTS: Vec3[] = [
+  [-1, -1, -1],
+  [-1, -1, 1],
+  [-1, 1, -1],
+  [-1, 1, 1],
+  [1, -1, -1],
+  [1, -1, 1],
+  [1, 1, -1],
+  [1, 1, 1],
+];
+
+const CUBE_EDGES: [number, number][] = [
+  [0, 1],
+  [0, 2],
+  [0, 4],
+  [1, 3],
+  [1, 5],
+  [2, 3],
+  [2, 6],
+  [3, 7],
+  [4, 5],
+  [4, 6],
+  [5, 7],
+  [6, 7],
+];
+
 export function drawWirePoly(
   ctx: CanvasRenderingContext2D,
   projected: [number, number][],
@@ -1174,7 +1470,8 @@ export function drawWirePoly(
   ctx.lineWidth = lw;
   ctx.globalAlpha = alpha;
   ctx.beginPath();
-  for (const [i, j] of edges) {
+  for (let k = 0; k < edges.length; k++) {
+    const [i, j] = edges[k];
     ctx.moveTo(projected[i][0], projected[i][1]);
     ctx.lineTo(projected[j][0], projected[j][1]);
   }
@@ -1192,40 +1489,29 @@ export function drawWireCube(
   col: string,
   alpha = 1
 ): void {
-  const v: Vec3[] = [];
-  for (const a of [-1, 1]) {
-    for (const b of [-1, 1]) {
-      for (const c of [-1, 1]) v.push([a, b, c]);
-    }
-  }
-  const P = v.map((p) => {
+  const P: [number, number][] = CUBE_VERTS.map((p) => {
     const q = rotX(rotY(p, ry), rx);
     return proj3D([q[0] * s, q[1] * s, q[2] * s + s * 6], s * 6, cx, cy);
   });
-  ctx.save();
-  ctx.strokeStyle = col;
-  ctx.globalAlpha = alpha;
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  for (let i = 0; i < 8; i++) {
-    for (let j = i + 1; j < 8; j++) {
-      let diff = 0;
-      if (v[i][0] !== v[j][0]) diff++;
-      if (v[i][1] !== v[j][1]) diff++;
-      if (v[i][2] !== v[j][2]) diff++;
-      if (diff === 1) {
-        ctx.moveTo(P[i][0], P[i][1]);
-        ctx.lineTo(P[j][0], P[j][1]);
-      }
-    }
-  }
-  ctx.stroke();
-  ctx.restore();
+  drawWirePoly(ctx, P, CUBE_EDGES, col, 1.2, alpha);
 }
 
+const HEART_LUT = (() => {
+  const pts = new Float32Array(61 * 2);
+  for (let i = 0; i <= 60; i++) {
+    const u = (i / 60) * Math.PI * 2;
+    const su = Math.sin(u);
+    pts[i * 2] = su * su * su;
+    pts[i * 2 + 1] =
+      -(13 * Math.cos(u) - 5 * Math.cos(2 * u) - 2 * Math.cos(3 * u) - Math.cos(4 * u)) / 16;
+  }
+  return pts;
+})();
+
 export function heartPt(u: number): [number, number] {
+  const su = Math.sin(u);
   return [
-    (16 * Math.pow(Math.sin(u), 3)) / 16,
+    su * su * su,
     -(13 * Math.cos(u) - 5 * Math.cos(2 * u) - 2 * Math.cos(3 * u) - Math.cos(4 * u)) / 16,
   ];
 }
@@ -1238,12 +1524,12 @@ export function drawHeart(
   col: string,
   fill = true
 ): void {
+  if (s <= 0.5) return;
   ctx.save();
   ctx.beginPath();
-  for (let i = 0; i <= 60; i++) {
-    const [hx, hy] = heartPt((i / 60) * Math.PI * 2);
-    if (i === 0) ctx.moveTo(cx + hx * s, cy + hy * s);
-    else ctx.lineTo(cx + hx * s, cy + hy * s);
+  ctx.moveTo(cx + HEART_LUT[0] * s, cy + HEART_LUT[1] * s);
+  for (let i = 1; i <= 60; i++) {
+    ctx.lineTo(cx + HEART_LUT[i * 2] * s, cy + HEART_LUT[i * 2 + 1] * s);
   }
   ctx.closePath();
   if (fill) {
@@ -1256,7 +1542,7 @@ export function drawHeart(
   ctx.restore();
 }
 
-// ---------- Shared AE Tech HUD Overlay (render5.js tech()) ----------
+// ---------- Shared AE Tech HUD Overlay ----------
 
 export interface TechHudTarget {
   x: number;
@@ -1266,8 +1552,7 @@ export interface TechHudTarget {
 
 /**
  * Compute comfortable top safe inset for corner HUD typography so the VisualizationView
- * top header controls (close button, effect pill switcher, settings/record/fullscreen buttons)
- * never obscure key HUD labels while the pointer is active.
+ * top header controls never obscure key HUD labels while the pointer is active.
  */
 export function getKiroHudTopInset(H: number, sc: number, compactFallback = 28): number {
   if (H < 520) return compactFallback * sc;
@@ -1284,18 +1569,23 @@ export function drawKiroTechHUD(
   sceneLabel: string,
   dark: boolean,
   hudDetail = 1,
-  showTopRuler = true
+  showTopRuler = true,
+  letterboxInset = 0
 ): void {
   if (hudDetail <= 0.05) return;
   const sc = clamp(Math.min(W / 1920, H / 1080), 0.55, 1.25);
   const m = 34 * sc;
-  const topY = getKiroHudTopInset(H, sc, 34);
+  const lbPad = Math.max(0, letterboxInset);
+  const topY = Math.max(getKiroHudTopInset(H, sc, 34), lbPad > 0 ? lbPad + 16 * sc : 0);
+  const botM = lbPad > 0 ? lbPad + 18 * sc : m;
+  const hd = clamp(hudDetail);
+
   ctx.save();
   ctx.fillStyle = fg;
   ctx.strokeStyle = fg;
 
-  // Top-left title & top-right timecode (respects top UI safe zone)
-  ctx.globalAlpha = 0.82 * clamp(hudDetail);
+  // Top-left title & top-right timecode (respects top UI safe zone & letterbox)
+  ctx.globalAlpha = 0.84 * hd;
   ctx.font = fontMono(14 * sc, 600);
   ctx.textBaseline = "top";
   ctx.textAlign = "left";
@@ -1309,73 +1599,84 @@ export function drawKiroTechHUD(
   ctx.fillText(`TC 00:${mm2}:${ss}:${ff}`, W - m, topY);
 
   ctx.font = fontMono(11 * sc);
-  ctx.globalAlpha = 0.55 * clamp(hudDetail);
+  ctx.globalAlpha = 0.56 * hd;
   ctx.fillText(
     `RMS ${audio.rms.toFixed(3)}  /  BAR ${String(audio.barIdx + 1).padStart(2, "0")}.${audio.beatInBar + 1}`,
     W - m,
     topY + 20 * sc
   );
 
-  // Bottom labels + 4-beat step sequencer
+  // Bottom labels + 4-beat step sequencer (positioned cleanly above letterbox bars)
   ctx.font = fontMono(14 * sc, 600);
-  ctx.globalAlpha = 0.82 * clamp(hudDetail);
+  ctx.globalAlpha = 0.84 * hd;
   ctx.textBaseline = "bottom";
-  ctx.fillText(sceneLabel, W - m, H - m);
+  ctx.fillText(sceneLabel, W - m, H - botM);
   ctx.textAlign = "left";
-  ctx.fillText(`${Math.round(audio.bpm)} BPM  —  4/4`, m, H - m);
+  ctx.fillText(`${Math.round(audio.bpm)} BPM  —  4/4`, m, H - botM);
+  ctx.lineWidth = 1.2;
   for (let i = 0; i < 4; i++) {
-    ctx.lineWidth = 1.2;
     const bx = m + 190 * sc + i * 16 * sc;
-    const by = H - m - 12 * sc;
+    const by = H - botM - 12 * sc;
     ctx.strokeRect(bx, by, 9 * sc, 9 * sc);
     if (i === audio.beatInBar) ctx.fillRect(bx, by, 9 * sc, 9 * sc);
   }
 
-  // Corner viewfinder brackets
+  // Batched corner viewfinder brackets (single stroke call, framed inside active cinema aperture)
   ctx.lineWidth = 1.5;
   const L = 20 * sc;
   const mm = 20 * sc;
-  for (const [px, py, dx, dy] of [
-    [mm, mm, 1, 1],
-    [W - mm, mm, -1, 1],
-    [mm, H - mm, 1, -1],
-    [W - mm, H - mm, -1, -1],
-  ]) {
-    ctx.beginPath();
-    ctx.moveTo(px + dx * L, py);
-    ctx.lineTo(px, py);
-    ctx.lineTo(px, py + dy * L);
-    ctx.stroke();
-  }
+  const mmY = lbPad > 0 ? lbPad + 10 * sc : mm;
+  ctx.beginPath();
+  ctx.moveTo(mm + L, mmY);
+  ctx.lineTo(mm, mmY);
+  ctx.lineTo(mm, mmY + L);
+  ctx.moveTo(W - mm - L, mmY);
+  ctx.lineTo(W - mm, mmY);
+  ctx.lineTo(W - mm, mmY + L);
+  ctx.moveTo(mm + L, H - mmY);
+  ctx.lineTo(mm, H - mmY);
+  ctx.lineTo(mm, H - mmY - L);
+  ctx.moveTo(W - mm - L, H - mmY);
+  ctx.lineTo(W - mm, H - mmY);
+  ctx.lineTo(W - mm, H - mmY - L);
+  ctx.stroke();
 
-  // 48-bar live spectrum (bottom-right)
-  ctx.globalAlpha = 0.78 * clamp(hudDetail);
+  // 48-bar live spectrum with floating broadcast peak-hold caps (bottom-right)
   const barStep = 5.5 * sc;
+  const barW = Math.max(2, 3.4 * sc);
   const sx0 = W - m - 48 * barStep;
-  const sy0 = H - m - 28 * sc;
+  const sy0 = H - botM - 28 * sc;
+  ctx.globalAlpha = 0.24 * hd;
+  ctx.fillRect(sx0, sy0 + 1, 48 * barStep - 2 * sc, 1);
+
+  ctx.globalAlpha = 0.72 * hd;
   for (let i = 0; i < 48; i++) {
     const bh = (2 + audio.spec[i] * 38) * sc;
-    ctx.fillRect(sx0 + i * barStep, sy0 - bh, Math.max(2, 3.5 * sc), bh);
+    ctx.fillRect(sx0 + i * barStep, sy0 - bh, barW, bh);
+  }
+  ctx.globalAlpha = 0.94 * hd;
+  for (let i = 0; i < 48; i++) {
+    const pkH = (4 + audio.specPeaks[i] * 38) * sc;
+    ctx.fillRect(sx0 + i * barStep, sy0 - pkH - 2 * sc, barW, Math.max(1.5, 1.8 * sc));
   }
 
   // Live oscilloscope (bottom-left)
-  ctx.globalAlpha = 0.7 * clamp(hudDetail);
-  ctx.lineWidth = 1.2;
+  ctx.globalAlpha = 0.74 * hd;
+  ctx.lineWidth = 1.25;
   ctx.beginPath();
   const waveW = 240 * sc;
-  const waveY = H - m - 44 * sc;
-  for (let i = 0; i < 160; i++) {
+  const waveY = H - botM - 44 * sc;
+  for (let i = 0; i < 160; i += 2) {
     const px = m + (i / 159) * waveW;
     const py = waveY + audio.wave[i] * 18 * sc;
     if (i === 0) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
   }
   ctx.stroke();
-  ctx.globalAlpha = 0.28 * clamp(hudDetail);
+  ctx.globalAlpha = 0.28 * hd;
   ctx.fillRect(m, waveY, waveW, 1);
 
   if (hudDetail >= 0.7) {
-    // Top scrolling ruler (skipped when a top chapter strip occupies the center header band)
     if (showTopRuler) {
       ctx.globalAlpha = 0.32;
       ctx.lineWidth = 1;
@@ -1392,14 +1693,14 @@ export function drawKiroTechHUD(
     }
 
     // Hex data stream column (right margin)
-    ctx.globalAlpha = 0.36;
+    ctx.globalAlpha = 0.34;
     ctx.font = fontMono(10 * sc);
     ctx.textAlign = "right";
     ctx.textBaseline = "alphabetic";
     const rowStep = 20 * sc;
     const scroll = (audio.t * 36) % rowStep;
     const baseIdx = Math.floor((audio.t * 36) / rowStep);
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 10; i++) {
       const n = baseIdx + i;
       const hex = Math.floor(hash(n) * 0xffffff)
         .toString(16)
@@ -1408,14 +1709,14 @@ export function drawKiroTechHUD(
       ctx.fillText(
         `${hex}  ${String(n % 1000).padStart(3, "0")}`,
         W - m,
-        H * 0.3 + i * rowStep - scroll
+        H * 0.32 + i * rowStep - scroll
       );
     }
 
     // Per-bar horizontal scanline
     const sp = ((audio.beatIdx % 4) + audio.beatPhase) / 4;
     const sy = sp * H;
-    ctx.globalAlpha = dark ? 0.2 : 0.16;
+    ctx.globalAlpha = dark ? 0.18 : 0.14;
     ctx.fillRect(0, sy, W, 1);
     ctx.textAlign = "left";
     ctx.font = fontMono(10 * sc);
@@ -1427,7 +1728,7 @@ export function drawKiroTechHUD(
   // Dynamic beat-locking tracking reticle
   if (tgt && hudDetail >= 0.5) {
     const lock = oE(clamp(audio.beatPhase / 0.35));
-    const r = tgt.r * lerp(1.38, 1, lock);
+    const r = tgt.r * lerp(1.32, 1, lock);
     drawBrackets(ctx, tgt.x - r, tgt.y - r * 0.62, r * 2, r * 1.24, 16 * sc, fg, 0.72, 1.5);
     drawDashedRing(
       ctx,
@@ -1464,81 +1765,7 @@ export function drawKiroTechHUD(
   }
 }
 
-// ---------- 2D Glitch & Post-Processing Pipeline ----------
-
-export function applyPixelDrag(
-  ctx: CanvasRenderingContext2D,
-  snap: HTMLCanvasElement,
-  W: number,
-  H: number,
-  amt: number,
-  seed: number,
-  opt: { y0?: number; y1?: number; dir?: number; th?: number; cx?: number; spread?: number } = {}
-): void {
-  if (amt <= 0.01 || W <= 0 || H <= 0) return;
-  const r = createRng(seed);
-  const y0 = opt.y0 ?? 0;
-  const y1 = opt.y1 ?? H;
-  const dir = opt.dir ?? 1;
-  const th = opt.th ?? 0.42;
-  const cx = opt.cx ?? W / 2;
-  const spread = opt.spread ?? W * 0.48;
-  const sx = snap.width / W;
-  const sy = snap.height / H;
-  for (let y = y0; y < y1; ) {
-    const bh = 2 + Math.floor(r() * 7);
-    const n = fbm(y * 0.006 + seed, seed * 0.3, 3);
-    if (n > th) {
-      const x0 = clamp(cx + (fbm(y * 0.01, seed + 4, 3) - 0.5) * spread, 2, W - 4);
-      const len = amt * W * (0.15 + 0.85 * r());
-      const srcX = x0 * sx;
-      const srcY = y * sy;
-      const srcW = Math.max(1, 2 * sx);
-      const srcH = Math.max(1, bh * sy);
-      if (dir > 0) {
-        ctx.drawImage(snap, srcX, srcY, srcW, srcH, x0, y, len, bh);
-      } else {
-        ctx.drawImage(snap, srcX, srcY, srcW, srcH, x0 - len, y, len, bh);
-      }
-    }
-    y += bh;
-  }
-}
-
-export function applyVerticalDrag(
-  ctx: CanvasRenderingContext2D,
-  snap: HTMLCanvasElement,
-  W: number,
-  H: number,
-  amt: number,
-  seed: number,
-  x0: number,
-  x1: number,
-  ys: number
-): void {
-  if (amt <= 0.01 || W <= 0 || H <= 0) return;
-  const r = createRng(seed);
-  const sx = snap.width / W;
-  const sy = snap.height / H;
-  for (let x = Math.max(0, x0); x < Math.min(W - 2, x1); ) {
-    const bw = 2 + Math.floor(r() * 6);
-    const y = clamp(ys + (fbm(x * 0.01, seed, 3) - 0.5) * (H * 0.16), 2, H - 4);
-    if (r() < 0.7) {
-      ctx.drawImage(
-        snap,
-        x * sx,
-        y * sy,
-        Math.max(1, bw * sx),
-        Math.max(1, 2 * sy),
-        x,
-        y,
-        bw,
-        amt * H * 0.48 * (0.2 + r())
-      );
-    }
-    x += bw;
-  }
-}
+// ---------- High-Performance 2D Glitch & Post-Processing Pipeline ----------
 
 export function applySliceShift(
   ctx: CanvasRenderingContext2D,
@@ -1553,39 +1780,21 @@ export function applySliceShift(
   if (amt <= 1 || W <= 0 || H <= 0) return;
   const r = createRng(seed);
   const sy = snap.height / H;
-  for (let i = 0; i < n; i++) {
+  const count = Math.min(10, Math.max(1, Math.round(n)));
+  for (let i = 0; i < count; i++) {
     const y = r() * H;
-    const hh = 5 + r() * (H * 0.065);
+    const hh = 5 + r() * (H * 0.06);
     const dx = (r() - 0.5) * amt;
     ctx.drawImage(snap, 0, y * sy, snap.width, Math.max(1, hh * sy), dx, y, W, hh);
-    if (withDiffFlash && r() > 0.72) {
+    if (withDiffFlash && r() > 0.74) {
       ctx.save();
       ctx.globalCompositeOperation = "difference";
       ctx.fillStyle = KIRO_WHITE;
-      ctx.globalAlpha = 0.85;
-      ctx.fillRect(dx * 0.5, y, W, hh * 0.3);
+      ctx.globalAlpha = 0.78;
+      ctx.fillRect(dx * 0.5, y, W, hh * 0.28);
       ctx.restore();
     }
   }
-}
-
-export function applyDuotone(
-  ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
-  col = "#1838ff",
-  alpha = 1
-): void {
-  if (alpha <= 0.01) return;
-  ctx.save();
-  ctx.globalAlpha = clamp(alpha);
-  ctx.globalCompositeOperation = "saturation";
-  ctx.fillStyle = "#808080";
-  ctx.fillRect(0, 0, W, H);
-  ctx.globalCompositeOperation = "color";
-  ctx.fillStyle = col;
-  ctx.fillRect(0, 0, W, H);
-  ctx.restore();
 }
 
 export interface KiroPostFXOptions {
@@ -1606,6 +1815,7 @@ export interface KiroPostFXOptions {
 
 let cachedBloomBuf: HTMLCanvasElement | null = null;
 let cachedChromaBuf: HTMLCanvasElement | null = null;
+let cachedStageDownBuf: HTMLCanvasElement | null = null;
 
 export function applyKiroPostFX(
   targetCtx: CanvasRenderingContext2D,
@@ -1630,23 +1840,38 @@ export function applyKiroPostFX(
     frameIdx = 0,
   } = opts;
 
-  const ox = shakePx > 0.1 ? (hash(frameIdx * 1.73) - 0.5) * shakePx * 2 : 0;
-  const oy = shakePx > 0.1 ? (hash(frameIdx * 2.31 + 5) - 0.5) * shakePx * 2 : 0;
+  // Smooth harmonic impact shake (cinematic damped camera tremor rather than jarring white-noise jump)
+  const ft = frameIdx * (1 / 60);
+  const clampedShake = Math.min(18, shakePx);
+  const ox =
+    clampedShake > 0.15
+      ? (Math.sin(ft * 47.3) * 0.65 + Math.cos(ft * 83.1) * 0.35) * clampedShake
+      : 0;
+  const oy =
+    clampedShake > 0.15
+      ? (Math.cos(ft * 53.7) * 0.65 + Math.sin(ft * 71.9) * 0.35) * clampedShake
+      : 0;
 
-  // Base image with camera shake + zoom kick
+  // Guarantee full-bleed overscan so camera shake NEVER exposes stale edge trails
+  const maxShakeAxis = Math.max(Math.abs(ox), Math.abs(oy));
+  const minOverscan =
+    maxShakeAxis > 0.1 ? 1 + (maxShakeAxis * 2 + 2) / Math.max(1, Math.min(W, H)) : 1;
+  const effectiveZoom = Math.max(zoomKick, minOverscan);
+
+  // Base image with camera shake + seamless overscan zoom kick
   targetCtx.save();
   targetCtx.translate(W / 2 + ox, H / 2 + oy);
-  targetCtx.scale(zoomKick, zoomKick);
+  targetCtx.scale(effectiveZoom, effectiveZoom);
   targetCtx.drawImage(stageCanvas, -W / 2, -H / 2, W, H);
 
-  // Radial zoom blur taps (fast 5-tap approximation of 14-tap shader)
-  if (zoomBlur > 0.01) {
+  // Radial zoom blur taps (fast 3-tap approximation)
+  if (zoomBlur > 0.015) {
     targetCtx.globalCompositeOperation = "screen";
-    const taps = 5;
+    const taps = 3;
     for (let i = 1; i <= taps; i++) {
       const f = i / taps;
-      const sc = 1 + zoomBlur * f * 0.18;
-      targetCtx.globalAlpha = (1 - f) * 0.2 * clamp(zoomBlur * 2.4);
+      const sc = 1 + zoomBlur * f * 0.16;
+      targetCtx.globalAlpha = (1 - f * 0.75) * 0.18 * clamp(zoomBlur * 2.2);
       targetCtx.save();
       targetCtx.scale(sc, sc);
       targetCtx.drawImage(stageCanvas, -W / 2, -H / 2, W, H);
@@ -1656,10 +1881,31 @@ export function applyKiroPostFX(
     targetCtx.globalAlpha = 1;
   }
 
-  // Soft downsampled highlight bloom (quarter-res GPU-bilinear blur avoids harsh line doubling)
-  if (bloomAlpha > 0.01) {
-    const bw = Math.max(32, Math.round(W * 0.22));
-    const bh = Math.max(18, Math.round(H * 0.22));
+  const doBloom = bloomAlpha > 0.02;
+  const chromaAlpha = clamp((Math.min(12, chromaPx) - 2.2) / 22, 0, 0.28);
+  const doChroma = chromaAlpha > 0.008;
+
+  // Single shared downsampled stage copy feeds both bloom & chromatic aberration (cuts GPU blits in half)
+  let sharedDown: HTMLCanvasElement | null = null;
+  if (doBloom || doChroma) {
+    const dw = Math.max(64, Math.min(480, Math.round(W * 0.35)));
+    const dh = Math.max(36, Math.min(270, Math.round(H * 0.35)));
+    const downOff = ensureOffscreen(cachedStageDownBuf, dw, dh);
+    if (downOff) {
+      cachedStageDownBuf = downOff.canvas;
+      const dx = downOff.ctx;
+      dx.setTransform(1, 0, 0, 1, 0, 0);
+      dx.globalCompositeOperation = "source-over";
+      dx.globalAlpha = 1;
+      dx.drawImage(stageCanvas, 0, 0, dw, dh);
+      sharedDown = downOff.canvas;
+    }
+  }
+
+  // Soft downsampled highlight bloom (uses shared downsampled stage -> quarter-res glow)
+  if (doBloom && sharedDown) {
+    const bw = Math.max(32, Math.min(240, Math.round(W * 0.16)));
+    const bh = Math.max(18, Math.min(135, Math.round(H * 0.16)));
     const bloomOff = ensureOffscreen(cachedBloomBuf, bw, bh);
     if (bloomOff) {
       cachedBloomBuf = bloomOff.canvas;
@@ -1667,26 +1913,25 @@ export function applyKiroPostFX(
       bx.setTransform(1, 0, 0, 1, 0, 0);
       bx.globalCompositeOperation = "source-over";
       bx.globalAlpha = 1;
-      bx.clearRect(0, 0, bw, bh);
-      bx.drawImage(stageCanvas, 0, 0, bw, bh);
-      // Dark-crush pass so only bright highlights bloom (prevents washing out bright skies)
+      bx.drawImage(sharedDown, 0, 0, bw, bh);
+      // Dark-crush pass so only luminous highlights bloom cleanly
       bx.globalCompositeOperation = "multiply";
       bx.drawImage(bloomOff.canvas, 0, 0, bw, bh);
       bx.globalCompositeOperation = "source-over";
 
       targetCtx.save();
       targetCtx.globalCompositeOperation = "screen";
-      targetCtx.globalAlpha = clamp(bloomAlpha * 0.85, 0, 0.42);
+      targetCtx.globalAlpha = clamp(bloomAlpha * 0.85, 0, 0.38);
       targetCtx.drawImage(bloomOff.canvas, -W / 2, -H / 2, W, H);
       targetCtx.restore();
     }
   }
 
-  // True Red / Cyan RGB chromatic aberration split (half-res tinted channel buffer)
-  if (chromaPx > 1.2) {
-    const d = Math.min(14, chromaPx);
-    const cw = Math.max(64, Math.round(W * 0.5));
-    const ch = Math.max(36, Math.round(H * 0.5));
+  // Smooth, pop-free Red / Cyan RGB chromatic aberration split on beat peaks (reuses sharedDown)
+  if (doChroma && sharedDown) {
+    const d = Math.min(12, chromaPx);
+    const cw = sharedDown.width;
+    const ch = sharedDown.height;
     const chromaOff = ensureOffscreen(cachedChromaBuf, cw, ch);
     if (chromaOff) {
       cachedChromaBuf = chromaOff.canvas;
@@ -1695,8 +1940,7 @@ export function applyKiroPostFX(
         cx2.setTransform(1, 0, 0, 1, 0, 0);
         cx2.globalCompositeOperation = "source-over";
         cx2.globalAlpha = 1;
-        cx2.clearRect(0, 0, cw, ch);
-        cx2.drawImage(stageCanvas, 0, 0, cw, ch);
+        cx2.drawImage(sharedDown!, 0, 0, cw, ch);
         cx2.globalCompositeOperation = "multiply";
         cx2.fillStyle = tintHex;
         cx2.fillRect(0, 0, cw, ch);
@@ -1707,7 +1951,7 @@ export function applyKiroPostFX(
 
       targetCtx.save();
       targetCtx.globalCompositeOperation = "screen";
-      targetCtx.globalAlpha = clamp(d / 24, 0.12, 0.36);
+      targetCtx.globalAlpha = chromaAlpha;
       tintComposite("#ff2442", d);
       tintComposite("#00e5ff", -d);
       targetCtx.restore();
@@ -1729,723 +1973,59 @@ export function applyKiroPostFX(
     );
   }
 
-  // Film grain
+  // Crisp 1:1 tiled 35mm film grain via GPU CanvasPattern (safe drawImage fallback)
   if (grain > 0.005) {
-    const gt = getGrainTile(frameIdx);
-    if (gt) {
+    const gp = getGrainPattern(targetCtx, frameIdx);
+    if (gp) {
+      const gx = (frameIdx * 73) & 255;
+      const gy = (frameIdx * 41) & 255;
       targetCtx.save();
-      targetCtx.globalCompositeOperation = "overlay";
-      targetCtx.globalAlpha = clamp(grain, 0, 0.25);
-      targetCtx.drawImage(gt, 0, 0, W, H);
+      targetCtx.globalAlpha = clamp(grain * 0.72, 0, 0.14);
+      targetCtx.translate(-gx, -gy);
+      targetCtx.fillStyle = gp;
+      targetCtx.fillRect(gx, gy, W, H);
       targetCtx.restore();
+    } else {
+      const gt = getGrainTile(frameIdx);
+      if (gt) {
+        targetCtx.save();
+        targetCtx.globalAlpha = clamp(grain * 0.72, 0, 0.14);
+        targetCtx.drawImage(gt, 0, 0, W, H);
+        targetCtx.restore();
+      }
     }
   }
 
-  // Cinematic vignette
+  // Pre-baked radial vignette mask (zero per-frame radial gradient allocation)
   if (vignette > 0.01) {
-    const vg = targetCtx.createRadialGradient(
-      W / 2,
-      H / 2,
-      Math.min(W, H) * 0.42,
-      W / 2,
-      H / 2,
-      Math.max(W, H) * 0.78
-    );
-    vg.addColorStop(0, "rgba(0,0,0,0)");
-    vg.addColorStop(1, `rgba(0,0,0,${clamp(vignette, 0, 0.85)})`);
-    targetCtx.fillStyle = vg;
-    targetCtx.fillRect(0, 0, W, H);
+    const vm = getVignetteMask();
+    if (vm) {
+      targetCtx.save();
+      targetCtx.globalAlpha = clamp(vignette, 0, 0.85);
+      targetCtx.drawImage(vm, 0, 0, W, H);
+      targetCtx.restore();
+    } else {
+      const vg = targetCtx.createRadialGradient(
+        W / 2,
+        H / 2,
+        Math.min(W, H) * 0.42,
+        W / 2,
+        H / 2,
+        Math.max(W, H) * 0.78
+      );
+      vg.addColorStop(0, "rgba(0,0,0,0)");
+      vg.addColorStop(1, `rgba(0,0,0,${clamp(vignette, 0, 0.85)})`);
+      targetCtx.fillStyle = vg;
+      targetCtx.fillRect(0, 0, W, H);
+    }
   }
 
   // Beat flash
   if (flash > 0.01) {
     targetCtx.save();
     targetCtx.fillStyle = flashColor;
-    targetCtx.globalAlpha = clamp(flash, 0, 0.92);
+    targetCtx.globalAlpha = clamp(flash, 0, 0.85);
     targetCtx.fillRect(0, 0, W, H);
     targetCtx.restore();
   }
-}
-
-// ---------- Tapered Tribal Chrome Blade Engine (kiro-3d-logo + kjstar-cosmic-vj) ----------
-
-export interface BladeDef {
-  p: [[number, number], [number, number], [number, number], [number, number]];
-  w: number;
-  a: number;
-  b: number;
-}
-
-const SKEW = 0.28;
-
-function bezier2D(p: BladeDef["p"], s: number): [number, number] {
-  const u = 1 - s;
-  return [
-    u * u * u * p[0][0] + 3 * u * u * s * p[1][0] + 3 * u * s * s * p[2][0] + s * s * s * p[3][0],
-    u * u * u * p[0][1] + 3 * u * u * s * p[1][1] + 3 * u * s * s * p[2][1] + s * s * s * p[3][1],
-  ];
-}
-
-export function skewBladePt(q: [number, number]): [number, number] {
-  return [q[0] + SKEW * (0.5 - q[1]), q[1]];
-}
-
-export function buildBladePolygon(bl: BladeDef, n = 36): [number, number][] {
-  const L: [number, number][] = [];
-  const R: [number, number][] = [];
-  const mx = Math.pow(bl.a / (bl.a + bl.b), bl.a) * Math.pow(bl.b / (bl.a + bl.b), bl.b);
-  for (let i = 0; i <= n; i++) {
-    const s = i / n;
-    const q = bezier2D(bl.p, s);
-    const q2 = bezier2D(bl.p, Math.min(1, s + 1e-3));
-    const q1 = bezier2D(bl.p, Math.max(0, s - 1e-3));
-    let tx = q2[0] - q1[0];
-    let ty = q2[1] - q1[1];
-    const l = Math.hypot(tx, ty) || 1;
-    tx /= l;
-    ty /= l;
-    const w = (bl.w * Math.pow(s, bl.a) * Math.pow(1 - s, bl.b)) / mx / 2;
-    L.push(skewBladePt([q[0] - ty * w, q[1] + tx * w]));
-    R.push(skewBladePt([q[0] + ty * w, q[1] - tx * w]));
-  }
-  return L.concat(R.reverse());
-}
-
-export function buildStarPolygon(
-  c: [number, number],
-  r: number,
-  k = 4,
-  ratio = 0.15
-): [number, number][] {
-  const P: [number, number][] = [];
-  for (let i = 0; i < k * 2; i++) {
-    const a = -Math.PI / 2 + (i * Math.PI) / k;
-    const rr = i % 2 ? r * ratio : r * (i % 4 === 0 ? 1.28 : 0.66);
-    P.push(skewBladePt([c[0] + Math.cos(a) * rr, c[1] + Math.sin(a) * rr]));
-  }
-  return P;
-}
-
-// Authentic KIRO tribal blades from kiro-3d-logo/logo.js
-export const KIRO_TRIBAL_BLADES: BladeDef[] = [
-  // K
-  {
-    p: [
-      [0.3, -0.24],
-      [0.2, 0.3],
-      [0.12, 0.74],
-      [-0.04, 1.18],
-    ],
-    w: 0.31,
-    a: 0.9,
-    b: 0.9,
-  },
-  {
-    p: [
-      [0.12, 0.7],
-      [0.4, 0.52],
-      [0.66, 0.3],
-      [0.98, -0.32],
-    ],
-    w: 0.25,
-    a: 0.7,
-    b: 1.2,
-  },
-  {
-    p: [
-      [0.2, 0.48],
-      [0.44, 0.62],
-      [0.58, 1.0],
-      [1.04, 1.1],
-    ],
-    w: 0.26,
-    a: 0.7,
-    b: 1.0,
-  },
-  {
-    p: [
-      [0.22, 0.12],
-      [0.05, 0.02],
-      [-0.1, -0.02],
-      [-0.32, 0.08],
-    ],
-    w: 0.12,
-    a: 0.6,
-    b: 1.4,
-  },
-  {
-    p: [
-      [0.54, 0.4],
-      [0.64, 0.22],
-      [0.7, 0.06],
-      [0.68, -0.14],
-    ],
-    w: 0.1,
-    a: 0.6,
-    b: 1.4,
-  },
-  {
-    p: [
-      [0.3, 0.86],
-      [0.16, 0.96],
-      [0.02, 1.02],
-      [-0.18, 1.0],
-    ],
-    w: 0.08,
-    a: 0.6,
-    b: 1.4,
-  },
-  // I
-  {
-    p: [
-      [1.24, 0.1],
-      [1.15, 0.48],
-      [1.08, 0.82],
-      [0.96, 1.18],
-    ],
-    w: 0.28,
-    a: 0.85,
-    b: 0.9,
-  },
-  // R
-  {
-    p: [
-      [1.7, -0.16],
-      [1.61, 0.4],
-      [1.54, 0.78],
-      [1.4, 1.18],
-    ],
-    w: 0.29,
-    a: 0.85,
-    b: 0.9,
-  },
-  {
-    p: [
-      [1.6, 0.08],
-      [2.22, -0.2],
-      [2.34, 0.5],
-      [1.62, 0.6],
-    ],
-    w: 0.27,
-    a: 0.6,
-    b: 0.6,
-  },
-  {
-    p: [
-      [1.7, 0.52],
-      [1.94, 0.66],
-      [2.02, 1.1],
-      [2.6, 1.1],
-    ],
-    w: 0.25,
-    a: 0.7,
-    b: 0.9,
-  },
-  {
-    p: [
-      [2.28, 1.1],
-      [2.9, 1.12],
-      [3.4, 1.02],
-      [4.02, 0.76],
-    ],
-    w: 0.14,
-    a: 0.5,
-    b: 1.3,
-  },
-  {
-    p: [
-      [1.92, 0.0],
-      [2.04, -0.1],
-      [2.16, -0.24],
-      [2.26, -0.46],
-    ],
-    w: 0.1,
-    a: 0.6,
-    b: 1.4,
-  },
-  // O
-  {
-    p: [
-      [3.22, 0.02],
-      [2.48, -0.1],
-      [2.34, 1.1],
-      [3.0, 1.05],
-    ],
-    w: 0.31,
-    a: 0.6,
-    b: 0.6,
-  },
-  {
-    p: [
-      [2.78, 1.06],
-      [3.54, 1.08],
-      [3.58, -0.05],
-      [3.0, -0.03],
-    ],
-    w: 0.21,
-    a: 0.6,
-    b: 0.6,
-  },
-  {
-    p: [
-      [3.24, 0.14],
-      [3.5, -0.06],
-      [3.66, -0.26],
-      [3.98, -0.46],
-    ],
-    w: 0.18,
-    a: 0.5,
-    b: 1.3,
-  },
-  {
-    p: [
-      [3.38, 0.4],
-      [3.64, 0.32],
-      [3.82, 0.18],
-      [4.08, -0.04],
-    ],
-    w: 0.13,
-    a: 0.5,
-    b: 1.3,
-  },
-  {
-    p: [
-      [2.58, 0.9],
-      [2.46, 1.0],
-      [2.36, 1.1],
-      [2.2, 1.3],
-    ],
-    w: 0.1,
-    a: 0.6,
-    b: 1.4,
-  },
-];
-
-// Authentic KJSTAR cosmic blades from kjstar-cosmic-vj/logo.js
-function shiftBlades(list: BladeDef[], dx: number): BladeDef[] {
-  return list.map((b) => ({
-    ...b,
-    p: b.p.map(([x, y]) => [x + dx, y] as [number, number]) as BladeDef["p"],
-  }));
-}
-
-export const COSMIC_TRIBAL_BLADES: BladeDef[] = [
-  ...KIRO_TRIBAL_BLADES.slice(0, 5),
-  // J
-  {
-    p: [
-      [1.8, -0.22],
-      [1.72, 0.3],
-      [1.66, 0.7],
-      [1.52, 1.0],
-    ],
-    w: 0.29,
-    a: 0.85,
-    b: 0.45,
-  },
-  {
-    p: [
-      [1.6, 0.82],
-      [1.48, 1.3],
-      [1.0, 1.3],
-      [0.96, 0.84],
-    ],
-    w: 0.25,
-    a: 0.45,
-    b: 1.25,
-  },
-  {
-    p: [
-      [1.48, 0.04],
-      [1.66, -0.02],
-      [1.86, -0.06],
-      [2.12, -0.02],
-    ],
-    w: 0.1,
-    a: 0.6,
-    b: 1.4,
-  },
-  // S
-  {
-    p: [
-      [2.78, -0.1],
-      [2.16, -0.2],
-      [1.98, 0.4],
-      [2.38, 0.52],
-    ],
-    w: 0.26,
-    a: 1.3,
-    b: 0.6,
-  },
-  {
-    p: [
-      [2.26, 0.46],
-      [2.88, 0.6],
-      [2.74, 1.24],
-      [1.9, 1.1],
-    ],
-    w: 0.27,
-    a: 0.6,
-    b: 1.2,
-  },
-  {
-    p: [
-      [2.7, -0.06],
-      [2.84, -0.12],
-      [2.96, -0.22],
-      [3.06, -0.4],
-    ],
-    w: 0.09,
-    a: 0.6,
-    b: 1.4,
-  },
-  // T
-  {
-    p: [
-      [2.92, 0.1],
-      [3.3, -0.02],
-      [3.7, -0.08],
-      [4.1, -0.2],
-    ],
-    w: 0.2,
-    a: 0.6,
-    b: 1.2,
-  },
-  {
-    p: [
-      [3.5, -0.12],
-      [3.42, 0.4],
-      [3.36, 0.8],
-      [3.2, 1.18],
-    ],
-    w: 0.28,
-    a: 0.8,
-    b: 0.9,
-  },
-  // A
-  {
-    p: [
-      [3.7, 1.18],
-      [3.98, 0.7],
-      [4.22, 0.25],
-      [4.46, -0.14],
-    ],
-    w: 0.28,
-    a: 0.9,
-    b: 0.9,
-  },
-  {
-    p: [
-      [4.42, -0.1],
-      [4.62, 0.4],
-      [4.8, 0.82],
-      [5.06, 1.18],
-    ],
-    w: 0.25,
-    a: 0.7,
-    b: 0.9,
-  },
-  {
-    p: [
-      [3.88, 0.7],
-      [4.2, 0.66],
-      [4.56, 0.6],
-      [5.04, 0.46],
-    ],
-    w: 0.14,
-    a: 0.6,
-    b: 1.2,
-  },
-  // R
-  ...shiftBlades(KIRO_TRIBAL_BLADES.slice(7, 12), 3.74),
-  // Under-slash
-  {
-    p: [
-      [-0.36, 1.24],
-      [1.4, 1.02],
-      [3.0, 1.32],
-      [4.9, 1.16],
-    ],
-    w: 0.13,
-    a: 0.6,
-    b: 0.7,
-  },
-];
-
-export interface TribalLogoMesh {
-  polys: [number, number][][];
-  tips: [number, number][];
-  starCenter: [number, number];
-}
-
-export function buildTribalMesh(
-  blades: BladeDef[],
-  star: { c: [number, number]; r: number },
-  targetWidth = 3.2
-): TribalLogoMesh {
-  const rawPolys = blades.map((b) => buildBladePolygon(b, 32));
-  rawPolys.push(buildStarPolygon(star.c, star.r, 4, 0.14));
-  let x0 = 1e9;
-  let y0 = 1e9;
-  let x1 = -1e9;
-  let y1 = -1e9;
-  for (const P of rawPolys) {
-    for (const [x, y] of P) {
-      if (x < x0) x0 = x;
-      if (y < y0) y0 = y;
-      if (x > x1) x1 = x;
-      if (y > y1) y1 = y;
-    }
-  }
-  const cx = (x0 + x1) / 2;
-  const cy = (y0 + y1) / 2;
-  const sc = targetWidth / Math.max(0.001, x1 - x0);
-  const toNorm = ([x, y]: [number, number]): [number, number] => [(x - cx) * sc, (y - cy) * sc];
-  const polys = rawPolys.map((P) => P.map(toNorm));
-  const tips = blades
-    .map((b) => b.p[3])
-    .concat(blades.map((b) => b.p[0]))
-    .concat([star.c])
-    .map((q) => toNorm(skewBladePt(q)));
-  return {
-    polys,
-    tips,
-    starCenter: toNorm(skewBladePt(star.c)),
-  };
-}
-
-export interface ChromeRenderOptions {
-  cx: number;
-  cy: number;
-  scale: number;
-  rx?: number;
-  ry?: number;
-  rz?: number;
-  depth?: number;
-  silhouette?: boolean;
-  silhouetteColor?: string;
-  accentColor?: string;
-  envStyle?: "studioLime" | "cosmic" | "sunnyIridescent";
-  sheenPhase?: number;
-  contrast?: number;
-  alpha?: number;
-}
-
-export function projectTribalPoint(
-  pt: [number, number],
-  z: number,
-  rx: number,
-  ry: number,
-  rz: number,
-  cx: number,
-  cy: number,
-  scale: number
-): [number, number] {
-  const r = rotZ(rotX(rotY([pt[0], pt[1], z], ry), rx), rz);
-  const camDist = 6.2;
-  const pz = Math.max(1.2, camDist - r[2]);
-  const persp = camDist / pz;
-  return [cx + r[0] * scale * persp, cy + r[1] * scale * persp];
-}
-
-export function renderChromeBlades3D(
-  ctx: CanvasRenderingContext2D,
-  mesh: TribalLogoMesh,
-  opts: ChromeRenderOptions
-): { projectedTips: [number, number][]; projectedStar: [number, number] } {
-  const {
-    cx,
-    cy,
-    scale,
-    rx = 0,
-    ry = 0,
-    rz = 0,
-    depth = 7,
-    silhouette = false,
-    silhouetteColor = "#050507",
-    accentColor = KIRO_LIME,
-    envStyle = "studioLime",
-    sheenPhase = 0,
-    contrast = 1.1,
-    alpha = 1,
-  } = opts;
-
-  ctx.save();
-  ctx.globalAlpha = alpha;
-
-  const tracePoly = (poly: [number, number][], zOff: number) => {
-    ctx.beginPath();
-    for (let i = 0; i < poly.length; i++) {
-      const [sx, sy] = projectTribalPoint(poly[i], zOff, rx, ry, rz, cx, cy, scale);
-      if (i === 0) ctx.moveTo(sx, sy);
-      else ctx.lineTo(sx, sy);
-    }
-    ctx.closePath();
-  };
-
-  // Back extruded depth layers (creates genuine 3D metallic bevel thickness)
-  const layers = silhouette ? 2 : Math.max(3, Math.min(10, Math.round(depth)));
-  for (let l = layers; l >= 1; l--) {
-    const zOff = -0.14 * (l / layers);
-    const k = l / layers;
-    if (silhouette) {
-      ctx.fillStyle = silhouetteColor;
-    } else if (envStyle === "studioLime") {
-      ctx.fillStyle =
-        l === layers
-          ? "#0e1114"
-          : l % 2 === 0
-            ? "#383d44"
-            : mixHex("#181c22", accentColor, (1 - k) * 0.32);
-    } else if (envStyle === "cosmic") {
-      ctx.fillStyle = mixHex("#0a0e28", "#7e96ff", (1 - k) * 0.55);
-    } else {
-      ctx.fillStyle = mixHex("#2040a8", "#ffd0e8", (1 - k) * 0.65);
-    }
-    for (const poly of mesh.polys) {
-      tracePoly(poly, zOff);
-      ctx.fill();
-    }
-  }
-
-  // Front chrome face with studio softbox / cosmic / iridescent reflection gradient
-  const gradShift = Math.sin(ry * 2.1 + sheenPhase) * scale * 0.7;
-  const fg = ctx.createLinearGradient(
-    cx - scale * 1.4 + gradShift,
-    cy - scale * 0.85,
-    cx + scale * 1.4 + gradShift,
-    cy + scale * 0.85
-  );
-  if (silhouette) {
-    ctx.fillStyle = silhouetteColor;
-  } else if (envStyle === "studioLime") {
-    fg.addColorStop(0, "#191c22");
-    fg.addColorStop(0.18, "#ffffff");
-    fg.addColorStop(0.32, "#6a707c");
-    fg.addColorStop(0.46, "#0c0e12");
-    fg.addColorStop(0.52, "#f6f8ff");
-    fg.addColorStop(0.62, accentColor);
-    fg.addColorStop(0.74, "#1e2228");
-    fg.addColorStop(0.88, "#eef3ff");
-    fg.addColorStop(1, "#2a2f38");
-    ctx.fillStyle = fg;
-  } else if (envStyle === "cosmic") {
-    fg.addColorStop(0, "#10163a");
-    fg.addColorStop(0.2, "#e8f0ff");
-    fg.addColorStop(0.36, "#607cff");
-    fg.addColorStop(0.48, "#0d0a26");
-    fg.addColorStop(0.55, "#ffffff");
-    fg.addColorStop(0.68, "#ffd290");
-    fg.addColorStop(0.82, "#3c2e9c");
-    fg.addColorStop(0.94, "#eef4ff");
-    fg.addColorStop(1, "#12183a");
-    ctx.fillStyle = fg;
-  } else {
-    fg.addColorStop(0, "#ffffff");
-    fg.addColorStop(0.22, "#9ed4ff");
-    fg.addColorStop(0.42, "#f8fbff");
-    fg.addColorStop(0.58, "#88d87a");
-    fg.addColorStop(0.76, "#e6d8ff");
-    fg.addColorStop(0.9, "#ffd6ea");
-    fg.addColorStop(1, "#ffffff");
-    ctx.fillStyle = fg;
-  }
-
-  for (const poly of mesh.polys) {
-    tracePoly(poly, 0.04);
-    ctx.fill();
-    if (!silhouette) {
-      ctx.strokeStyle =
-        envStyle === "studioLime"
-          ? `rgba(255,255,255,${clamp(0.72 * contrast)})`
-          : envStyle === "cosmic"
-            ? `rgba(220,234,255,${clamp(0.78 * contrast)})`
-            : "rgba(255,255,255,0.9)";
-      ctx.lineWidth = Math.max(1.1, scale * 0.008);
-      ctx.stroke();
-    }
-  }
-
-  // Specular highlight sweep across front blades
-  if (!silhouette && contrast > 0.5) {
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    const sweepX = cx + Math.sin(ry * 2.5 + sheenPhase * 1.4) * scale * 1.25;
-    const sg = ctx.createLinearGradient(
-      sweepX - scale * 0.35,
-      cy - scale * 0.6,
-      sweepX + scale * 0.35,
-      cy + scale * 0.6
-    );
-    sg.addColorStop(0, "rgba(255,255,255,0)");
-    sg.addColorStop(0.5, `rgba(255,255,255,${clamp(0.32 * contrast, 0, 0.55)})`);
-    sg.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = sg;
-    for (const poly of mesh.polys) {
-      tracePoly(poly, 0.045);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  ctx.restore();
-
-  const projectedTips = mesh.tips.map((pt) =>
-    projectTribalPoint(pt, 0.08, rx, ry, rz, cx, cy, scale)
-  );
-  const projectedStar = projectTribalPoint(mesh.starCenter, 0.1, rx, ry, rz, cx, cy, scale);
-  return { projectedTips, projectedStar };
-}
-
-/** 4-point specular lens glint sprite (exact match to kiro-3d-logo / kjstar-cosmic-vj starTex). */
-export function drawStarGlint(
-  ctx: CanvasRenderingContext2D,
-  px: number,
-  py: number,
-  radius: number,
-  rot = 0,
-  alpha = 1,
-  tint = "#ffffff"
-): void {
-  if (radius < 2 || alpha <= 0.01) return;
-  ctx.save();
-  ctx.globalCompositeOperation = "lighter";
-  ctx.globalAlpha = clamp(alpha);
-
-  const cg = ctx.createRadialGradient(px, py, 0, px, py, radius * 0.32);
-  cg.addColorStop(0, "rgba(255,255,255,1)");
-  cg.addColorStop(0.35, tint);
-  cg.addColorStop(1, "rgba(255,255,255,0)");
-  ctx.fillStyle = cg;
-  ctx.beginPath();
-  ctx.arc(px, py, radius * 0.32, 0, Math.PI * 2);
-  ctx.fill();
-
-  const arms: [number, number, number][] = [
-    [rot, 1, 1],
-    [rot + Math.PI / 2, 1, 1],
-    [rot + Math.PI / 4, 0.48, 0.55],
-    [rot - Math.PI / 4, 0.48, 0.55],
-  ];
-  for (const [a, L, wd] of arms) {
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(a);
-    const len = radius * L;
-    const thick = Math.max(1.2, radius * 0.032 * wd);
-    const lg = ctx.createLinearGradient(-len, 0, len, 0);
-    lg.addColorStop(0, "rgba(255,255,255,0)");
-    lg.addColorStop(0.5, "#ffffff");
-    lg.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = lg;
-    ctx.beginPath();
-    ctx.moveTo(-len, 0);
-    ctx.lineTo(0, -thick);
-    ctx.lineTo(len, 0);
-    ctx.lineTo(0, thick);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-  ctx.restore();
 }
