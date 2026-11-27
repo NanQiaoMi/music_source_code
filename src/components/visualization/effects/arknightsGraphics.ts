@@ -6,6 +6,7 @@
 
 import {
   type ArkArtStyleSpec,
+  type ArkMaterialTextureKind,
   type ArkPalette,
   buildArkFont,
   clamp,
@@ -956,12 +957,15 @@ export function drawAdaptiveBlueprintGrid(
 }
 
 // ---------------------------------------------------------------------------
-// Pre-Baked 256×256 Film Grain & Cotton Archival Paper Tiles (Zero-GC Look Dev)
+// Pre-Baked 256×256 Material Texture Tiles (All 5 Kinds, Zero-GC Look Dev)
 // ---------------------------------------------------------------------------
 
 let filmGrainDarkTile: HTMLCanvasElement | null = null;
 let filmGrainLightTile: HTMLCanvasElement | null = null;
 let cottonPaperTile: HTMLCanvasElement | null = null;
+let xuanPaperTile: HTMLCanvasElement | null = null;
+let gildedVellumTile: HTMLCanvasElement | null = null;
+let causticEtchTile: HTMLCanvasElement | null = null;
 
 const texturePatternCache = new WeakMap<
   CanvasRenderingContext2D,
@@ -1070,6 +1074,174 @@ function getOrCreateCottonPaperTile(): HTMLCanvasElement | null {
   return canvas;
 }
 
+function getOrCreateXuanPaperTile(): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  if (xuanPaperTile) return xuanPaperTile;
+
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const tctx = canvas.getContext("2d");
+  if (!tctx || typeof tctx.fillRect !== "function") return null;
+
+  tctx.clearRect(0, 0, size, size);
+  if (typeof tctx.createImageData === "function" && typeof tctx.putImageData === "function") {
+    try {
+      const imgData = tctx.createImageData(size, size);
+      const data = imgData.data;
+      const twoPiOverSize = (Math.PI * 2) / size;
+      for (let y = 0; y < size; y += 1) {
+        const ny = y * twoPiOverSize;
+        for (let x = 0; x < size; x += 1) {
+          const nx = x * twoPiOverSize;
+          // Seamless periodic mottled Xuan ink cloud + fine bamboo fiber grain
+          const cloud =
+            Math.sin(nx * 2 + Math.cos(ny * 2)) * 0.5 + Math.cos(ny * 3 - Math.sin(nx * 2)) * 0.5;
+          const fiber = hash2D((x >> 1) * 19 + 7, (y >> 0) * 37 + 13);
+          const p = (y * size + x) * 4;
+          const isWarmFiber = fiber > 0.72;
+          data[p] = isWarmFiber ? 232 : 112;
+          data[p + 1] = isWarmFiber ? 226 : 148;
+          data[p + 2] = isWarmFiber ? 210 : 136;
+          data[p + 3] = Math.round(clamp(Math.abs(cloud) * 26 + (isWarmFiber ? 24 : 8), 0, 72));
+        }
+      }
+      tctx.putImageData(imgData, 0, 0);
+    } catch {
+      // Safe fallback below
+    }
+  }
+
+  // Long horizontal Xuan bamboo paper fibers
+  if (typeof tctx.beginPath === "function") {
+    tctx.lineWidth = 0.75;
+    for (let i = 0; i < 180; i += 1) {
+      const x = hash2D(i * 31 + 3, 41) * size;
+      const y = hash2D(i * 47 + 11, 83) * size;
+      const angle = (hash2D(i * 19, 107) - 0.5) * 0.36;
+      const len = 10 + hash2D(i * 61, 29) * 24;
+      tctx.strokeStyle = i % 3 === 0 ? "rgba(236, 231, 218, 0.22)" : "rgba(103, 183, 158, 0.14)";
+      tctx.beginPath();
+      tctx.moveTo(x, y);
+      tctx.lineTo(x + Math.cos(angle) * len, y + Math.sin(angle) * len);
+      tctx.stroke();
+    }
+  }
+
+  xuanPaperTile = canvas;
+  return canvas;
+}
+
+function getOrCreateGildedVellumTile(): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  if (gildedVellumTile) return gildedVellumTile;
+
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const tctx = canvas.getContext("2d");
+  if (!tctx || typeof tctx.fillRect !== "function") return null;
+
+  tctx.clearRect(0, 0, size, size);
+  if (typeof tctx.createImageData === "function" && typeof tctx.putImageData === "function") {
+    try {
+      const imgData = tctx.createImageData(size, size);
+      const data = imgData.data;
+      const twoPiOverSize = (Math.PI * 2) / size;
+      for (let y = 0; y < size; y += 1) {
+        const ny = y * twoPiOverSize;
+        for (let x = 0; x < size; x += 1) {
+          const nx = x * twoPiOverSize;
+          const vellumWave = Math.sin(nx * 3 + ny * 2) * 0.5 + Math.cos(nx * 2 - ny * 4) * 0.5;
+          const speck = hash2D(x * 17 + 11, y * 43 + 5);
+          const p = (y * size + x) * 4;
+          const goldLeaf = speck > 0.965;
+          data[p] = goldLeaf ? 212 : 118;
+          data[p + 1] = goldLeaf ? 155 : 96;
+          data[p + 2] = goldLeaf ? 42 : 68;
+          data[p + 3] = goldLeaf
+            ? 84
+            : Math.round(clamp((vellumWave * 0.5 + 0.5) * 24 + speck * 16, 0, 48));
+        }
+      }
+      tctx.putImageData(imgData, 0, 0);
+      gildedVellumTile = canvas;
+      return canvas;
+    } catch {
+      // Safe jsdom fallback below
+    }
+  }
+
+  for (let i = 0; i < 600; i += 1) {
+    const x = Math.floor(hash2D(i * 29 + 3, 59) * size);
+    const y = Math.floor(hash2D(i * 53 + 7, 97) * size);
+    tctx.fillStyle = i % 15 === 0 ? "rgba(212, 155, 42, 0.34)" : "rgba(110, 94, 68, 0.14)";
+    tctx.fillRect(x, y, 1.5, 1.5);
+  }
+
+  gildedVellumTile = canvas;
+  return canvas;
+}
+
+function getOrCreateCausticEtchTile(): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  if (causticEtchTile) return causticEtchTile;
+
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const tctx = canvas.getContext("2d");
+  if (!tctx || typeof tctx.fillRect !== "function") return null;
+
+  tctx.clearRect(0, 0, size, size);
+  if (typeof tctx.createImageData === "function" && typeof tctx.putImageData === "function") {
+    try {
+      const imgData = tctx.createImageData(size, size);
+      const data = imgData.data;
+      const twoPiOverSize = (Math.PI * 2) / size;
+      for (let y = 0; y < size; y += 1) {
+        const ny = y * twoPiOverSize;
+        for (let x = 0; x < size; x += 1) {
+          const nx = x * twoPiOverSize;
+          // Seamless periodic underwater caustic web + diagonal copperplate burin etch
+          const wave = Math.abs(
+            Math.sin(nx * 2 + Math.cos(ny * 3)) + Math.cos(ny * 2 - Math.sin(nx * 2))
+          );
+          const ridge = Math.pow(clamp(1 - wave * 0.56, 0, 1), 3.0);
+          const etch = Math.abs(Math.sin((nx + ny) * 18)) > 0.94 ? 0.18 : 0;
+          const p = (y * size + x) * 4;
+          data[p] = 0;
+          data[p + 1] = 229;
+          data[p + 2] = 204;
+          data[p + 3] = Math.round(clamp(ridge * 78 + etch * 54, 0, 96));
+        }
+      }
+      tctx.putImageData(imgData, 0, 0);
+      causticEtchTile = canvas;
+      return canvas;
+    } catch {
+      // Safe jsdom fallback below
+    }
+  }
+
+  if (typeof tctx.beginPath === "function") {
+    tctx.strokeStyle = "rgba(0, 229, 204, 0.2)";
+    tctx.lineWidth = 0.8;
+    tctx.beginPath();
+    for (let i = -size; i < size * 2; i += 16) {
+      tctx.moveTo(i, 0);
+      tctx.lineTo(i + size, size);
+    }
+    tctx.stroke();
+  }
+
+  causticEtchTile = canvas;
+  return canvas;
+}
+
 function getCachedTexturePattern(
   ctx: CanvasRenderingContext2D,
   key: string,
@@ -1142,200 +1314,99 @@ export function fillCottonPaperTexture(
   ctx.restore();
 }
 
-// ---------------------------------------------------------------------------
-// 6-Style Bespoke Far Architectural Space Renderers
-// ---------------------------------------------------------------------------
-
-export function drawStyleFarArchitecture(
+export function fillMaterialTextureOverlay(
   ctx: CanvasRenderingContext2D,
-  style: ArkArtStyleSpec,
-  bounds: { centerX: number; centerY: number; width: number; height: number },
-  chorusHub: { x: number; y: number; radius: number },
-  t60: number,
-  subBass: number,
-  beatPulse: number,
-  clipAlpha: number
+  width: number,
+  height: number,
+  kind: ArkMaterialTextureKind,
+  alpha: number,
+  stepIdx: number,
+  isLight: boolean
 ): void {
-  ctx.save();
-  ctx.globalAlpha = clipAlpha;
-  const { centerX, centerY, width: bw, height: bh } = bounds;
-  const maxR = Math.max(bw, bh) * 0.55;
-  const breath = 1 + subBass * 0.065 + beatPulse * 0.035;
-
-  switch (style.farArchitecture) {
-    case "octahedron": {
-      ctx.strokeStyle = hexToRgba(style.muted, 0.12);
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash([18, 14]);
-      ctx.beginPath();
-      ctx.arc(centerX, centerY, maxR * 0.55, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(centerX, centerY, maxR * 0.9, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      const anchors = [
-        { x: chorusHub.x, y: chorusHub.y, r: 420, speed: 0.24 },
-        { x: centerX - bw * 0.32, y: centerY - bh * 0.24, r: 280, speed: -0.19 },
-        { x: centerX + bw * 0.34, y: centerY + bh * 0.22, r: 310, speed: 0.17 },
-      ];
-      const wire = hexToRgba(style.muted, 0.28);
-      const acc = hexToRgba(style.accent2, 0.34);
-      anchors.forEach((c, idx) => {
-        drawOriginiumOctahedron3D(
-          ctx,
-          c.x,
-          c.y,
-          c.r * breath,
-          t60 * c.speed + idx * 0.8,
-          t60 * (c.speed * 1.4) + idx * 1.3,
-          idx * 0.5,
-          wire,
-          acc,
-          0.85
-        );
-      });
-      break;
-    }
-    case "orbital-rings": {
-      // Rhine Lab Lone Trail: celestial inclined orbital ellipses & meridian ticks
-      ctx.strokeStyle = hexToRgba(style.accent, 0.24);
-      ctx.lineWidth = 1.6;
-      for (let i = 0; i < 4; i += 1) {
-        ctx.beginPath();
-        ctx.ellipse(
-          chorusHub.x,
-          chorusHub.y,
-          maxR * (0.28 + i * 0.18) * breath,
-          maxR * (0.12 + i * 0.09) * breath,
-          (i % 2 === 0 ? 1 : -1) * (0.28 + t60 * 0.04) + i * 0.42,
-          0,
-          Math.PI * 2
-        );
-        ctx.stroke();
-      }
-      ctx.strokeStyle = hexToRgba(style.accent2, 0.22);
-      ctx.setLineDash([6, 12]);
-      ctx.beginPath();
-      ctx.arc(chorusHub.x, chorusHub.y, maxR * 0.64, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      // Orbital beacon satellites
-      for (let k = 0; k < 6; k += 1) {
-        const a = t60 * (0.14 + k * 0.03) + k * 1.05;
-        const rx = chorusHub.x + Math.cos(a) * maxR * (0.32 + (k % 3) * 0.16);
-        const ry = chorusHub.y + Math.sin(a) * maxR * (0.18 + (k % 3) * 0.1);
-        drawRegistrationCross(ctx, rx, ry, 18, 6, hexToRgba(style.accent, 0.55), 1.4);
-      }
-      break;
-    }
-    case "redacted-archive": {
-      // Babel Cotton Archive: monumental editorial redaction bars + crimson rule lines
-      const bandCount = 8;
-      for (let i = 0; i < bandCount; i += 1) {
-        const ry = centerY - bh * 0.45 + i * (bh * 0.13);
-        const rx = centerX - bw * 0.42 + hash2D(i * 17, 5) * bw * 0.22;
-        const rw = bw * (0.24 + hash2D(i * 29, 13) * 0.34);
-        const rh = i % 3 === 0 ? 34 : 18;
-        ctx.fillStyle =
-          i === 2 || i === 6 ? hexToRgba(style.accent, 0.16) : hexToRgba(style.ink, 0.085);
-        ctx.fillRect(rx, ry, rw, rh);
-      }
-      ctx.strokeStyle = hexToRgba(style.accent, 0.24);
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(centerX - bw * 0.5, centerY);
-      ctx.lineTo(centerX + bw * 0.5, centerY);
-      ctx.stroke();
-      break;
-    }
-    case "holo-grid": {
-      // Endfield Talos-II: 3D perspective holographic floor plane & pylons
-      const horizonY = centerY - bh * 0.12;
-      const floorBottom = centerY + bh * 0.58;
-      ctx.strokeStyle = hexToRgba(style.accent2, 0.22);
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      for (let i = -8; i <= 8; i += 1) {
-        ctx.moveTo(centerX + i * 160, horizonY);
-        ctx.lineTo(centerX + i * 520, floorBottom);
-      }
-      for (let r = 0; r < 9; r += 1) {
-        const p = Math.pow(r / 8, 1.85);
-        const gy = horizonY + (floorBottom - horizonY) * p;
-        ctx.moveTo(centerX - bw * 0.6, gy);
-        ctx.lineTo(centerX + bw * 0.6, gy);
-      }
-      ctx.stroke();
-      // Volt-yellow industrial pylon markers
-      ctx.fillStyle = hexToRgba(style.accent, 0.22);
-      for (let p = -2; p <= 2; p += 2) {
-        ctx.fillRect(centerX + p * 680 - 12, horizonY - 260 * breath, 24, 260 * breath);
-      }
-      break;
-    }
-    case "noir-curtain": {
-      // Siracusa Neo-Noir: 45° diagonal light/shadow curtain shafts + crimson razor slice
-      const span = Math.max(bw, bh) * 1.1;
-      ctx.fillStyle = hexToRgba(style.ink, 0.036);
-      for (let i = -7; i <= 7; i += 1) {
-        const sx = centerX + i * 280 + Math.sin(t60 * 0.15) * 24;
-        ctx.beginPath();
-        ctx.moveTo(sx, centerY - span * 0.5);
-        ctx.lineTo(sx + 108, centerY - span * 0.5);
-        ctx.lineTo(sx - span * 0.55 + 108, centerY + span * 0.5);
-        ctx.lineTo(sx - span * 0.55, centerY + span * 0.5);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.strokeStyle = hexToRgba(style.accent, 0.34 + beatPulse * 0.18);
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(centerX - bw * 0.42, centerY + bh * 0.44);
-      ctx.lineTo(centerX + bw * 0.44, centerY - bh * 0.42);
-      ctx.stroke();
-      break;
-    }
-    case "topo-contours": {
-      // Yan Dahuang Survey: organic concentric topographic elevation contours
-      const peaks = [
-        { x: chorusHub.x, y: chorusHub.y, baseR: 220 },
-        { x: centerX - bw * 0.28, y: centerY + bh * 0.18, baseR: 170 },
-        { x: centerX + bw * 0.3, y: centerY - bh * 0.22, baseR: 190 },
-      ];
-      peaks.forEach((pk, pIdx) => {
-        for (let ring = 1; ring <= 6; ring += 1) {
-          const rad = pk.baseR * ring * 0.62 * (ring === 6 ? breath : 1);
-          ctx.strokeStyle =
-            ring % 3 === 0 ? hexToRgba(style.accent2, 0.28) : hexToRgba(style.muted, 0.16);
-          ctx.lineWidth = ring % 3 === 0 ? 1.8 : 1.1;
-          ctx.beginPath();
-          for (let s = 0; s <= 48; s += 1) {
-            const theta = (s / 48) * Math.PI * 2;
-            const n =
-              1 +
-              0.12 * Math.sin(theta * 3 + pIdx * 1.9 + ring * 0.5) +
-              0.07 * Math.cos(theta * 5 - pIdx);
-            const px = pk.x + Math.cos(theta) * rad * n;
-            const py = pk.y + Math.sin(theta) * rad * 0.72 * n;
-            if (s === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-          }
-          ctx.closePath();
-          ctx.stroke();
-        }
-      });
-      break;
-    }
+  if (kind === "film-grain") {
+    fillFilmGrainOverlay(ctx, width, height, isLight, alpha, stepIdx);
+    return;
+  }
+  if (kind === "cotton-paper") {
+    fillCottonPaperTexture(ctx, width, height, alpha);
+    return;
   }
 
+  const safeAlpha = clamp(alpha, 0, 0.42);
+  if (safeAlpha <= 0.004) return;
+
+  const factory =
+    kind === "xuan-paper"
+      ? getOrCreateXuanPaperTile
+      : kind === "gilded-vellum"
+        ? getOrCreateGildedVellumTile
+        : getOrCreateCausticEtchTile;
+  const pattern = getCachedTexturePattern(ctx, kind, factory);
+  if (!pattern) return;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = safeAlpha;
+  if (kind === "caustic-etch") {
+    const ox = Math.floor((stepIdx * 2) % 256);
+    const oy = Math.floor((stepIdx * 1) % 256);
+    ctx.translate(-ox, -oy);
+    ctx.fillStyle = pattern;
+    ctx.fillRect(ox, oy, width + 256, height + 256);
+  } else {
+    ctx.fillStyle = pattern;
+    ctx.fillRect(0, 0, width, height);
+  }
   ctx.restore();
 }
 
 // ---------------------------------------------------------------------------
-// 6-Style Trace Grammar Renderer (Always Preserves 0°/90°/45° Geometry)
+// 8-Style Native Trace Grammar Renderer
 // ---------------------------------------------------------------------------
+
+function drawStarFinial4(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  color: string
+): void {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i += 1) {
+    const a = (i / 8) * Math.PI * 2;
+    const rad = i % 2 === 0 ? radius : radius * 0.28;
+    const px = cx + Math.cos(a) * rad;
+    const py = cy + Math.sin(a) * rad;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawParametricCurvePulse(
+  ctx: CanvasRenderingContext2D,
+  pulseProgress: number | undefined,
+  pulseColor: string,
+  baseLineWidth: number,
+  evalPoint: (t: number) => readonly [number, number]
+): void {
+  if (typeof pulseProgress !== "number" || pulseProgress <= 0 || pulseProgress >= 1) return;
+  const head = clamp(pulseProgress, 0, 1);
+  const tail = Math.max(0, head - 0.26);
+  const steps = 12;
+  ctx.strokeStyle = pulseColor;
+  ctx.lineWidth = baseLineWidth * 2.05;
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i += 1) {
+    const t = tail + ((head - tail) * i) / steps;
+    const [px, py] = evalPoint(t);
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+}
 
 export function drawStyledTrace(
   ctx: CanvasRenderingContext2D,
@@ -1346,74 +1417,235 @@ export function drawStyledTrace(
 ): void {
   if (points.length < 2) return;
 
-  let stroke = isLit
-    ? hexToRgba(style.ink, style.isLight ? 0.45 : 0.36)
-    : hexToRgba(style.muted, style.isLight ? 0.22 : 0.15);
-  let lineWidth = isLit ? 2.0 : 1.3;
-  let nodeRadius = isLit ? 4.0 : 2.5;
-  let dashed = !isLit;
-  let pulseColor = style.accent;
+  const [ax, ay] = points[0]!;
+  const [bx, by] = points[points.length - 1]!;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const chordLen = Math.hypot(dx, dy);
+  if (chordLen < 0.5) return;
+  const nx = -dy / chordLen;
+  const ny = dx / chordLen;
 
-  switch (style.traceStyle) {
-    case "red-ink-rule":
-      stroke = isLit ? hexToRgba(style.accent, 0.55) : hexToRgba(style.muted, 0.25);
-      lineWidth = isLit ? 1.8 : 1.0;
-      nodeRadius = isLit ? 3.0 : 0;
-      pulseColor = style.accent;
-      break;
-    case "orbital-arc":
-      stroke = isLit ? hexToRgba(style.accent, 0.46) : hexToRgba(style.muted, 0.2);
-      lineWidth = isLit ? 1.6 : 1.1;
-      nodeRadius = isLit ? 3.5 : 2.0;
-      pulseColor = style.accent2;
-      break;
-    case "hazard-bus":
-      stroke = isLit ? hexToRgba(style.accent, 0.5) : hexToRgba(style.muted, 0.2);
-      lineWidth = isLit ? 2.6 : 1.4;
-      nodeRadius = isLit ? 5.0 : 3.0;
-      pulseColor = style.accent2;
-      break;
-    case "noir-hairline":
-      stroke = isLit ? hexToRgba(style.ink, 0.34) : hexToRgba(style.muted, 0.14);
-      lineWidth = isLit ? 1.2 : 0.8;
-      nodeRadius = 0;
-      dashed = false;
-      pulseColor = style.accent;
-      break;
-    case "survey-elevation":
-      stroke = isLit ? hexToRgba(style.accent2, 0.48) : hexToRgba(style.muted, 0.2);
-      lineWidth = isLit ? 1.6 : 1.0;
-      nodeRadius = isLit ? 3.0 : 1.5;
-      dashed = true;
-      pulseColor = style.accent;
-      break;
-    case "gilded-ray":
-      stroke = isLit ? hexToRgba(style.accent, 0.52) : hexToRgba(style.muted, 0.22);
-      lineWidth = isLit ? 1.5 : 0.9;
-      nodeRadius = isLit ? 3.5 : 0;
-      dashed = false;
-      pulseColor = style.accent2;
-      break;
-    case "bathymetry-line":
-      stroke = isLit ? hexToRgba(style.accent, 0.44) : hexToRgba(style.muted, 0.18);
-      lineWidth = isLit ? 1.4 : 0.95;
-      nodeRadius = isLit ? 2.8 : 1.5;
-      dashed = true;
-      pulseColor = style.accent2;
-      break;
-    case "pcb-welded":
-    default:
-      break;
+  // Industrial PCB & Hazard-Bus strictly preserve 0°/45°/90° welded routing segments
+  if (style.traceStyle === "pcb-welded" || style.traceStyle === "hazard-bus") {
+    const isBus = style.traceStyle === "hazard-bus";
+    const stroke = isBus
+      ? isLit
+        ? hexToRgba(style.accent, 0.52)
+        : hexToRgba(style.muted, 0.22)
+      : isLit
+        ? hexToRgba(style.ink, style.isLight ? 0.45 : 0.36)
+        : hexToRgba(style.muted, style.isLight ? 0.22 : 0.15);
+    const lineWidth = isBus ? (isLit ? 2.6 : 1.4) : isLit ? 2.0 : 1.3;
+    const nodeRadius = isBus ? (isLit ? 5.0 : 3.0) : isLit ? 4.0 : 2.5;
+    const pulseColor = isBus ? style.accent2 : style.accent;
+    drawWeldedTrace(ctx, points, {
+      stroke,
+      lineWidth,
+      nodeRadius,
+      pulseProgress,
+      pulseColor,
+      dashed: !isLit,
+    });
+    return;
   }
 
-  drawWeldedTrace(ctx, points, {
-    stroke,
-    lineWidth,
-    nodeRadius,
-    pulseProgress,
-    pulseColor,
-    dashed,
-  });
+  ctx.save();
+  switch (style.traceStyle) {
+    case "orbital-arc": {
+      // True quadratic Bezier orbital arc + apsis dots
+      const sign = (Math.round(ax + ay) & 1) === 0 ? 1 : -1;
+      const bulge = Math.min(260, chordLen * 0.22) * sign;
+      const cx = (ax + bx) * 0.5 + nx * bulge;
+      const cy = (ay + by) * 0.5 + ny * bulge;
+      const stroke = isLit ? hexToRgba(style.accent, 0.48) : hexToRgba(style.muted, 0.22);
+      const lineWidth = isLit ? 1.55 : 1.05;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lineWidth;
+      if (!isLit) ctx.setLineDash([6, 8]);
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.quadraticCurveTo(cx, cy, bx, by);
+      ctx.stroke();
+      if (!isLit) ctx.setLineDash([]);
+
+      // Apsis dots at arc midpoint & endpoints
+      const apexX = 0.25 * ax + 0.5 * cx + 0.25 * bx;
+      const apexY = 0.25 * ay + 0.5 * cy + 0.25 * by;
+      ctx.fillStyle = isLit ? style.accent2 : hexToRgba(style.muted, 0.45);
+      ctx.beginPath();
+      ctx.arc(apexX, apexY, isLit ? 4.2 : 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      if (isLit) {
+        ctx.strokeStyle = hexToRgba(style.accent, 0.65);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(apexX, apexY, 8.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      drawParametricCurvePulse(ctx, pulseProgress, style.accent2, lineWidth, (t) => {
+        const omt = 1 - t;
+        return [
+          omt * omt * ax + 2 * omt * t * cx + t * t * bx,
+          omt * omt * ay + 2 * omt * t * cy + t * t * by,
+        ];
+      });
+      break;
+    }
+
+    case "survey-elevation": {
+      // Smooth cubic S-spline hydrological survey curve
+      const horizMajor = Math.abs(dx) >= Math.abs(dy);
+      const c1x = horizMajor ? ax + dx * 0.45 : ax + dx * 0.08;
+      const c1y = horizMajor ? ay + dy * 0.08 : ay + dy * 0.45;
+      const c2x = horizMajor ? ax + dx * 0.55 : bx - dx * 0.08;
+      const c2y = horizMajor ? by - dy * 0.08 : ay + dy * 0.55;
+      const stroke = isLit ? hexToRgba(style.accent2, 0.5) : hexToRgba(style.muted, 0.22);
+      const lineWidth = isLit ? 1.6 : 1.0;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lineWidth;
+      if (!isLit) ctx.setLineDash([10, 5]);
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.bezierCurveTo(c1x, c1y, c2x, c2y, bx, by);
+      ctx.stroke();
+      if (!isLit) ctx.setLineDash([]);
+
+      drawParametricCurvePulse(ctx, pulseProgress, style.accent, lineWidth, (t) => {
+        const omt = 1 - t;
+        const omt2 = omt * omt;
+        const t2 = t * t;
+        return [
+          omt2 * omt * ax + 3 * omt2 * t * c1x + 3 * omt * t2 * c2x + t2 * t * bx,
+          omt2 * omt * ay + 3 * omt2 * t * c1y + 3 * omt * t2 * c2y + t2 * t * by,
+        ];
+      });
+      break;
+    }
+
+    case "gilded-ray": {
+      // Double fine gold rules + 4-point star finials
+      const offset = 3.2;
+      const lineWidth = isLit ? 1.35 : 0.85;
+      ctx.strokeStyle = isLit ? hexToRgba(style.accent, 0.55) : hexToRgba(style.muted, 0.24);
+      ctx.lineWidth = lineWidth;
+      ctx.beginPath();
+      ctx.moveTo(ax + nx * offset, ay + ny * offset);
+      ctx.lineTo(bx + nx * offset, by + ny * offset);
+      ctx.stroke();
+
+      ctx.strokeStyle = isLit ? hexToRgba(style.accent2, 0.36) : hexToRgba(style.accent, 0.18);
+      ctx.lineWidth = 0.75;
+      ctx.beginPath();
+      ctx.moveTo(ax - nx * offset, ay - ny * offset);
+      ctx.lineTo(bx - nx * offset, by - ny * offset);
+      ctx.stroke();
+
+      const starColor = isLit ? style.accent : hexToRgba(style.accent, 0.5);
+      const starR = isLit ? 6.5 : 4.2;
+      drawStarFinial4(ctx, ax, ay, starR, starColor);
+      drawStarFinial4(ctx, bx, by, starR, starColor);
+      if (isLit) {
+        drawStarFinial4(ctx, (ax + bx) * 0.5, (ay + by) * 0.5, 4.5, style.accent2);
+      }
+      drawParametricCurvePulse(ctx, pulseProgress, style.accent2, lineWidth, (t) => [
+        ax + dx * t,
+        ay + dy * t,
+      ]);
+      break;
+    }
+
+    case "bathymetry-line": {
+      // Undulating ocean contour wave tapered smoothly to endpoints
+      const amp = Math.min(44, chordLen * 0.085) * ((Math.round(ax) & 1) === 0 ? 1 : -1);
+      const segments = 24;
+      const lineWidth = isLit ? 1.45 : 0.95;
+      ctx.strokeStyle = isLit ? hexToRgba(style.accent, 0.46) : hexToRgba(style.muted, 0.2);
+      ctx.lineWidth = lineWidth;
+      if (!isLit) ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      for (let i = 0; i <= segments; i += 1) {
+        const t = i / segments;
+        const disp = Math.sin(t * Math.PI * 3) * Math.sin(t * Math.PI) * amp;
+        const px = ax + dx * t + nx * disp;
+        const py = ay + dy * t + ny * disp;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      if (!isLit) ctx.setLineDash([]);
+
+      drawParametricCurvePulse(ctx, pulseProgress, style.accent2, lineWidth, (t) => {
+        const disp = Math.sin(t * Math.PI * 3) * Math.sin(t * Math.PI) * amp;
+        return [ax + dx * t + nx * disp, ay + dy * t + ny * disp];
+      });
+      break;
+    }
+
+    case "noir-hairline": {
+      // Crisp bare 0.8px hairline — strictly NO terminal dot or bend pad
+      const lineWidth = 0.8;
+      ctx.strokeStyle = isLit ? hexToRgba(style.ink, 0.36) : hexToRgba(style.muted, 0.16);
+      ctx.lineWidth = lineWidth;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+
+      drawParametricCurvePulse(ctx, pulseProgress, style.accent, 0.95, (t) => [
+        ax + dx * t,
+        ay + dy * t,
+      ]);
+      break;
+    }
+
+    case "red-ink-rule":
+    default: {
+      // Right-angle crimson archive leader
+      const horizFirst = Math.abs(dx) >= Math.abs(dy);
+      const cornerX = horizFirst ? bx : ax;
+      const cornerY = horizFirst ? ay : by;
+      const lineWidth = isLit ? 1.65 : 1.0;
+      ctx.strokeStyle = isLit ? hexToRgba(style.accent, 0.58) : hexToRgba(style.muted, 0.26);
+      ctx.lineWidth = lineWidth;
+      if (!isLit) ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(cornerX, cornerY);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+      if (!isLit) ctx.setLineDash([]);
+
+      // Tiny right-angle crimson corner tick instead of PCB solder pad
+      if (isLit) {
+        const tick = 6;
+        ctx.strokeStyle = style.accent;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(cornerX - Math.sign(dx || 1) * tick, cornerY);
+        ctx.lineTo(cornerX, cornerY);
+        ctx.lineTo(cornerX, cornerY + Math.sign(dy || 1) * tick);
+        ctx.stroke();
+      }
+
+      if (typeof pulseProgress === "number" && pulseProgress > 0 && pulseProgress < 1) {
+        const seg1 = Math.hypot(cornerX - ax, cornerY - ay);
+        const seg2 = Math.hypot(bx - cornerX, by - cornerY);
+        const total = Math.max(1, seg1 + seg2);
+        const splitT = seg1 / total;
+        drawParametricCurvePulse(ctx, pulseProgress, style.accent, lineWidth, (t) => {
+          if (t <= splitT && splitT > 0.001) {
+            const u = t / splitT;
+            return [ax + (cornerX - ax) * u, ay + (cornerY - ay) * u];
+          }
+          const u = (t - splitT) / Math.max(0.001, 1 - splitT);
+          return [cornerX + (bx - cornerX) * u, cornerY + (by - cornerY) * u];
+        });
+      }
+      break;
+    }
+  }
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------------------

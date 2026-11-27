@@ -1,5 +1,5 @@
 /**
- * Arknights / Hypergryph V3 CORS-Safe Stylized Cover Art Engine (512px + 8 Medium Craft Filters).
+ * Arknights / Hypergryph V4 CORS-Safe Stylized Cover Art Engine (512px + 8 Medium Craft Filters).
  *
  * Security & Canvas-Taint Guarantees:
  * - Prefers local base64 `useLyricsCoverStore.loadCover(songId)?.imageData`, falling back to `song.cover`
@@ -12,18 +12,25 @@
  *   per-frame pixel loops, applying 8 genuinely distinct print/optical processes:
  *     0 PRTS: 4x4 Bayer ordered dithering + tactical scanlines
  *     1 RL:   3x3 Sobel edge-extraction cyanotype blueprint
- *     2 BBL:  2-color misregistered Risograph (+2,+1 crimson + charcoal on cotton paper)
- *     3 EF:   4-level industrial screen-print posterize + #FFE600 volt threshold
- *     4 SRC:  45° halftone dot screen + selective crimson highlight preservation
- *     5 YAN:  3-step Xuan ink/celadon/cinnabar wash + radial feathered edge
- *     6 LTR:  Stained-glass geometric facet quantization + gilded gold/cobalt mapping
- *     7 AEG:  Abyssal copperplate etching (directional Sobel relief + bioluminescent cyan)
+ *     2 BBL:  Stronger 2-color misregistered Risograph (+6,+3 crimson + charcoal) + cotton-paper fiber modulation
+ *     3 EF:   4-level industrial screen-print posterize + diagonal #FFE600 volt halftone micro-mesh
+ *     4 SRC:  Antialiased 45° halftone dot screen + warm/crimson halation highlight channel
+ *     5 YAN:  3-step Xuan ink/celadon/cinnabar wash + polar-noise organic feathered edge
+ *     6 LTR:  Deterministic Voronoi stained-glass tessellation (56 cells) + 2.5px lead came + glass bevel
+ *     7 AEG:  Dual ±45° copperplate cross-hatching + glowing bioluminescent cyan Sobel edge extraction
  */
 
 import type { ArkAudioFrame } from "./arknightsAudio";
 import { buildProxiedCoverUrl } from "@/lib/cover/coverProxyAllowlist";
 import { drawArchitecturalStyleArtwork } from "./arknightsStyleArtwork";
-import { type ArkArtStyleSpec, clamp, hashString, hexToRgba, parseHexRgb } from "./arknightsTheme";
+import {
+  type ArkArtStyleSpec,
+  clamp,
+  hash2D,
+  hashString,
+  parseHexRgb,
+  smoothstep,
+} from "./arknightsTheme";
 
 const MAX_BAKE_SIZE = 512;
 const MAX_LRU_PLATES = 18;
@@ -112,6 +119,126 @@ function bakeStylizedPlateCanvas(
       const [inkR, inkG, inkB] = parseHexRgb(style.ink);
       const [accR, accG, accB] = parseHexRgb(style.accent);
       const [acc2R, acc2G, acc2B] = parseHexRgb(style.accent2);
+      const [dngR, dngG, dngB] = parseHexRgb(style.danger);
+
+      // LTR-06 (6): Precompute deterministic 7x8 = 56 Voronoi stained-glass cells & per-cell flat palette
+      let voronoiCellIds: Uint16Array | null = null;
+      let voronoiEdgeDist: Float32Array | null = null;
+      let voronoiBevelDir: Float32Array | null = null;
+      let voronoiCellColors: Array<readonly [number, number, number]> | null = null;
+      if (style.id === 6) {
+        const cols = 7;
+        const rows = 8;
+        const cellCount = cols * rows; // 56 cells (within 48–64)
+        const seedsX = new Float32Array(cellCount);
+        const seedsY = new Float32Array(cellCount);
+        const cellW = w / cols;
+        const cellH = h / rows;
+        for (let gy = 0; gy < rows; gy += 1) {
+          for (let gx = 0; gx < cols; gx += 1) {
+            const cid = gy * cols + gx;
+            const jx = 0.16 + hash2D(gx * 41 + 7, gy * 83 + 19) * 0.68;
+            const jy = 0.16 + hash2D(gx * 73 + 29, gy * 37 + 53) * 0.68;
+            seedsX[cid] = (gx + jx) * cellW;
+            seedsY[cid] = (gy + jy) * cellH;
+          }
+        }
+
+        voronoiCellIds = new Uint16Array(totalPx);
+        voronoiEdgeDist = new Float32Array(totalPx);
+        voronoiBevelDir = new Float32Array(totalPx);
+        const lumSum = new Float32Array(cellCount);
+        const redDomSum = new Float32Array(cellCount);
+        const pxCounts = new Uint32Array(cellCount);
+
+        for (let y = 0; y < h; y += 1) {
+          const gy = Math.min(rows - 1, Math.floor((y / h) * rows));
+          for (let x = 0; x < w; x += 1) {
+            const gx = Math.min(cols - 1, Math.floor((x / w) * cols));
+            let bestId = 0;
+            let bestD2 = Infinity;
+            let secondId = 0;
+            let secondD2 = Infinity;
+
+            const yMin = Math.max(0, gy - 1);
+            const yMax = Math.min(rows - 1, gy + 1);
+            const xMin = Math.max(0, gx - 1);
+            const xMax = Math.min(cols - 1, gx + 1);
+            for (let ny = yMin; ny <= yMax; ny += 1) {
+              for (let nx = xMin; nx <= xMax; nx += 1) {
+                const cid = ny * cols + nx;
+                const dx = x - seedsX[cid]!;
+                const dy = y - seedsY[cid]!;
+                const d2 = dx * dx + dy * dy;
+                if (d2 < bestD2) {
+                  secondD2 = bestD2;
+                  secondId = bestId;
+                  bestD2 = d2;
+                  bestId = cid;
+                } else if (d2 < secondD2) {
+                  secondD2 = d2;
+                  secondId = cid;
+                }
+              }
+            }
+
+            const idx = y * w + x;
+            const o = idx * 4;
+            voronoiCellIds[idx] = bestId;
+            lumSum[bestId] += lumBuf[idx]!;
+            redDomSum[bestId] += (px[o]! - px[o + 2]!) / 255;
+            pxCounts[bestId] += 1;
+
+            const sdx = seedsX[secondId]! - seedsX[bestId]!;
+            const sdy = seedsY[secondId]! - seedsY[bestId]!;
+            const seedSep = Math.max(1, Math.hypot(sdx, sdy));
+            const edgeDist = (secondD2 - bestD2) / (2 * seedSep);
+            voronoiEdgeDist[idx] = edgeDist;
+            // Top-left directional bevel normal against edge vector
+            voronoiBevelDir[idx] = -(sdx * 0.7071 + sdy * 0.7071) / seedSep;
+          }
+        }
+
+        // Map each cell's average luminance into flat cobalt / amber / crimson / ivory glass
+        voronoiCellColors = new Array(cellCount);
+        for (let c = 0; c < cellCount; c += 1) {
+          const cnt = Math.max(1, pxCounts[c]!);
+          const avgLum = lumSum[c]! / cnt;
+          const avgWarm = redDomSum[c]! / cnt;
+          const jitter = (hash2D(c * 19 + 3, 97) - 0.5) * 0.08;
+          const tLum = clamp(avgLum + jitter, 0, 1);
+
+          if (tLum >= 0.68) {
+            // Ivory vellum glass
+            voronoiCellColors[c] = [bgR, bgG, bgB];
+          } else if (tLum >= 0.46) {
+            // Liturgical amber gold (or crimson if strongly warm)
+            if (avgWarm > 0.14) {
+              voronoiCellColors[c] = [dngR, dngG, dngB];
+            } else {
+              voronoiCellColors[c] = [accR, accG, accB];
+            }
+          } else if (tLum >= 0.26) {
+            // Crimson or cobalt stained glass
+            if (avgWarm > 0.06 || hash2D(c, 41) > 0.58) {
+              voronoiCellColors[c] = [
+                dngR * 0.92 + accR * 0.08,
+                dngG * 0.92 + accG * 0.08,
+                dngB * 0.92 + accB * 0.08,
+              ];
+            } else {
+              voronoiCellColors[c] = [acc2R, acc2G, acc2B];
+            }
+          } else {
+            // Deep cobalt lead-shaded glass
+            voronoiCellColors[c] = [
+              acc2R * 0.72 + inkR * 0.28,
+              acc2G * 0.72 + inkG * 0.28,
+              acc2B * 0.72 + inkB * 0.28,
+            ];
+          }
+        }
+      }
 
       for (let y = 0; y < h; y += 1) {
         for (let x = 0; x < w; x += 1) {
@@ -178,15 +305,27 @@ function bakeStylizedPlateCanvas(
             }
 
             case 2: {
-              // BBL-03: 2-Color Misregistered Risograph (+2, +1) on cotton paper
-              const sx = Math.max(0, x - 2);
-              const sy = Math.max(0, y - 1);
+              // BBL-03: Stronger 2-Color Risograph Misregistration (+6, +3) + cotton-paper fiber modulation
+              const sx = Math.max(0, x - 6);
+              const sy = Math.max(0, y - 3);
               const shiftedLum = lumBuf[sy * w + sx]!;
-              const inkPass = clamp((0.68 - lum) * 1.85, 0, 1);
-              const redPass = clamp(1 - Math.abs(shiftedLum - 0.5) / 0.24, 0, 1) * 0.68;
-              tr = bgR * (1 - inkPass * 0.88) + inkR * (inkPass * 0.88);
-              tg = bgG * (1 - inkPass * 0.88) + inkG * (inkPass * 0.88);
-              tb = bgB * (1 - inkPass * 0.88) + inkB * (inkPass * 0.88);
+              // Deterministic two-angle cotton-rag fiber modulation
+              const fiber =
+                (Math.sin(x * 0.31 + y * 0.17) * 0.45 +
+                  Math.cos(x * 0.13 - y * 0.41) * 0.35 +
+                  (hash2D(x >> 1, y >> 1) - 0.5) * 0.6) *
+                0.065;
+              const modLum = clamp(lum + fiber, 0, 1);
+              const modShifted = clamp(shiftedLum + fiber * 0.8, 0, 1);
+              const inkPass = clamp((0.68 - modLum) * 1.9, 0, 1);
+              const redPass = clamp(1 - Math.abs(modShifted - 0.5) / 0.26, 0, 1) * 0.76;
+              const paperTone = 1 + fiber * 0.75;
+              const pR = bgR * paperTone;
+              const pG = bgG * paperTone;
+              const pB = bgB * paperTone;
+              tr = pR * (1 - inkPass * 0.9) + inkR * (inkPass * 0.9);
+              tg = pG * (1 - inkPass * 0.9) + inkG * (inkPass * 0.9);
+              tb = pB * (1 - inkPass * 0.9) + inkB * (inkPass * 0.9);
               tr = tr * (1 - redPass) + accR * redPass;
               tg = tg * (1 - redPass) + accG * redPass;
               tb = tb * (1 - redPass) + accB * redPass;
@@ -194,7 +333,7 @@ function bakeStylizedPlateCanvas(
             }
 
             case 3: {
-              // EF-04: 4-Level Industrial Screen-Print Posterize + Volt-Yellow Peak Injection
+              // EF-04: 4-Level Industrial Screen-Print Posterize + diagonal #FFE600 volt halftone micro-mesh
               const level = Math.floor(clamp(lum, 0, 0.999) * 4) / 3;
               if (level >= 0.95) {
                 tr = accR;
@@ -205,102 +344,185 @@ function bakeStylizedPlateCanvas(
                 tg = inkG * 0.88 + acc2G * 0.12;
                 tb = inkB * 0.88 + acc2B * 0.12;
               } else if (level >= 0.3) {
-                tr = acc2R * 0.42 + bgR * 0.58;
-                tg = acc2G * 0.42 + bgG * 0.58;
-                tb = acc2B * 0.42 + bgB * 0.58;
+                tr = acc2R * 0.44 + bgR * 0.56;
+                tg = acc2G * 0.44 + bgG * 0.56;
+                tb = acc2B * 0.44 + bgB * 0.56;
               } else {
                 tr = bgR;
                 tg = bgG;
                 tb = bgB;
               }
+              // Diagonal #FFE600 volt halftone micro-mesh across midtones/upper-shadows
+              if (lum > 0.22 && lum < 0.94) {
+                const u = (x + y) * 0.7071;
+                const v = (y - x) * 0.7071;
+                const cell = 5;
+                const cu = (((u % cell) + cell) % cell) / cell - 0.5;
+                const cv = (((v % cell) + cell) % cell) / cell - 0.5;
+                const dist = Math.hypot(cu, cv) * 1.42;
+                const voltDot = smoothstep(
+                  dist - 0.1,
+                  dist + 0.1,
+                  clamp((lum - 0.22) * 0.85, 0, 0.72)
+                );
+                if (voltDot > 0.02) {
+                  const mix = voltDot * (level >= 0.6 ? 0.78 : 0.42);
+                  tr = tr * (1 - mix) + 255 * mix;
+                  tg = tg * (1 - mix) + 230 * mix;
+                  tb = tb * (1 - mix) + 0 * mix;
+                }
+              }
               break;
             }
 
             case 4: {
-              // SRC-04: 45° Rotated Cinema Halftone Dot Screen + Selective Crimson Highlight
+              // SRC-04: Antialiased 45° halftone dot screen + warm/crimson halation highlight channel
               const u = (x + y) * 0.7071;
               const v = (y - x) * 0.7071;
               const cell = 6;
               const cu = (((u % cell) + cell) % cell) / cell - 0.5;
               const cv = (((v % cell) + cell) % cell) / cell - 0.5;
               const dist = Math.hypot(cu, cv) * 1.42;
-              const dotOn = lum > dist ? 1 : 0;
+              const dotMix = smoothstep(dist - 0.14, dist + 0.14, lum);
+              tr = bgR + (inkR - bgR) * dotMix;
+              tg = bgG + (inkG - bgG) * dotMix;
+              tb = bgB + (inkB - bgB) * dotMix;
+
+              // Subtle crimson/warm halation highlight channel (checks neighborhood specular + red dominance)
+              const xm = Math.max(0, x - 2);
+              const xp = Math.min(w - 1, x + 2);
+              const ym = Math.max(0, y - 2);
+              const yp = Math.min(h - 1, y + 2);
+              const haloLum =
+                (lumBuf[ym * w + x]! +
+                  lumBuf[yp * w + x]! +
+                  lumBuf[y * w + xm]! +
+                  lumBuf[y * w + xp]! +
+                  lum) *
+                0.2;
               const redDominance = origR - Math.max(origG, origB);
-              if (redDominance > 36 && lum > 0.25) {
-                tr = accR;
-                tg = accG;
-                tb = accB;
-              } else if (dotOn) {
-                tr = inkR;
-                tg = inkG;
-                tb = inkB;
-              } else {
-                tr = bgR;
-                tg = bgG;
-                tb = bgB;
+              const crimsonSelect =
+                clamp((redDominance - 26) / 64, 0, 1) * smoothstep(0.18, 0.42, lum);
+              const warmHalation = smoothstep(0.68, 0.96, haloLum) * 0.34;
+              if (crimsonSelect > 0.01) {
+                const cMix = crimsonSelect * (0.45 + 0.55 * dotMix);
+                tr = tr * (1 - cMix) + accR * cMix;
+                tg = tg * (1 - cMix) + accG * cMix;
+                tb = tb * (1 - cMix) + accB * cMix;
+              }
+              if (warmHalation > 0.01) {
+                const hR = accR * 0.58 + acc2R * 0.42;
+                const hG = accG * 0.58 + acc2G * 0.42;
+                const hB = accB * 0.58 + acc2B * 0.42;
+                tr = tr * (1 - warmHalation) + hR * warmHalation;
+                tg = tg * (1 - warmHalation) + hG * warmHalation;
+                tb = tb * (1 - warmHalation) + hB * warmHalation;
               }
               break;
             }
 
             case 5: {
-              // YAN-05: 3-Step Xuan Ink / Celadon / Cinnabar Wash + Feathered Edge
-              const c = clamp((lum - 0.5) * 1.35 + 0.5, 0, 1);
-              const mid = Math.sin(c * Math.PI) * 0.52;
+              // YAN-05: 3-tone ink/celadon/cinnabar wash + polar-noise organic Xuan ink feathered alpha edge
+              const c = clamp((lum - 0.5) * 1.38 + 0.5, 0, 1);
+              const mid = Math.sin(c * Math.PI) * 0.62;
               tr = bgR + (inkR - bgR) * c + (acc2R - bgR) * mid;
               tg = bgG + (inkG - bgG) * c + (acc2G - bgG) * mid;
               tb = bgB + (inkB - bgB) * c + (acc2B - bgB) * mid;
-              if (origR - origB > 40 && c > 0.35) {
-                tr = tr * 0.5 + accR * 0.5;
-                tg = tg * 0.5 + accG * 0.5;
-                tb = tb * 0.5 + accB * 0.5;
+              if (origR - origB > 34 && c > 0.3) {
+                const cinMix = clamp((origR - origB - 34) / 80, 0.25, 0.7);
+                tr = tr * (1 - cinMix) + accR * cinMix;
+                tg = tg * (1 - cinMix) + accG * cinMix;
+                tb = tb * (1 - cinMix) + accB * cinMix;
               }
-              // Soft organic radial vignette feather into dark pine-ink scroll
+              // Polar-noise organic irregular Xuan ink feathered alpha edge
               const nx = (x / Math.max(1, w - 1)) * 2 - 1;
               const ny = (y / Math.max(1, h - 1)) * 2 - 1;
-              const edgeFade = clamp(
-                1 - Math.pow(Math.max(Math.abs(nx), Math.abs(ny)), 4.5),
-                0.15,
-                1
-              );
+              const theta = Math.atan2(ny, nx);
+              const rad = Math.hypot(nx, ny);
+              const polarEdge =
+                0.86 +
+                0.08 * Math.sin(theta * 3 + 0.7) +
+                0.055 * Math.cos(theta * 5 - 1.2) +
+                0.035 * Math.sin(theta * 9 + 2.4) +
+                (hash2D(x >> 2, y >> 2) - 0.5) * 0.06;
+              const edgeFade = smoothstep(polarEdge + 0.16, polarEdge - 0.18, rad);
               outAlpha = Math.round(outAlpha * edgeFade);
               break;
             }
 
             case 6: {
-              // LTR-06: Stained-glass liturgical vellum facets + gilded gold / cobalt mapping
-              const q = Math.floor(clamp(lum, 0, 0.999) * 3) / 2;
-              if (q >= 0.95) {
-                tr = bgR;
-                tg = bgG;
-                tb = bgB;
-              } else if (q >= 0.45) {
-                tr = accR * 0.72 + bgR * 0.28;
-                tg = accG * 0.72 + bgG * 0.28;
-                tb = accB * 0.72 + bgB * 0.28;
-              } else {
-                tr = acc2R * 0.65 + inkR * 0.35;
-                tg = acc2G * 0.65 + inkG * 0.35;
-                tb = acc2B * 0.65 + inkB * 0.35;
+              // LTR-06: Deterministic Voronoi stained-glass tessellation + 2.5px charcoal lead came + glass bevel
+              const cid = voronoiCellIds![idx]!;
+              const [cR, cG, cB] = voronoiCellColors![cid]!;
+              const edgeDist = voronoiEdgeDist![idx]!;
+              const bevelDir = voronoiBevelDir![idx]!;
+
+              // Glass bevel highlight (1.25px..4.2px from lead came)
+              const bevelBand =
+                smoothstep(1.1, 2.0, edgeDist) * (1 - smoothstep(2.6, 4.8, edgeDist));
+              const bevelDelta = bevelBand * bevelDir * 36;
+              tr = cR + bevelDelta;
+              tg = cG + bevelDelta;
+              tb = cB + bevelDelta;
+
+              // 2.5px dark charcoal lead came lines (1.25px on each side of Voronoi bisector)
+              const leadMix = 1 - smoothstep(0.85, 1.55, edgeDist);
+              if (leadMix > 0.01) {
+                const leadR = inkR;
+                const leadG = inkG;
+                const leadB = inkB;
+                tr = tr * (1 - leadMix) + leadR * leadMix;
+                tg = tg * (1 - leadMix) + leadG * leadMix;
+                tb = tb * (1 - leadMix) + leadB * leadMix;
               }
               break;
             }
 
             case 7:
             default: {
-              // AEG-07: Abyssal Copperplate Etching (directional Sobel relief + bioluminescent cyan)
+              // AEG-07: Dual ±45° copperplate cross-hatching + glowing bioluminescent cyan Sobel edges
               const xm = Math.max(0, x - 1);
               const xp = Math.min(w - 1, x + 1);
               const ym = Math.max(0, y - 1);
               const yp = Math.min(h - 1, y + 1);
-              const d = clamp(
-                Math.abs(lumBuf[y * w + xp]! - lumBuf[y * w + xm]!) +
-                  Math.abs(lumBuf[yp * w + x]! - lumBuf[ym * w + x]!) * 1.2,
-                0,
-                1
-              );
-              tr = bgR + (inkR - bgR) * (lum * 0.32) + (accR - bgR) * d * 0.95;
-              tg = bgG + (inkG - bgG) * (lum * 0.32) + (accG - bgG) * d * 0.95;
-              tb = bgB + (inkB - bgB) * (lum * 0.32) + (accB - bgB) * d * 0.95;
+              const gx =
+                -lumBuf[ym * w + xm]! +
+                lumBuf[ym * w + xp]! -
+                2 * lumBuf[y * w + xm]! +
+                2 * lumBuf[y * w + xp]! -
+                lumBuf[yp * w + xm]! +
+                lumBuf[yp * w + xp]!;
+              const gy =
+                -lumBuf[ym * w + xm]! -
+                2 * lumBuf[ym * w + x]! -
+                lumBuf[ym * w + xp]! +
+                lumBuf[yp * w + xm]! +
+                2 * lumBuf[yp * w + x]! +
+                lumBuf[yp * w + xp]!;
+              const edge = clamp(Math.hypot(gx, gy) * 1.5, 0, 1);
+
+              // Dual ±45° copperplate burin cross-hatching in midtones & shadows
+              const w1 = (x + y) * 0.7071;
+              const w2 = (x - y) * 0.7071;
+              const period = 4.6;
+              const d1 = Math.abs((((w1 % period) + period) % period) / period - 0.5) * 2;
+              const d2 = Math.abs((((w2 % period) + period) % period) / period - 0.5) * 2;
+              const primaryHatch =
+                lum < 0.74 ? (1 - smoothstep(0.18, 0.42, d1)) * clamp((0.76 - lum) * 1.4, 0, 1) : 0;
+              const crossHatch =
+                lum < 0.44 ? (1 - smoothstep(0.16, 0.38, d2)) * clamp((0.48 - lum) * 1.7, 0, 1) : 0;
+              const hatchInk = clamp(Math.max(primaryHatch, crossHatch * 0.92), 0, 1);
+
+              const baseMix = lum * 0.28;
+              tr = bgR + (inkR - bgR) * baseMix + (inkR - bgR) * hatchInk * 0.52;
+              tg = bgG + (inkG - bgG) * baseMix + (inkG - bgG) * hatchInk * 0.52;
+              tb = bgB + (inkB - bgB) * baseMix + (inkB - bgB) * hatchInk * 0.52;
+
+              // Bioluminescent cyan Sobel edge extraction + subtle halo glow
+              const glowEdge = Math.pow(edge, 0.78);
+              tr = tr * (1 - glowEdge * 0.9) + accR * (glowEdge * 0.95);
+              tg = tg * (1 - glowEdge * 0.9) + accG * (glowEdge * 0.95);
+              tb = tb * (1 - glowEdge * 0.9) + accB * (glowEdge * 0.95);
               break;
             }
           }
@@ -315,10 +537,6 @@ function bakeStylizedPlateCanvas(
       bctx.putImageData(imgData, 0, 0);
     }
 
-    // Subtle medium-specific inner hairline trim
-    bctx.strokeStyle = hexToRgba(style.accent, 0.48);
-    bctx.lineWidth = 1.5;
-    bctx.strokeRect(0.75, 0.75, w - 1.5, h - 1.5);
     return canvas;
   } catch {
     return null;

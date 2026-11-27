@@ -12,7 +12,7 @@
  */
 
 import type { ArkCanvasNode, ArkTransitionKind, ArkWorldPlan } from "./arknightsPlanner";
-import { clamp, lerp, smoothstep } from "./arknightsTheme";
+import { clamp, lerp, resolveArkArtStyle, smoothstep } from "./arknightsTheme";
 
 export type ArkNodePhase = "pre-arrival" | "pre-lock" | "active" | "post-departure";
 
@@ -257,13 +257,19 @@ function evaluateTransitionBasePose(
   depth = 0
 ): BaseCameraPose {
   const target = plan.nodes[nodeIdx]!;
+  const targetStyle = resolveArkArtStyle(target.styleId);
   const prev = nodeIdx > 0 ? plan.nodes[nodeIdx - 1]! : null;
   const transKind = target.transitionIn;
   const transDur = resolveTransitionDuration(target, energy);
   const rawElapsed = musicTime - target.tStart;
   const rawU = clamp(rawElapsed / transDur, 0, 1);
 
-  const [bx1, by1, bx2, by2] = reduced ? [0.42, 0, 0.58, 1] : TRANSITION_BEZIER[transKind];
+  const baseCurve = TRANSITION_BEZIER[transKind];
+  const tension = clamp(targetStyle.cameraProfile.easeTension, 0.35, 1.2);
+  const bx1 = reduced ? 0.42 : lerp(0.42, baseCurve[0], tension);
+  const by1 = reduced ? 0 : baseCurve[1];
+  const bx2 = reduced ? 0.58 : lerp(0.58, baseCurve[2], tension);
+  const by2 = reduced ? 1 : baseCurve[3];
   const { value: eased, velocity: speedCurve } = evaluateCubicBezier(rawU, bx1, by1, bx2, by2);
 
   let startX = prev ? prev.x : plan.bounds.centerX;
@@ -398,24 +404,27 @@ export function evaluateArknightsCamera(
   const reduced = options.reducedMotion;
   const activeIdx = findActiveNodeIndex(nodes, musicTime);
   const target = nodes[activeIdx]!;
+  const camProfile = resolveArkArtStyle(target.styleId).cameraProfile;
   const isLastNode = activeIdx === nodes.length - 1;
 
   const base = evaluateTransitionBasePose(plan, activeIdx, musicTime, energy, reduced);
   let { x, y, logZoom, rotation } = base;
   const { startX, startY, endX, endY, transDur, rawElapsed, rawU, speedCurve, transKind } = base;
 
-  // Independent damped mechanical arrival micro-overshoot (1.5%–3% AE brake snap feel).
+  // Independent damped mechanical arrival micro-overshoot scaled by style cameraProfile.
   // Strictly zero at rawU <= 0.62 and strictly tapered to zero before target.tEnd -> 100% C⁰ continuous!
   const nodeSpan = Math.max(0.25, target.tEnd - target.tStart);
   const taperOutSec = Math.min(0.28, nodeSpan * 0.28);
   const exitTaper = isLastNode
     ? 1
     : 1 - smoothstep(target.tEnd - taperOutSec, target.tEnd, musicTime);
+  const overshootMul = clamp(camProfile.overshootMul, 0, 1.5);
 
   if (
     !reduced &&
     !target.isShortLine &&
     activeIdx > 0 &&
+    overshootMul > 0.0001 &&
     rawElapsed > transDur * 0.62 &&
     exitTaper > 0.0001
   ) {
@@ -432,33 +441,35 @@ export function evaluateArknightsCamera(
       const dyTravel = endY - startY;
       const travelMag = Math.hypot(dxTravel, dyTravel);
       if (travelMag > 40) {
-        const overshootPx = Math.min(36, travelMag * 0.022) * clamp(energy, 0.5, 1.35) * env;
+        const overshootPx =
+          Math.min(36, travelMag * 0.022) * clamp(energy, 0.5, 1.35) * overshootMul * env;
         x += (dxTravel / travelMag) * overshootPx;
         y += (dyTravel / travelMag) * overshootPx;
       }
-      logZoom += 0.018 * clamp(energy, 0.5, 1.35) * env;
+      logZoom += 0.018 * clamp(energy, 0.5, 1.35) * overshootMul * env;
     }
   }
 
-  // Anti-stiffness Dwell micro-drift + subtle beat/subBass breathing with smooth C¹ exit taper before node.tEnd
-  // so every node transition leaves from exact zero drift (zero snap/teleport on boundary crossing!)
+  // Anti-stiffness Dwell micro-drift scaled by style cameraProfile.driftMul with smooth C¹ exit taper
+  // before node.tEnd so every node transition leaves from exact zero drift (zero snap/teleport on boundary!)
   const dwellElapsed = Math.max(0, rawElapsed - transDur * 0.72);
   const enterTaper = smoothstep(0, 0.42, dwellElapsed);
   const dwellEnvelope = enterTaper * exitTaper;
+  const driftMul = clamp(camProfile.driftMul, 0, 1.5);
 
-  if (dwellEnvelope > 0.0001 && !reduced) {
+  if (dwellEnvelope > 0.0001 && driftMul > 0.0001 && !reduced) {
     const phase = musicTime * 0.7 + target.index * 1.37;
     const clampedEnergy = clamp(energy, 0.4, 1.4);
-    const driftAmp = 14 * clampedEnergy * dwellEnvelope;
+    const driftAmp = 14 * clampedEnergy * dwellEnvelope * driftMul;
     x += Math.sin(phase) * driftAmp + Math.cos(phase * 0.47) * driftAmp * 0.45;
     y += Math.cos(phase * 0.83) * driftAmp * 0.65;
     // Gentle cinematic slow creep-in during dwell (tapers cleanly back before next whip)
     const dwellFrac = clamp(dwellElapsed / Math.max(0.5, nodeSpan), 0, 1);
-    logZoom += dwellFrac * 0.055 * dwellEnvelope * clampedEnergy;
+    logZoom += dwellFrac * 0.055 * dwellEnvelope * clampedEnergy * driftMul;
     // Subtle beat + subBass micro-punch (strictly bounded to avoid dizzy pumping)
     const subBoost = clamp(options.subBass ?? 0, 0, 1) * 0.014;
-    logZoom += (options.beatPulse * 0.026 + subBoost) * dwellEnvelope * clampedEnergy;
-    rotation += Math.sin(phase * 0.6) * 0.008 * dwellEnvelope * clampedEnergy;
+    logZoom += (options.beatPulse * 0.026 + subBoost) * dwellEnvelope * clampedEnergy * driftMul;
+    rotation += Math.sin(phase * 0.6) * 0.008 * dwellEnvelope * clampedEnergy * driftMul;
   }
 
   // Outro slow eagle-eye pull-back during the final seconds of the outro node
@@ -504,10 +515,15 @@ export function evaluateArknightsCamera(
   const dirX = sMag > 1 ? svx / sMag : 1;
   const dirY = sMag > 1 ? svy / sMag : 0;
 
-  // Inertial skew proportional to lateral screen velocity (clamped to <= 0.11 rad)
-  const maxSkew = reduced || target.isShortLine ? 0 : 0.095 * clamp(energy, 0.4, 1.4);
-  const rawSkewX = maxSkew > 0 ? clamp((-svx / 6500) * energy, -maxSkew, maxSkew) : 0;
-  const rawSkewY = maxSkew > 0 ? clamp((-svy / 9500) * energy, -maxSkew * 0.65, maxSkew * 0.65) : 0;
+  // Inertial skew proportional to lateral screen velocity scaled by style cameraProfile.skewMul
+  const skewMul = clamp(camProfile.skewMul, 0, 1.5);
+  const maxSkew =
+    reduced || target.isShortLine || skewMul <= 0.0001
+      ? 0
+      : 0.095 * clamp(energy, 0.4, 1.4) * skewMul;
+  const rawSkewX = maxSkew > 0 ? clamp((-svx / 6500) * energy * skewMul, -maxSkew, maxSkew) : 0;
+  const rawSkewY =
+    maxSkew > 0 ? clamp((-svy / 9500) * energy * skewMul, -maxSkew * 0.65, maxSkew * 0.65) : 0;
   const skewX = Math.abs(rawSkewX) < 1e-6 ? 0 : rawSkewX;
   const skewY = Math.abs(rawSkewY) < 1e-6 ? 0 : rawSkewY;
 
