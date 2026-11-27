@@ -4,6 +4,7 @@ import {
   applyKiroPostFX,
   clamp,
   dec,
+  drawAtmosphericBg,
   drawBrackets,
   drawCircularText,
   drawDashedRing,
@@ -28,6 +29,7 @@ import {
   fontDisplay,
   fontMono,
   hash,
+  hexToRgb,
   hslToHex,
   ICO,
   ioC,
@@ -71,6 +73,7 @@ interface SignalPalette {
   white: string;
   wedgeRgb: string;
   rayRgb: string;
+  secondaryRgb: string;
 }
 
 function resolvePalette(colorScheme: number, themePrimaryHue: number): SignalPalette {
@@ -87,6 +90,7 @@ function resolvePalette(colorScheme: number, themePrimaryHue: number): SignalPal
       white: KIRO_WHITE,
       wedgeRgb: "127,243,255",
       rayRgb: "0,200,255",
+      secondaryRgb: hexToRgb(KIRO_PK).join(","),
     };
   }
   if (mode === 2) {
@@ -101,6 +105,7 @@ function resolvePalette(colorScheme: number, themePrimaryHue: number): SignalPal
       white: KIRO_WHITE,
       wedgeRgb: "198,255,0",
       rayRgb: "198,255,0",
+      secondaryRgb: "168,216,32",
     };
   }
   if (mode === 3) {
@@ -118,7 +123,8 @@ function resolvePalette(colorScheme: number, themePrimaryHue: number): SignalPal
       deep,
       white: KIRO_WHITE,
       wedgeRgb: "170,165,245",
-      rayRgb: "90,110,255",
+      rayRgb: hexToRgb(accent).join(","),
+      secondaryRgb: hexToRgb(secondary).join(","),
     };
   }
   // 0: Authentic KIRO Klein Blue Classic
@@ -132,6 +138,7 @@ function resolvePalette(colorScheme: number, themePrimaryHue: number): SignalPal
     white: KIRO_WHITE,
     wedgeRgb: "160,154,240",
     rayRgb: "38,38,230",
+    secondaryRgb: hexToRgb(KIRO_LAV).join(","),
   };
 }
 
@@ -212,9 +219,71 @@ function getHeroGlyphs(title: string): string[] {
   return ["K", "I", "R", "O"];
 }
 
+let activeBgPal: SignalPalette | null = null;
+let activeBgTime = 0;
+let activeBgBass = 0;
+
 function fillBg(ctx: CanvasRenderingContext2D, W: number, H: number, col: string): void {
+  if (!activeBgPal) {
+    ctx.fillStyle = col;
+    ctx.fillRect(-40, -40, W + 80, H + 80);
+    return;
+  }
+  const mood =
+    col === activeBgPal.paper || col === activeBgPal.white
+      ? "paper"
+      : col === activeBgPal.accent
+        ? "accent"
+        : "ink";
+  drawAtmosphericBg(
+    ctx,
+    W,
+    H,
+    col,
+    mood,
+    activeBgPal.rayRgb,
+    activeBgPal.secondaryRgb,
+    activeBgTime,
+    activeBgBass
+  );
+}
+
+/** Lightweight batched circular ambient motes + tiny specular star glints for architectural depth. */
+function drawAmbientMotes(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  sc: number,
+  t: number,
+  col: string,
+  count: number,
+  alpha = 0.45
+): void {
+  ctx.save();
   ctx.fillStyle = col;
-  ctx.fillRect(-40, -40, W + 80, H + 80);
+  for (let band = 0; band < 2; band++) {
+    ctx.globalAlpha = band === 0 ? alpha * 0.45 : alpha;
+    ctx.beginPath();
+    for (let i = band; i < count; i += 2) {
+      const px = (hash(i * 3.1 + 11) * W + t * (14 + hash(i * 2.3) * 26)) % W;
+      const py = (((hash(i * 5.7 + 7) * H - t * (8 + hash(i * 4.1) * 18)) % H) + H) % H;
+      const r = (1.0 + hash(i * 7.9) * 1.6) * sc;
+      ctx.moveTo(px + r, py);
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  }
+  ctx.restore();
+
+  for (let i = 0; i < 3; i++) {
+    const idx = i * 11 + 3;
+    const px = (hash(idx * 3.1 + 11) * W + t * (14 + hash(idx * 2.3) * 26)) % W;
+    const py = (((hash(idx * 5.7 + 7) * H - t * (8 + hash(idx * 4.1) * 18)) % H) + H) % H;
+    const tw = Math.max(0, Math.sin(t * 1.9 + i * 2.1));
+    if (tw > 0.25) {
+      drawStarGlint(ctx, px, py, (9 + tw * 8) * sc, t * 0.4 + i, alpha * tw);
+    }
+  }
 }
 
 // ---------- Scene 1: sBoot ----------
@@ -230,6 +299,13 @@ function sceneBoot(
 ): SceneMeta {
   fillBg(ctx, W, H, pal.ink);
   const pg = oC(pr(lt, 0, Math.min(1.6, dur * 0.45)));
+  const bootDome = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, 540 * sc);
+  bootDome.addColorStop(0, `rgba(${pal.rayRgb},${0.22 + audio.bass * 0.14})`);
+  bootDome.addColorStop(1, "rgba(7,7,12,0)");
+  ctx.fillStyle = bootDome;
+  ctx.fillRect(0, 0, W, H);
+  drawAmbientMotes(ctx, W, H, sc, audio.t, pal.secondary, 36, 0.38);
+
   ctx.save();
   ctx.strokeStyle = pal.secondary;
   ctx.globalAlpha = 0.11;
@@ -264,22 +340,32 @@ function sceneBoot(
     0.15
   );
 
-  // Live audio waveform sweep
+  // Live audio waveform sweep with soft additive bloom underlay
   const lw = oE(pr(lt, 0, 0.55)) * W;
   ctx.save();
   ctx.beginPath();
   ctx.rect(W / 2 - lw / 2, 0, lw, H);
   ctx.clip();
+  const traceSweep = () => {
+    ctx.beginPath();
+    for (let i = 0; i < 160; i++) {
+      const px = (i / 159) * W;
+      const py = H / 2 + 168 * sc + audio.wave[i] * 34 * sc * Math.sin((i / 159) * Math.PI);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+  };
+  ctx.globalCompositeOperation = "lighter";
+  ctx.strokeStyle = pal.accent;
+  ctx.globalAlpha = 0.24;
+  ctx.lineWidth = 4.2 * sc;
+  traceSweep();
+  ctx.stroke();
+  ctx.globalCompositeOperation = "source-over";
   ctx.strokeStyle = pal.white;
-  ctx.globalAlpha = 0.48;
+  ctx.globalAlpha = 0.52;
   ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  for (let i = 0; i < 160; i++) {
-    const px = (i / 159) * W;
-    const py = H / 2 + 168 * sc + audio.wave[i] * 34 * sc * Math.sin((i / 159) * Math.PI);
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
+  traceSweep();
   ctx.stroke();
   ctx.restore();
 
@@ -676,6 +762,7 @@ function sceneDepthGrid(
   pal: SignalPalette
 ): SceneMeta {
   fillBg(ctx, W, H, pal.ink);
+  drawAmbientMotes(ctx, W, H, sc, audio.t, pal.secondary, 28, 0.32);
   const f = 850 * sc;
   const pulse = audio.beatPulse;
 
@@ -874,6 +961,7 @@ function scenePointCloud(
   pal: SignalPalette
 ): SceneMeta {
   fillBg(ctx, W, H, pal.ink);
+  drawAmbientMotes(ctx, W, H, sc, audio.t, pal.secondary, 32, 0.34);
   const m = 0.5 - 0.5 * Math.cos(clamp(lt / dur) * Math.PI * 2);
   const pulse = audio.beatPulse;
   const cloudSc = 320 * (1 + 0.1 * pulse + 0.08 * audio.bass);
@@ -1254,6 +1342,7 @@ function sceneTunnel(
   pal: SignalPalette
 ): SceneMeta {
   fillBg(ctx, W, H, pal.ink);
+  drawAmbientMotes(ctx, W, H, sc, audio.t, pal.white, 28, 0.3);
   const rg = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, 650 * sc);
   rg.addColorStop(0, `rgba(${pal.rayRgb},0.55)`);
   rg.addColorStop(1, "rgba(7,7,12,0)");
@@ -1409,11 +1498,16 @@ function sceneMirror(
       ctx.fillRect(W * 0.09 + i * 18 * sc, H / 2 - 168 * sc, 6 * sc, 6 * sc);
     const bx = (lt * 760 * sc) % (W / 2);
     ctx.save();
+    const beamW = 68 * sc;
+    const beamRgb = hexToRgb(col).join(",");
+    const bg = ctx.createLinearGradient(bx - beamW, 0, bx, 0);
+    bg.addColorStop(0, `rgba(${beamRgb},0)`);
+    bg.addColorStop(1, `rgba(${beamRgb},0.22)`);
+    ctx.fillStyle = bg;
+    ctx.fillRect(bx - beamW, 0, beamW, H);
     ctx.fillStyle = col;
-    ctx.globalAlpha = 0.5;
-    ctx.fillRect(bx, 0, 2, H);
-    ctx.globalAlpha = 0.08;
-    ctx.fillRect(bx - 56 * sc, 0, 56 * sc, H);
+    ctx.globalAlpha = 0.6;
+    ctx.fillRect(bx - 1, 0, 2, H);
     ctx.restore();
     ctx.save();
     ctx.translate(92 * sc, H / 2 + 230 * sc);
@@ -1442,8 +1536,15 @@ function sceneMirror(
   drawHalf(cb);
   ctx.restore();
 
+  const axisH = H * oE(pr(lt, 0, 0.3));
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
   ctx.fillStyle = pal.secondary;
-  ctx.fillRect(W / 2 - 1, 0, 2, H * oE(pr(lt, 0, 0.3)));
+  ctx.globalAlpha = 0.25;
+  ctx.fillRect(W / 2 - 4 * sc, 0, 8 * sc, axisH);
+  ctx.restore();
+  ctx.fillStyle = pal.secondary;
+  ctx.fillRect(W / 2 - 1, 0, 2, axisH);
 
   return {
     fg: pal.secondary,
@@ -1584,14 +1685,25 @@ function sceneBloom(
   }
   drawSpiroRig(ctx, W / 2, H / 2, R, r, d, 310 * sc * pop, lt * 0.9, p, pal.white, 0.9);
 
-  // Orbiting plexus constellation
+  // Orbiting plexus constellation with soft circular nodes + central flower star glint
   const pts: [number, number][] = BLOOM_PLEXUS.map((q) => {
     const a = q.a + lt * q.s;
     return [W / 2 + Math.cos(a) * q.r * sc, H / 2 + Math.sin(a) * q.r * 0.9 * sc];
   });
   drawPlexus(ctx, pts, 112 * sc, pal.secondary, 0.48);
+  ctx.save();
   ctx.fillStyle = pal.white;
-  for (const q of pts) ctx.fillRect(q[0] - 1.5, q[1] - 1.5, 3, 3);
+  ctx.globalAlpha = 0.88;
+  ctx.beginPath();
+  const nr = Math.max(1.4, 2.0 * sc);
+  for (let i = 0; i < pts.length; i++) {
+    const q = pts[i];
+    ctx.moveTo(q[0] + nr, q[1]);
+    ctx.arc(q[0], q[1], nr, 0, Math.PI * 2);
+  }
+  ctx.fill();
+  ctx.restore();
+  drawStarGlint(ctx, W / 2, H / 2, (36 + audio.beatPulse * 24) * sc, lt * 0.4, 0.65);
 
   // Expanding beat shockwave ring
   const uWave = clamp(audio.beatPhase);
@@ -2135,6 +2247,9 @@ export function drawKiroSignalMotion(effectCtx: EffectContext): void {
 
   const audio = analyzeKiroAudio(effectCtx, bpm);
   const pal = resolvePalette(colorScheme, theme.primary);
+  activeBgPal = pal;
+  activeBgTime = audio.t;
+  activeBgBass = audio.bass;
   const sc = clamp(Math.min(W / 1920, H / 1080), 0.45, 1.3);
 
   // 8 beats (2 bars) per scene in auto-cycle mode across all 13 render5 scenes
@@ -2211,16 +2326,16 @@ export function drawKiroSignalMotion(effectCtx: EffectContext): void {
     const h = audio.hit;
     const frameIdx = Math.floor(audio.t * 60);
     applyKiroPostFX(ctx, off.canvas, W, H, {
-      chromaPx: (0.9 + h * 8.8) * chromaAmount,
-      shakePx: h * 9.5 * glitchIntensity,
-      zoomKick: 1 + 0.022 * h,
-      glitchSlices: h > 0.45 && glitchIntensity > 0.05 ? 3 + h * 5 * glitchIntensity : 0,
-      glitchAmt: 145 * h * glitchIntensity,
+      chromaPx: (0.8 + h * 7.2) * chromaAmount,
+      shakePx: h * 6.8 * glitchIntensity,
+      zoomKick: 1 + 0.018 * h,
+      glitchSlices: h > 0.5 && glitchIntensity > 0.05 ? 3 + h * 4.5 * glitchIntensity : 0,
+      glitchAmt: 130 * h * glitchIntensity,
       glitchDiff: true,
       flash: meta.flash ?? 0,
-      bloomAlpha: meta.dark ? 0.12 + 0.08 * audio.beatPulse : 0,
-      grain: 0.05,
-      vignette: meta.dark ? 0.34 : 0.16,
+      bloomAlpha: meta.dark ? 0.18 + 0.1 * audio.beatPulse : 0.04,
+      grain: 0.046,
+      vignette: meta.dark ? 0.34 : 0.14,
       frameIdx,
     });
   }

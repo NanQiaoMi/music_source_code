@@ -3,6 +3,9 @@ import type { EffectContext } from "./types";
 import {
   analyzeKiroAudio,
   decodeGlitchText,
+  drawAtmosphericBg,
+  drawBokehOrb,
+  drawKiroTechHUD,
   dtSmoothFactor,
   ensureHiDpiOffscreen,
   getKiroHudTopInset,
@@ -436,7 +439,12 @@ describe("KIRO Motion Studio 3 visualizers — full scene coverage, smoothness &
           // Run 2 consecutive 60fps frames to exercise mini-tile cache hits & post-FX buffer reuse
           for (const frameTime of [8500, 8516]) {
             const { effectCtx, calls } = createEffectContext({
-              params: { sceneMode: smMode, glitchIntensity: 1.5, chromaAmount: 1.5 },
+              params: {
+                sceneMode: smMode,
+                glitchIntensity: 1.5,
+                chromaAmount: 1.5,
+                letterbox: smMode % 2 === 0 ? 0 : 1.5,
+              },
               time: frameTime,
               musicTime: frameTime / 1000,
             });
@@ -448,6 +456,52 @@ describe("KIRO Motion Studio 3 visualizers — full scene coverage, smoothness &
           }
         }
       }
+
+      // Exercise dimensional atmospheric backdrops, bokeh orbs, and smoothed HUD reticle + letterbox clearance
+      const { effectCtx: hudCtx, calls: hudCalls } = createEffectContext({ time: 1000 });
+      const audio = analyzeKiroAudio(hudCtx, 120);
+      for (const mood of ["ink", "paper", "accent"] as const) {
+        drawAtmosphericBg(
+          hudCtx.ctx,
+          1280,
+          720,
+          "#07070c",
+          mood,
+          "38,38,230",
+          "182,178,246",
+          2.4,
+          0.5
+        );
+      }
+      drawBokehOrb(hudCtx.ctx, 320, 240, 64, 0.14);
+      drawBokehOrb(hudCtx.ctx, 640, 360, 80, 0.12, "127,243,255");
+      drawKiroTechHUD(
+        hudCtx.ctx,
+        1280,
+        720,
+        audio,
+        "#ffffff",
+        { x: 400, y: 300, r: 160 },
+        "TEST",
+        true,
+        1,
+        true,
+        92
+      );
+      drawKiroTechHUD(
+        hudCtx.ctx,
+        1280,
+        720,
+        audio,
+        "#ffffff",
+        { x: 820, y: 420, r: 220 },
+        "TEST",
+        true,
+        1,
+        true,
+        0
+      );
+      expect(hudCalls.length).toBeGreaterThan(10);
     } finally {
       getContextSpy.mockRestore();
     }
