@@ -4,6 +4,7 @@ import {
   applyKiroPostFX,
   clamp,
   dec,
+  drawAtmosphericBg,
   drawDashedRing,
   drawDecodeLabel,
   drawExtrudedWord,
@@ -26,6 +27,7 @@ import {
   fontMono,
   getKiroHudTopInset,
   hash,
+  hexToRgb,
   hslToHex,
   ICO,
   ioC,
@@ -133,8 +135,8 @@ function resolveShowcasePalette(colorScheme: number, themeHue: number): Showcase
       secondary,
       deep,
       white: KIRO_WHITE,
-      accentRgb: "90,110,255",
-      secondaryRgb: "182,178,246",
+      accentRgb: hexToRgb(accent).join(","),
+      secondaryRgb: hexToRgb(secondary).join(","),
       wedgeRgb: "170,165,245",
     };
   }
@@ -232,9 +234,33 @@ const stepEase = (lt: number, bp: number, k = 2.5): number => {
   return f + oE(clamp((s - f) * k));
 };
 
+let activeShowcasePal: ShowcasePalette | null = null;
+let activeShowcaseTime = 0;
+let activeShowcaseBass = 0;
+
 function fillBg(ctx: CanvasRenderingContext2D, W: number, H: number, col: string): void {
-  ctx.fillStyle = col;
-  ctx.fillRect(-40, -40, W + 80, H + 80);
+  if (!activeShowcasePal) {
+    ctx.fillStyle = col;
+    ctx.fillRect(-40, -40, W + 80, H + 80);
+    return;
+  }
+  const mood =
+    col === activeShowcasePal.paper || col === activeShowcasePal.white
+      ? "paper"
+      : col === activeShowcasePal.accent
+        ? "accent"
+        : "ink";
+  drawAtmosphericBg(
+    ctx,
+    W,
+    H,
+    col,
+    mood,
+    activeShowcasePal.accentRgb,
+    activeShowcasePal.secondaryRgb,
+    activeShowcaseTime,
+    activeShowcaseBass
+  );
 }
 
 /** 12-beam rotating stage sunburst rays (single shared gradient across all 12 beams). */
@@ -344,14 +370,15 @@ function drawAnamorphicFlare(
   ctx.restore();
 }
 
-/** 2.39:1 cinema letterbox bars (show_body.js letterbox()). */
+/** 2.39:1 cinema letterbox bars with subtle luminous inner aperture hairlines (show_body.js letterbox()). */
 function drawLetterbox(
   ctx: CanvasRenderingContext2D,
   W: number,
   H: number,
   u: number,
   strength = 1,
-  col = "#000000"
+  col = "#000000",
+  edgeRgb = "182,178,246"
 ): void {
   if (u <= 0.01 || strength <= 0.01) return;
   const h = H * 0.128 * oE(clamp(u)) * clamp(strength, 0, 1.5);
@@ -359,6 +386,14 @@ function drawLetterbox(
   ctx.fillStyle = col;
   ctx.fillRect(0, 0, W, h);
   ctx.fillRect(0, H - h, W, h);
+
+  const eg = ctx.createLinearGradient(0, 0, W, 0);
+  eg.addColorStop(0, `rgba(${edgeRgb},0)`);
+  eg.addColorStop(0.5, `rgba(${edgeRgb},0.26)`);
+  eg.addColorStop(1, `rgba(${edgeRgb},0)`);
+  ctx.fillStyle = eg;
+  ctx.fillRect(0, h, W, 1);
+  ctx.fillRect(0, H - h - 1, W, 1);
 }
 
 /** 35mm cinema filmstrip sprocket perforations (show_body.js perfs()). */
@@ -566,6 +601,14 @@ function drawTermPanel(
   ctx.strokeStyle = pal.secondary;
   ctx.lineWidth = Math.max(1, 1.5 * sc);
   ctx.stroke();
+
+  // Frosted-glass top edge specular highlight
+  const specG = ctx.createLinearGradient(X + 18 * sc, 0, X + w - 18 * sc, 0);
+  specG.addColorStop(0, "rgba(255,255,255,0)");
+  specG.addColorStop(0.5, "rgba(255,255,255,0.2)");
+  specG.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = specG;
+  ctx.fillRect(X + 18 * sc, Y + 1, w - 36 * sc, 1);
 
   ctx.fillStyle = `rgba(${pal.secondaryRgb},0.12)`;
   ctx.fillRect(X, Y, w, 42 * sc);
@@ -983,8 +1026,19 @@ function sceneCarousel(
     ctx.font = fontCJK(900, 56 * sc);
     const w = ctx.measureText(it.d[0]).width;
     if (front) {
-      ctx.fillStyle = pal.accent;
-      ctx.fillRect(-w / 2 - 20 * sc, -50 * sc, w + 40 * sc, 74 * sc);
+      const rx = -w / 2 - 24 * sc;
+      const ry = -50 * sc;
+      const rw = w + 48 * sc;
+      const rh = 74 * sc;
+      drawRoundedRect(ctx, rx, ry, rw, rh, 14 * sc);
+      const cg = ctx.createLinearGradient(rx, ry, rx + rw, ry + rh);
+      cg.addColorStop(0, pal.accent);
+      cg.addColorStop(1, pal.deep);
+      ctx.fillStyle = cg;
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.28)";
+      ctx.lineWidth = 1.2 * sc;
+      ctx.stroke();
     }
     ctx.fillStyle = pal.white;
     ctx.textAlign = "left";
@@ -1441,8 +1495,18 @@ function scenePremiereTitle(
     }
   );
 
-  drawLetterbox(ctx, W, H, pr(lt, 0, 0.3), Math.max(0.85, letterboxStrength));
-  const topY = getKiroHudTopInset(H, sc, 28);
+  drawLetterbox(
+    ctx,
+    W,
+    H,
+    pr(lt, 0, 0.3),
+    Math.max(0.85, letterboxStrength),
+    "#000000",
+    pal.secondaryRgb
+  );
+  const activeLb =
+    H * 0.128 * oE(pr(lt, 0, 0.3)) * clamp(Math.max(0.85, letterboxStrength), 0, 1.5);
+  const topY = Math.max(getKiroHudTopInset(H, sc, 28), activeLb + 14 * sc);
   drawDecodeLabel(
     ctx,
     `EP.01   SC.05   TK.${String(audio.barIdx + 1).padStart(2, "0")}`,
@@ -1457,7 +1521,7 @@ function scenePremiereTitle(
     ctx,
     "KIRO  CINEMA  ::  2.39 : 1",
     W - 105 * sc,
-    H - 64 * sc,
+    H - activeLb - 24 * sc,
     1,
     audio.t,
     pal.secondary,
@@ -1929,6 +1993,10 @@ function sceneFlipMatrix(
     ctx.lineWidth = 1.5 * sc;
     ctx.stroke();
 
+    // Top-edge frosted glass highlight inside card
+    ctx.fillStyle = "rgba(255,255,255,0.18)";
+    ctx.fillRect(-cw / 2 + 16 * sc, -ch / 2 + 1, cw - 32 * sc, 1);
+
     ctx.textAlign = "center";
     if (!active) {
       ctx.font = fontCJK(900, 48 * sc);
@@ -2003,6 +2071,8 @@ function sceneFlipClock(
   drawRoundedRect(ctx, -280 * sc, -185 * sc, 560 * sc, 370 * sc, 24 * sc);
   ctx.fillStyle = inkFg;
   ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.2)";
+  ctx.fillRect(-252 * sc, -184 * sc, 504 * sc, 1.5);
   // Mechanical center split seam & hinge notches
   ctx.fillStyle = pal.paper;
   ctx.fillRect(-280 * sc, -4 * sc, 560 * sc, 6 * sc);
@@ -2329,10 +2399,18 @@ function sceneSpeedometer(
   smoothedSpeedVal = lt < 0.05 ? targetVal : smoothedSpeedVal * kNeedle + targetVal * (1 - kNeedle);
   const val = clamp(smoothedSpeedVal, 0, 3.0);
 
-  ctx.fillStyle = "rgba(7,7,12,0.84)";
+  // Radial smoked-glass tachometer dial + metallic inner bezel ring
+  const dialG = ctx.createRadialGradient(gx0, gy0 - R * 0.25, 0, gx0, gy0, R + 18 * sc);
+  dialG.addColorStop(0, `rgba(${pal.accentRgb},0.22)`);
+  dialG.addColorStop(0.65, "rgba(10,12,24,0.88)");
+  dialG.addColorStop(1, "rgba(4,5,10,0.94)");
+  ctx.fillStyle = dialG;
   ctx.beginPath();
   ctx.arc(gx0, gy0, R + 18 * sc, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.16)";
+  ctx.lineWidth = 1.5 * sc;
+  ctx.stroke();
 
   ctx.strokeStyle = pal.secondary;
   ctx.lineWidth = 4 * sc;
@@ -2340,11 +2418,15 @@ function sceneSpeedometer(
   ctx.arc(gx0, gy0, R, a0, a1);
   ctx.stroke();
 
-  // Soft additive glow beneath active tachometer arc
+  // Soft additive glow beneath active tachometer arc + luminous gradient stroke
   const activeEnd = a0 + ((a1 - a0) * val) / 3;
+  const arcGrad = ctx.createLinearGradient(gx0 - R, gy0, gx0 + R, gy0);
+  arcGrad.addColorStop(0, pal.secondary);
+  arcGrad.addColorStop(0.6, pal.accent);
+  arcGrad.addColorStop(1, pal.white);
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
-  ctx.strokeStyle = pal.accent;
+  ctx.strokeStyle = arcGrad;
   ctx.globalAlpha = 0.28;
   ctx.lineWidth = 24 * sc;
   ctx.beginPath();
@@ -2352,7 +2434,7 @@ function sceneSpeedometer(
   ctx.stroke();
   ctx.restore();
 
-  ctx.strokeStyle = pal.accent;
+  ctx.strokeStyle = arcGrad;
   ctx.lineWidth = 15 * sc;
   ctx.beginPath();
   ctx.arc(gx0, gy0, R - 18 * sc, a0, activeEnd);
@@ -2386,16 +2468,19 @@ function sceneSpeedometer(
     );
   }
 
-  // Needle + specular pivot glint
+  // Needle + pivot & needle-tip specular glints
   const na = a0 + ((a1 - a0) * val) / 3;
+  const nTipX = gx0 + Math.cos(na) * (R - 56 * sc);
+  const nTipY = gy0 + Math.sin(na) * (R - 56 * sc);
   ctx.strokeStyle = pal.white;
   ctx.lineWidth = 5.5 * sc;
   ctx.lineCap = "round";
   ctx.beginPath();
   ctx.moveTo(gx0, gy0);
-  ctx.lineTo(gx0 + Math.cos(na) * (R - 56 * sc), gy0 + Math.sin(na) * (R - 56 * sc));
+  ctx.lineTo(nTipX, nTipY);
   ctx.stroke();
   drawStarGlint(ctx, gx0, gy0, (22 + audio.beatPulse * 14) * sc, lt * 0.6, 0.72);
+  drawStarGlint(ctx, nTipX, nTipY, (16 + audio.beatPulse * 12) * sc, lt * 1.1, 0.82);
 
   drawWord(ctx, `${val.toFixed(1)}×`, gx0, gy0 + 135 * sc, fontDisplay(900, 82 * sc), 82 * sc, {
     col: pal.white,
@@ -2442,17 +2527,37 @@ function scenePadlockUnlock(
   const lx = W * 0.3;
   const ly = H * 0.48;
 
-  // 70-particle explosion upon unlock
+  // Radial star-streak spark burst + expanding unlock shockwave upon unlock
   if (lt > unlockAt) {
     const l = lt - unlockAt;
-    for (let i = 0; i < 70; i++) {
-      const a = hash(i) * Math.PI * 2;
-      const d = (260 + hash(i + 9) * 820) * sc * oC(clamp(l * 1.25));
-      ctx.fillStyle = i % 2 ? pal.white : pal.secondary;
-      ctx.globalAlpha = clamp(1 - l * 0.85);
-      ctx.fillRect(lx + Math.cos(a) * d, ly + Math.sin(a) * d, 6 * sc, 6 * sc);
+    const burstA = clamp(1 - l * 0.85);
+    if (burstA > 0.02) {
+      ctx.save();
+      ctx.lineCap = "round";
+      for (let pass = 0; pass < 2; pass++) {
+        ctx.strokeStyle = pass === 0 ? pal.white : pal.secondary;
+        ctx.lineWidth = (pass === 0 ? 2.4 : 1.6) * sc;
+        ctx.globalAlpha = burstA * (pass === 0 ? 0.92 : 0.72);
+        ctx.beginPath();
+        for (let i = pass; i < 64; i += 2) {
+          const a = hash(i) * Math.PI * 2;
+          const ca = Math.cos(a);
+          const sa = Math.sin(a);
+          const d = (240 + hash(i + 9) * 800) * sc * oC(clamp(l * 1.25));
+          const tail = (18 + hash(i + 17) * 26) * sc;
+          ctx.moveTo(lx + ca * Math.max(0, d - tail), ly + sa * Math.max(0, d - tail));
+          ctx.lineTo(lx + ca * d, ly + sa * d);
+        }
+        ctx.stroke();
+      }
+      ctx.strokeStyle = pal.accent;
+      ctx.globalAlpha = burstA * 0.75;
+      ctx.lineWidth = (3 + 7 * burstA) * sc;
+      ctx.beginPath();
+      ctx.arc(lx, ly, (90 + oE(clamp(l * 1.4)) * 780) * sc, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
-    ctx.globalAlpha = 1;
   }
 
   drawTicks(ctx, lx, ly, 215 * sc, 90, 6 * sc, lt, pal.secondary, 0.62);
@@ -2568,8 +2673,14 @@ function sceneBarRace(
     const u = oE(pr(lt, i * audio.bp * 0.4, i * audio.bp * 0.4 + 0.55));
     const hl = i === leaderIdx;
     if (hl) {
-      ctx.fillStyle = `rgba(${pal.accentRgb},0.28)`;
-      ctx.fillRect(76 * sc, y - 14 * sc, W - 152 * sc, rowStep - 12 * sc);
+      ctx.save();
+      drawRoundedRect(ctx, 76 * sc, y - 14 * sc, W - 152 * sc, rowStep - 12 * sc, 12 * sc);
+      ctx.fillStyle = `rgba(${pal.accentRgb},0.26)`;
+      ctx.fill();
+      ctx.strokeStyle = `rgba(${pal.secondaryRgb},0.35)`;
+      ctx.lineWidth = 1.2 * sc;
+      ctx.stroke();
+      ctx.restore();
     }
     ctx.save();
     ctx.font = fontCJK(hl ? 900 : 600, 30 * sc);
@@ -2579,11 +2690,34 @@ function sceneBarRace(
     ctx.fillText(name, 105 * sc, y + 34 * sc);
     ctx.restore();
 
-    const fillW = barMaxW * (val / 100) * u;
-    ctx.fillStyle = hl ? pal.white : pal.secondary;
-    ctx.globalAlpha = hl ? 1 : 0.62;
-    ctx.fillRect(barX, y + 8 * sc, fillW, 54 * sc);
-    ctx.globalAlpha = 1;
+    const fillW = Math.max(12 * sc, barMaxW * (val / 100) * u);
+    const barY = y + 8 * sc;
+    const barH = 54 * sc;
+    ctx.save();
+    const bg = ctx.createLinearGradient(barX, 0, barX + fillW, 0);
+    if (hl) {
+      bg.addColorStop(0, pal.accent);
+      bg.addColorStop(0.65, pal.secondary);
+      bg.addColorStop(1, pal.white);
+    } else {
+      bg.addColorStop(0, `rgba(${pal.accentRgb},0.48)`);
+      bg.addColorStop(1, pal.secondary);
+    }
+    ctx.fillStyle = bg;
+    ctx.globalAlpha = hl ? 0.98 : 0.7;
+    drawRoundedRect(ctx, barX, barY, fillW, barH, 10 * sc);
+    ctx.fill();
+    ctx.restore();
+    if (hl && fillW > 24 * sc) {
+      drawStarGlint(
+        ctx,
+        barX + fillW - 6 * sc,
+        barY + barH / 2,
+        (22 + audio.beatPulse * 14) * sc,
+        lt * 0.6,
+        0.78
+      );
+    }
 
     drawWord(
       ctx,
@@ -2640,13 +2774,14 @@ function drawChaptersStrip(
   sc: number,
   sceneFloat: number,
   fg: string,
-  hudDetail: number
+  hudDetail: number,
+  letterboxInset = 0
 ): void {
   if (hudDetail <= 0.1 || W < 540) return;
   const sw = Math.min(180 * sc, (W * 0.56) / 4);
   const gap = 14 * sc;
   const x0 = W / 2 - (4 * sw + 3 * gap) / 2;
-  const y = getKiroHudTopInset(H, sc, 34) + 14 * sc;
+  const y = Math.max(getKiroHudTopInset(H, sc, 34), letterboxInset + 16 * sc) + 14 * sc;
 
   ctx.save();
   ctx.fillStyle = fg;
@@ -2687,6 +2822,9 @@ export function drawKiroCinemaShowcase(effectCtx: EffectContext): void {
 
   const audio = analyzeKiroAudio(effectCtx, bpm);
   const pal = resolveShowcasePalette(colorScheme, theme?.primary ?? 235);
+  activeShowcasePal = pal;
+  activeShowcaseTime = audio.t;
+  activeShowcaseBass = audio.bass;
   const sc = clamp(Math.min(W / 1920, H / 1080), 0.45, 1.3);
 
   const totalScenes = 14;
@@ -2762,30 +2900,47 @@ export function drawKiroCinemaShowcase(effectCtx: EffectContext): void {
   }
 
   // Subtle global 2.39:1 cinema letterbox framing (when enabled & not already drawn by premiere scene)
+  const activeLetterboxH = res.suppressGlobalLetterbox
+    ? H * 0.128 * oE(pr(lt, 0, 0.3)) * clamp(Math.max(0.85, letterboxStrength), 0, 1.5)
+    : letterboxStrength > 0.05
+      ? H * 0.128 * clamp(letterboxStrength * 0.45, 0, 1.5)
+      : 0;
   if (!res.suppressGlobalLetterbox && letterboxStrength > 0.05) {
-    drawLetterbox(g, W, H, 1, letterboxStrength * 0.45, "rgba(0,0,0,0.88)");
+    drawLetterbox(g, W, H, 1, letterboxStrength * 0.45, "rgba(0,0,0,0.88)", pal.secondaryRgb);
   }
 
-  // Persistent AE Tech HUD + 4-chapter progress strip (respects top UI safe zone; hides overlapping top ruler)
+  // Persistent AE Tech HUD + 4-chapter progress strip (respects top UI safe zone & letterbox aperture)
   if (hudDetail > 0.05) {
-    drawKiroTechHUD(g, W, H, audio, res.fg, res.tgt, res.label, res.dark, hudDetail, false);
-    drawChaptersStrip(g, W, H, sc, chapterFloat, res.fg, hudDetail);
+    drawKiroTechHUD(
+      g,
+      W,
+      H,
+      audio,
+      res.fg,
+      res.tgt,
+      res.label,
+      res.dark,
+      hudDetail,
+      false,
+      activeLetterboxH
+    );
+    drawChaptersStrip(g, W, H, sc, chapterFloat, res.fg, hudDetail, activeLetterboxH);
   }
 
   // Post-FX: beat shake, RGB CA, glitch slices, film grain, vignette
   const h = audio.hit;
   if (off) {
     applyKiroPostFX(ctx, off.canvas, W, H, {
-      chromaPx: (0.85 + h * 7.2) * glitchIntensity,
-      shakePx: h * 8 * glitchIntensity,
-      zoomKick: 1 + 0.016 * audio.beatPulse,
-      glitchSlices: h > 0.56 && glitchIntensity > 0.15 ? 3 + h * 4 * glitchIntensity : 0,
-      glitchAmt: 135 * h * glitchIntensity,
+      chromaPx: (0.8 + h * 6.2) * glitchIntensity,
+      shakePx: h * 6.0 * glitchIntensity,
+      zoomKick: 1 + 0.015 * audio.beatPulse,
+      glitchSlices: h > 0.6 && glitchIntensity > 0.15 ? 3 + h * 3.5 * glitchIntensity : 0,
+      glitchAmt: 120 * h * glitchIntensity,
       glitchDiff: true,
       flash: res.flash ?? 0,
-      grain: 0.048,
+      grain: 0.046,
       vignette: res.dark ? 0.32 : 0.14,
-      bloomAlpha: res.dark ? 0.14 + 0.08 * audio.beatPulse : 0,
+      bloomAlpha: res.dark ? 0.18 + 0.1 * audio.beatPulse : 0.04,
       frameIdx: Math.floor(audio.t * 60),
     });
   }

@@ -8,6 +8,7 @@ import {
   clamp,
   dec,
   drawBrackets,
+  drawBokehOrb,
   drawCircularText,
   drawDashedRing,
   drawDecodeLabel,
@@ -23,6 +24,7 @@ import {
   fontCJK,
   fontDisplay,
   fontMono,
+  getKiroHudTopInset,
   hash,
   heartPt,
   ioC,
@@ -219,11 +221,14 @@ function makeHoloGrad(
   pal: HoloPalette
 ): CanvasGradient {
   const g = ctx.createLinearGradient(x0, y0, x1, y1);
-  const sh = (t * 0.25) % 1;
-  const cols = [pal.cy, pal.vi, pal.pk, pal.cy, pal.vi];
-  const base = Math.floor(sh * 3);
+  const cols = [pal.cy, pal.vi, pal.pk];
+  const phase = ((((t * 0.22) % 1) + 1) % 1) * 3;
+  const idx = Math.floor(phase);
+  const frac = phase - idx;
   for (let i = 0; i < 4; i++) {
-    g.addColorStop(i / 3, cols[(i + base) % 4]);
+    const cA = cols[(idx + i) % 3];
+    const cB = cols[(idx + i + 1) % 3];
+    g.addColorStop(i / 3, mixHex(cA, cB, frac));
   }
   return g;
 }
@@ -310,11 +315,58 @@ function drawSoftBg(
   top: string,
   bot: string
 ): void {
-  const g = ctx.createLinearGradient(0, 0, 0, H);
+  const mid = mixHex(top, bot, 0.42);
+  const g = ctx.createLinearGradient(0, -40, 0, H + 40);
   g.addColorStop(0, top);
+  g.addColorStop(0.54, mid);
   g.addColorStop(1, bot);
   ctx.fillStyle = g;
   ctx.fillRect(-40, -40, W + 80, H + 80);
+}
+
+function drawHoloAtmosphere(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  t: number,
+  pal: HoloPalette,
+  glowMul: number,
+  bass: number
+): void {
+  const a1 = clamp((0.075 + bass * 0.05) * glowMul, 0.02, 0.22);
+  const a2 = clamp((0.065 + bass * 0.04) * glowMul, 0.02, 0.2);
+  const x1 = W * (0.24 + Math.sin(t * 0.24) * 0.08);
+  const y1 = H * (0.25 + Math.cos(t * 0.19) * 0.06);
+  const x2 = W * (0.78 + Math.cos(t * 0.21) * 0.07);
+  const y2 = H * (0.74 + Math.sin(t * 0.17) * 0.06);
+  drawVignetteGlow(ctx, W, H, x1, y1, Math.max(W, H) * 0.52, pal.cyRgb, a1);
+  drawVignetteGlow(ctx, W, H, x2, y2, Math.max(W, H) * 0.48, pal.pkRgb, a2);
+}
+
+function drawHoloBokeh(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  sc: number,
+  t: number,
+  pal: HoloPalette,
+  glowMul: number,
+  bass: number
+): void {
+  const rgbs = [pal.cyRgb, pal.pkRgb, pal.viRgb];
+  for (let i = 0; i < 7; i++) {
+    const h1 = hash(i * 11.3 + 7);
+    const h2 = hash(i * 19.7 + 3);
+    const px = ((((h1 * W + t * (14 + i * 3.5)) % (W + 160)) + (W + 160)) % (W + 160)) - 80;
+    const py =
+      ((((h2 * H - t * (9 + i * 2.2) + Math.sin(t * 0.7 + i) * 32 * sc) % (H + 140)) + (H + 140)) %
+        (H + 140)) -
+      70;
+    const rad = (48 + hash(i * 5.9) * 76) * sc * (1 + bass * 0.12);
+    const breathe = 0.45 + 0.55 * Math.sin(t * 0.8 + i * 1.4);
+    const alpha = clamp((0.055 + breathe * 0.045) * glowMul, 0.02, 0.16);
+    drawBokehOrb(ctx, px, py, rad, alpha, rgbs[i % 3]);
+  }
 }
 
 function drawVignetteGlow(
@@ -345,22 +397,40 @@ function drawDust(
   seed = 0,
   a = 0.45
 ): void {
-  // Batched into 3 alpha layers to avoid N per-particle state transitions
+  // Soft circular starlight motes batched into 3 alpha bands + tiny specular star glints
   ctx.save();
   ctx.fillStyle = col;
-  const alphas = [a * 0.35, a * 0.65, a];
+  const alphas = [a * 0.34, a * 0.62, a * 0.94];
   for (let band = 0; band < 3; band++) {
     ctx.globalAlpha = alphas[band];
+    ctx.beginPath();
     for (let i = band; i < n; i += 3) {
       const h1 = hash(i + seed);
       const h2 = hash(i * 5 + seed);
       const px = (h1 * W + t * (10 + hash(i * 2) * 28)) % W;
       const py = (((h2 * H - t * (6 + hash(i * 3) * 18)) % H) + H) % H;
-      const s = 1.1 + hash(i * 7) * 2.2;
-      ctx.fillRect(px, py, s, s);
+      const tw = 0.65 + 0.35 * Math.sin(t * (1.8 + hash(i * 9) * 2.5) + i);
+      const r = (0.9 + hash(i * 7) * 1.6) * tw;
+      ctx.moveTo(px + r, py);
+      ctx.arc(px, py, r, 0, Math.PI * 2);
     }
+    ctx.fill();
   }
   ctx.restore();
+
+  // Subtle 4-point glints on up to 6 brightest starlight motes
+  const glintCount = Math.min(6, Math.floor(n / 10));
+  for (let i = 0; i < glintCount; i++) {
+    const idx = i * 9 + 2;
+    const h1 = hash(idx + seed);
+    const h2 = hash(idx * 5 + seed);
+    const px = (h1 * W + t * (10 + hash(idx * 2) * 28)) % W;
+    const py = (((h2 * H - t * (6 + hash(idx * 3) * 18)) % H) + H) % H;
+    const tw = Math.max(0, Math.sin(t * 1.6 + i * 1.9));
+    if (tw > 0.25) {
+      drawStarGlint(ctx, px, py, (7 + tw * 7) * clamp(W / 1920, 0.55, 1.25), t * 0.4 + i, a * tw);
+    }
+  }
 }
 
 function drawBubbles(
@@ -990,24 +1060,29 @@ function renderHoloScene(
         );
       }
 
-      // Live ECG heartbeat trace below
+      // Live glowing ECG heartbeat trace below
       const X0 = W * 0.18;
       const X1 = W * 0.82;
       const Y = H * 0.76;
-      ctx.save();
-      ctx.strokeStyle = pal.pk;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      for (let i = 0; i <= 220; i++) {
-        const px = lerp(X0, X1, i / 220);
-        const tt = t - (1 - i / 220) * 2.4;
-        const ph = (((tt / audio.bp) % 1) + 1) % 1;
-        const y = ph < 0.12 ? -Math.sin((ph / 0.12) * Math.PI) * (58 + 25 * audio.bass) * sc : 0;
-        if (i === 0) ctx.moveTo(px, Y + y);
-        else ctx.lineTo(px, Y + y);
-      }
-      ctx.stroke();
-      ctx.restore();
+      drawGlowStroke(
+        ctx,
+        () => {
+          ctx.beginPath();
+          for (let i = 0; i <= 220; i++) {
+            const px = lerp(X0, X1, i / 220);
+            const tt = t - (1 - i / 220) * 2.4;
+            const ph = (((tt / audio.bp) % 1) + 1) % 1;
+            const y =
+              ph < 0.12 ? -Math.sin((ph / 0.12) * Math.PI) * (58 + 25 * audio.bass) * sc : 0;
+            if (i === 0) ctx.moveTo(px, Y + y);
+            else ctx.lineTo(px, Y + y);
+          }
+        },
+        pal.pk,
+        2.1,
+        10,
+        0.92
+      );
       break;
     }
 
@@ -2562,9 +2637,18 @@ function drawHoloMvHud(
     ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, W, lb);
     ctx.fillRect(0, H - lb, W, lb);
+
+    // Delicate 1px holographic silk hairline along letterbox inner edges
+    ctx.save();
+    ctx.globalAlpha = 0.38;
+    ctx.fillStyle = makeHoloGrad(ctx, 0, 0, W, 0, audio.t, pal);
+    ctx.fillRect(0, lb, W, 1);
+    ctx.fillRect(0, H - lb - 1, W, 1);
+    ctx.restore();
   }
 
-  const barMidTop = Math.max(22 * sc, lb / 2);
+  const barMidTop =
+    lb >= 24 * sc ? lb / 2 : Math.max(getKiroHudTopInset(H, sc, 24), Math.max(22 * sc, lb / 2));
   const barMidBot = H - Math.max(22 * sc, lb / 2);
 
   ctx.save();
@@ -2586,22 +2670,29 @@ function drawHoloMvHud(
   ctx.textAlign = "right";
   ctx.fillText(`${fmt(cur)}  /  ${fmt(dur)}`, W - 38 * sc, barMidBot);
 
-  // Center holographic progress track
+  // Center holographic progress track + comet tip star glint
   const progW = Math.min(W * 0.32, 480 * sc);
+  const progX0 = W / 2 - progW / 2;
+  const progFrac = clamp(cur / dur);
   ctx.globalAlpha = 0.25;
-  ctx.fillRect(W / 2 - progW / 2, barMidBot, progW, 2);
+  ctx.fillRect(progX0, barMidBot, progW, 2);
   ctx.globalAlpha = 0.92;
-  ctx.fillStyle = makeHoloGrad(ctx, W / 2 - progW / 2, 0, W / 2 + progW / 2, 0, audio.t, pal);
-  ctx.fillRect(W / 2 - progW / 2, barMidBot, progW * clamp(cur / dur), 2);
+  ctx.fillStyle = makeHoloGrad(ctx, progX0, 0, progX0 + progW, 0, audio.t, pal);
+  ctx.fillRect(progX0, barMidBot, progW * progFrac, 2);
+  if (progFrac > 0.01 && progFrac < 0.995) {
+    drawStarGlint(ctx, progX0 + progW * progFrac, barMidBot + 1, 10 * sc, audio.t * 1.1, 0.78);
+  }
 
-  // 32-bar live mini spectrum in bottom bar
-  ctx.fillStyle = pal.white;
-  ctx.globalAlpha = 0.62;
+  // 32-bar smooth rounded holographic pill mini spectrum in bottom bar
   const specStep = 4.5 * sc;
+  const specW = Math.max(2, 2.6 * sc);
   const specX0 = W - 175 * sc - 32 * specStep;
+  ctx.fillStyle = makeHoloGrad(ctx, specX0, 0, specX0 + 32 * specStep, 0, audio.t, pal);
+  ctx.globalAlpha = 0.76;
   for (let i = 0; i < 32; i++) {
-    const bh = (2 + audio.spec[i] * 18) * sc;
-    ctx.fillRect(specX0 + i * specStep, barMidBot - bh / 2, Math.max(2, 2.6 * sc), bh);
+    const bh = (2.4 + audio.spec[i] * 18) * sc;
+    drawRoundedRect(ctx, specX0 + i * specStep, barMidBot - bh / 2, specW, bh, specW * 0.5);
+    ctx.fill();
   }
   ctx.restore();
 
@@ -2624,8 +2715,8 @@ function drawHoloMvHud(
     H - 2 * lb - 28 * sc,
     20 * sc,
     pal.white,
-    0.34,
-    1.4
+    0.3,
+    1.3
   );
 }
 
@@ -2683,13 +2774,18 @@ export function drawKiroHoloLyricMV(effectCtx: EffectContext): void {
   }
 
   renderHoloScene(g, sceneIdx, W, H, sc, lt, sceneDur, audio, pal, glowIntensity);
+  drawHoloAtmosphere(g, W, H, audio.t, pal, glowIntensity, audio.bass);
+  drawHoloBokeh(g, W, H, sc, audio.t, pal, glowIntensity, audio.bass);
 
-  // Brief scene entry dark fade-in
-  if (sceneMode === 0 && lt < 0.2) {
-    g.fillStyle = "#000000";
-    g.globalAlpha = 0.55 * (1 - lt / 0.2);
+  // Poetic iridescent midnight-indigo cross-veil dissolve on scene entry
+  if (sceneMode === 0 && lt < 0.32) {
+    const veilAlpha = 1 - oC(lt / 0.32);
+    g.save();
+    g.fillStyle = "#040614";
+    g.globalAlpha = 0.48 * veilAlpha;
     g.fillRect(0, 0, W, H);
-    g.globalAlpha = 1;
+    drawVignetteGlow(g, W, H, W / 2, H / 2, Math.max(W, H) * 0.6, pal.cyRgb, 0.22 * veilAlpha);
+    g.restore();
   }
 
   if (showLyrics) {
@@ -2700,14 +2796,14 @@ export function drawKiroHoloLyricMV(effectCtx: EffectContext): void {
   if (off) {
     const h = audio.hit;
     applyKiroPostFX(ctx, off.canvas, W, H, {
-      chromaPx: (0.8 + h * 6.2) * glitchIntensity,
-      shakePx: h * h * 6.5 * glitchIntensity,
-      zoomKick: 1 + 0.016 * h,
-      glitchSlices: h > 0.6 && glitchIntensity > 0.1 ? 2 + h * 3.5 * glitchIntensity : 0,
-      glitchAmt: 115 * h * glitchIntensity,
-      bloomAlpha: 0.15 * glowIntensity,
-      grain: 0.048,
-      vignette: 0.3,
+      chromaPx: (0.65 + h * 5.2) * glitchIntensity,
+      shakePx: h * h * 3.8 * glitchIntensity,
+      zoomKick: 1 + 0.014 * h,
+      glitchSlices: h > 0.72 && glitchIntensity > 0.1 ? 2 + h * 3.5 * glitchIntensity : 0,
+      glitchAmt: 105 * h * glitchIntensity,
+      bloomAlpha: 0.22 * glowIntensity,
+      grain: 0.044,
+      vignette: 0.28,
       frameIdx: Math.floor(audio.t * 60),
     });
   }

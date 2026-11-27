@@ -329,6 +329,150 @@ function getGlintSprite(): HTMLCanvasElement | null {
   return c;
 }
 
+let cachedBokehOrbSprite: HTMLCanvasElement | null = null;
+
+/** Pre-baked 128×128 smooth Gaussian out-of-focus bokeh orb sprite. */
+function getBokehOrbSprite(): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  if (cachedBokehOrbSprite) return cachedBokehOrbSprite;
+  const S = 128;
+  const c = createOffscreenCanvas(S, S);
+  if (!c) return null;
+  const x = c.getContext("2d");
+  if (!isUsable2DContext(x)) return null;
+  const half = S / 2;
+  const g = x.createRadialGradient(half, half, 0, half, half, half);
+  g.addColorStop(0, "rgba(255,255,255,0.95)");
+  g.addColorStop(0.28, "rgba(255,255,255,0.42)");
+  g.addColorStop(0.6, "rgba(255,255,255,0.12)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  x.fillStyle = g;
+  x.beginPath();
+  x.arc(half, half, half, 0, Math.PI * 2);
+  x.fill();
+  cachedBokehOrbSprite = c;
+  return c;
+}
+
+/**
+ * Draw a dreamy soft out-of-focus bokeh orb using additive blending.
+ * Reuses the cached 128×128 sprite for untinted orbs, or a soft radial orb when colorRgb is given.
+ */
+export function drawBokehOrb(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  alpha: number,
+  colorRgb?: string
+): void {
+  if (radius < 2 || alpha <= 0.005) return;
+  const a = clamp(alpha);
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  if (!colorRgb) {
+    const sprite = getBokehOrbSprite();
+    if (sprite) {
+      ctx.globalAlpha = a;
+      ctx.drawImage(sprite, x - radius, y - radius, radius * 2, radius * 2);
+      ctx.restore();
+      return;
+    }
+  }
+  const rgb = colorRgb ?? "255,255,255";
+  const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
+  g.addColorStop(0, `rgba(${rgb},${0.95 * a})`);
+  g.addColorStop(0.28, `rgba(${rgb},${0.42 * a})`);
+  g.addColorStop(0.6, `rgba(${rgb},${0.12 * a})`);
+  g.addColorStop(1, `rgba(${rgb},0)`);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * Dimensional atmospheric stage backdrop that replaces flat solid backgrounds with
+ * velvety nocturnal keylights ("ink"), luminous gallery silk-print sheen ("paper"),
+ * or sculptural studio sweeps ("accent").
+ */
+export function drawAtmosphericBg(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  baseHex: string,
+  mood: "ink" | "paper" | "accent",
+  accentRgb: string,
+  secondaryRgb: string,
+  t: number,
+  bass = 0
+): void {
+  const ox = -40;
+  const oy = -40;
+  const ow = W + 80;
+  const oh = H + 80;
+
+  if (mood === "ink") {
+    const bg = ctx.createLinearGradient(0, oy, 0, H + 40);
+    bg.addColorStop(0, mixHex(baseHex, "#111428", 0.35));
+    bg.addColorStop(0.55, baseHex);
+    bg.addColorStop(1, "#03040a");
+    ctx.fillStyle = bg;
+    ctx.fillRect(ox, oy, ow, oh);
+
+    const k1x = W * (0.28 + Math.sin(t * 0.22) * 0.08);
+    const k1y = H * (0.26 + Math.cos(t * 0.17) * 0.06);
+    const r1 = Math.max(W, H) * 0.72;
+    const g1 = ctx.createRadialGradient(k1x, k1y, 0, k1x, k1y, r1);
+    g1.addColorStop(0, `rgba(${accentRgb},${clamp(0.13 + bass * 0.09, 0.04, 0.32)})`);
+    g1.addColorStop(1, `rgba(${accentRgb},0)`);
+    ctx.fillStyle = g1;
+    ctx.fillRect(ox, oy, ow, oh);
+
+    const k2x = W * (0.76 + Math.cos(t * 0.19) * 0.07);
+    const k2y = H * (0.78 + Math.sin(t * 0.21) * 0.05);
+    const r2 = Math.max(W, H) * 0.65;
+    const g2 = ctx.createRadialGradient(k2x, k2y, 0, k2x, k2y, r2);
+    g2.addColorStop(0, `rgba(${secondaryRgb},${clamp(0.07 + bass * 0.05, 0.02, 0.2)})`);
+    g2.addColorStop(1, `rgba(${secondaryRgb},0)`);
+    ctx.fillStyle = g2;
+    ctx.fillRect(ox, oy, ow, oh);
+    return;
+  }
+
+  if (mood === "paper") {
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, "#faf9ff");
+    bg.addColorStop(0.52, baseHex);
+    bg.addColorStop(1, mixHex(baseHex, "#e2dff5", 0.45));
+    ctx.fillStyle = bg;
+    ctx.fillRect(ox, oy, ow, oh);
+
+    const sx = W * (0.22 + Math.sin(t * 0.18) * 0.05);
+    const sy = H * 0.18;
+    const sr = Math.max(W, H) * 0.72;
+    const sheen = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr);
+    sheen.addColorStop(0, "rgba(255,255,255,0.45)");
+    sheen.addColorStop(0.65, "rgba(255,255,255,0.1)");
+    sheen.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = sheen;
+    ctx.fillRect(ox, oy, ow, oh);
+    return;
+  }
+
+  // "accent": sculptural studio center keylight falling off toward rich corners
+  const rAcc = Math.max(W, H) * 0.85;
+  const cx = W * (0.5 + Math.sin(t * 0.2) * 0.05);
+  const cy = H * (0.44 + Math.cos(t * 0.16) * 0.04);
+  const ag = ctx.createRadialGradient(cx, cy, 0, cx, cy, rAcc);
+  ag.addColorStop(0, mixHex(baseHex, "#ffffff", 0.14));
+  ag.addColorStop(0.48, baseHex);
+  ag.addColorStop(1, mixHex(baseHex, "#05060f", 0.34));
+  ctx.fillStyle = ag;
+  ctx.fillRect(ox, oy, ow, oh);
+}
+
 // ---------- Real-Time Audio + Beat Pulse Analyzer (dt-Normalized) ----------
 
 export interface KiroAudioFrame {
@@ -1559,6 +1703,11 @@ export function getKiroHudTopInset(H: number, sc: number, compactFallback = 28):
   return Math.max(88, Math.round(92 * sc));
 }
 
+let hudReticleX = 0;
+let hudReticleY = 0;
+let hudReticleR = 180;
+let hudReticleInit = false;
+
 export function drawKiroTechHUD(
   ctx: CanvasRenderingContext2D,
   W: number,
@@ -1579,6 +1728,7 @@ export function drawKiroTechHUD(
   const topY = Math.max(getKiroHudTopInset(H, sc, 34), lbPad > 0 ? lbPad + 16 * sc : 0);
   const botM = lbPad > 0 ? lbPad + 18 * sc : m;
   const hd = clamp(hudDetail);
+  const [fgR, fgG, fgB] = hexToRgb(fg);
 
   ctx.save();
   ctx.fillStyle = fg;
@@ -1641,7 +1791,7 @@ export function drawKiroTechHUD(
   ctx.lineTo(W - mm, H - mmY - L);
   ctx.stroke();
 
-  // 48-bar live spectrum with floating broadcast peak-hold caps (bottom-right)
+  // 48-bar live spectrum with vertical gradient fade + luminous floating peak-hold caps (bottom-right)
   const barStep = 5.5 * sc;
   const barW = Math.max(2, 3.4 * sc);
   const sx0 = W - m - 48 * barStep;
@@ -1649,29 +1799,54 @@ export function drawKiroTechHUD(
   ctx.globalAlpha = 0.24 * hd;
   ctx.fillRect(sx0, sy0 + 1, 48 * barStep - 2 * sc, 1);
 
-  ctx.globalAlpha = 0.72 * hd;
+  const specTopY = sy0 - 44 * sc;
+  const barGrad = ctx.createLinearGradient(0, specTopY, 0, sy0);
+  barGrad.addColorStop(0, `rgba(${fgR},${fgG},${fgB},0.92)`);
+  barGrad.addColorStop(1, `rgba(${fgR},${fgG},${fgB},0.22)`);
+  ctx.fillStyle = barGrad;
+  ctx.globalAlpha = hd;
   for (let i = 0; i < 48; i++) {
     const bh = (2 + audio.spec[i] * 38) * sc;
     ctx.fillRect(sx0 + i * barStep, sy0 - bh, barW, bh);
   }
-  ctx.globalAlpha = 0.94 * hd;
+  ctx.fillStyle = fg;
+  ctx.globalAlpha = 0.92 * hd;
   for (let i = 0; i < 48; i++) {
     const pkH = (4 + audio.specPeaks[i] * 38) * sc;
     ctx.fillRect(sx0 + i * barStep, sy0 - pkH - 2 * sc, barW, Math.max(1.5, 1.8 * sc));
   }
 
-  // Live oscilloscope (bottom-left)
-  ctx.globalAlpha = 0.74 * hd;
-  ctx.lineWidth = 1.25;
-  ctx.beginPath();
+  // Silky quadratic-smoothed live oscilloscope + translucent wash (bottom-left)
   const waveW = 240 * sc;
   const waveY = H - botM - 44 * sc;
-  for (let i = 0; i < 160; i += 2) {
-    const px = m + (i / 159) * waveW;
-    const py = waveY + audio.wave[i] * 18 * sc;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
+  const traceWave = () => {
+    ctx.beginPath();
+    let prevX = m;
+    let prevY = waveY + audio.wave[0] * 18 * sc;
+    ctx.moveTo(prevX, prevY);
+    for (let i = 2; i < 160; i += 2) {
+      const px = m + (i / 159) * waveW;
+      const py = waveY + audio.wave[i] * 18 * sc;
+      const mx = (prevX + px) * 0.5;
+      const my = (prevY + py) * 0.5;
+      ctx.quadraticCurveTo(prevX, prevY, mx, my);
+      prevX = px;
+      prevY = py;
+    }
+    ctx.lineTo(m + waveW, waveY + audio.wave[159] * 18 * sc);
+  };
+  traceWave();
+  ctx.save();
+  ctx.lineTo(m + waveW, waveY);
+  ctx.lineTo(m, waveY);
+  ctx.closePath();
+  ctx.globalAlpha = 0.12 * hd;
+  ctx.fill();
+  ctx.restore();
+
+  ctx.globalAlpha = 0.78 * hd;
+  ctx.lineWidth = 1.3;
+  traceWave();
   ctx.stroke();
   ctx.globalAlpha = 0.28 * hd;
   ctx.fillRect(m, waveY, waveW, 1);
@@ -1692,8 +1867,8 @@ export function drawKiroTechHUD(
       ctx.stroke();
     }
 
-    // Hex data stream column (right margin)
-    ctx.globalAlpha = 0.34;
+    // Whisper-soft hex data stream column (right margin)
+    ctx.globalAlpha = 0.17;
     ctx.font = fontMono(10 * sc);
     ctx.textAlign = "right";
     ctx.textBaseline = "alphabetic";
@@ -1713,39 +1888,73 @@ export function drawKiroTechHUD(
       );
     }
 
-    // Per-bar horizontal scanline
+    // Per-bar delicate feathered scanlight ribbon + 1px hairline core
     const sp = ((audio.beatIdx % 4) + audio.beatPhase) / 4;
     const sy = sp * H;
-    ctx.globalAlpha = dark ? 0.18 : 0.14;
+    const ribHalf = 8 * sc;
+    const ribG = ctx.createLinearGradient(0, sy - ribHalf, 0, sy + ribHalf);
+    ribG.addColorStop(0, `rgba(${fgR},${fgG},${fgB},0)`);
+    ribG.addColorStop(0.5, `rgba(${fgR},${fgG},${fgB},${dark ? 0.14 : 0.11})`);
+    ribG.addColorStop(1, `rgba(${fgR},${fgG},${fgB},0)`);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = ribG;
+    ctx.fillRect(0, sy - ribHalf, W, ribHalf * 2);
+    ctx.fillStyle = fg;
+    ctx.globalAlpha = dark ? 0.16 : 0.12;
     ctx.fillRect(0, sy, W, 1);
     ctx.textAlign = "left";
     ctx.font = fontMono(10 * sc);
-    ctx.globalAlpha = 0.48;
+    ctx.globalAlpha = 0.42;
     ctx.fillText(`SCAN ${sp.toFixed(2)}`, m, sy - 4);
   }
   ctx.restore();
 
-  // Dynamic beat-locking tracking reticle
+  // Smooth damped beat-locking tracking reticle (glides gently between targets)
   if (tgt && hudDetail >= 0.5) {
+    const dist = Math.hypot(tgt.x - hudReticleX, tgt.y - hudReticleY);
+    if (!hudReticleInit || dist > Math.max(W, H) * 0.9) {
+      hudReticleX = tgt.x;
+      hudReticleY = tgt.y;
+      hudReticleR = tgt.r;
+      hudReticleInit = true;
+    } else {
+      const kRet = dtSmoothFactor(0.84, audio.dt);
+      hudReticleX = hudReticleX * kRet + tgt.x * (1 - kRet);
+      hudReticleY = hudReticleY * kRet + tgt.y * (1 - kRet);
+      hudReticleR = hudReticleR * kRet + tgt.r * (1 - kRet);
+    }
+
     const lock = oE(clamp(audio.beatPhase / 0.35));
-    const r = tgt.r * lerp(1.32, 1, lock);
-    drawBrackets(ctx, tgt.x - r, tgt.y - r * 0.62, r * 2, r * 1.24, 16 * sc, fg, 0.72, 1.5);
+    const r = hudReticleR * lerp(1.26, 1, lock);
+    drawBrackets(
+      ctx,
+      hudReticleX - r,
+      hudReticleY - r * 0.62,
+      r * 2,
+      r * 1.24,
+      16 * sc,
+      fg,
+      0.46,
+      1.2
+    );
     drawDashedRing(
       ctx,
-      tgt.x + r + 22 * sc,
-      tgt.y - r * 0.62 - 8 * sc,
+      hudReticleX + r + 22 * sc,
+      hudReticleY - r * 0.62 - 8 * sc,
       8 * sc,
       audio.t * 3,
       fg,
-      0.68,
-      1.2,
+      0.52,
+      1.1,
       6
     );
+    ctx.save();
+    ctx.globalAlpha = 0.62;
     drawDecodeLabel(
       ctx,
-      `TRK ${String(Math.round(tgt.x)).padStart(4, "0")}.${String(Math.round(tgt.y)).padStart(4, "0")}`,
-      tgt.x - r,
-      tgt.y - r * 0.62 - 10 * sc,
+      `TRK ${String(Math.round(hudReticleX)).padStart(4, "0")}.${String(Math.round(hudReticleY)).padStart(4, "0")}`,
+      hudReticleX - r,
+      hudReticleY - r * 0.62 - 10 * sc,
       1,
       audio.t,
       fg,
@@ -1754,14 +1963,15 @@ export function drawKiroTechHUD(
     drawDecodeLabel(
       ctx,
       lock > 0.92 ? "LOCK ●" : "ACQ ○",
-      tgt.x + r,
-      tgt.y + r * 0.62 + 18 * sc,
+      hudReticleX + r,
+      hudReticleY + r * 0.62 + 18 * sc,
       1,
       audio.t,
       fg,
       11 * sc,
       "right"
     );
+    ctx.restore();
   }
 }
 
