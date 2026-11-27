@@ -29,6 +29,11 @@ import { ArknightsCoverPlateCache, resolveCoverSourceUrl } from "./arknightsCove
 import {
   ARK_NEAR_CLIP_DIST,
   buildWeldedTracePoints,
+  drawBeatImpactAccent,
+  drawDiagonalHatchBand,
+  drawLissajousScope,
+  drawMicroTelemetryCluster,
+  drawScrollingTickerBand,
   drawStyledTrace,
   fillMaterialTextureOverlay,
   proj3D,
@@ -610,7 +615,7 @@ describe("AE camera rig, 4-stage lifecycle, portal threshold & polarity flash", 
   });
 
   it("renders all 21 prototypes across active & macro LOD (<0.35 zoom) without throwing", () => {
-    expect(ALL_ARK_PROTOTYPES).toHaveLength(21);
+    expect(ALL_ARK_PROTOTYPES).toHaveLength(25);
     const { ctx } = createRecordedMockCtx(1280, 720);
     const audio = new ArkAudioTelemetry().update(new Uint8Array(128).fill(120), 1 / 60, 1.5, true);
     const cache = createArkTextMeasureCache(getArkFontEpoch());
@@ -1767,7 +1772,7 @@ describe("V3 8-Medium Official MV Craftsmanship, Flagships & Camera-Anchored Pla
   });
 
   it("renders all 8 flagship prototypes (active & LOD) and V3 kinetic typography primitives cleanly", () => {
-    expect(ARK_FLAGSHIP_PROTOTYPES).toHaveLength(8);
+    expect(ARK_FLAGSHIP_PROTOTYPES).toHaveLength(12);
     const { ctx } = createRecordedMockCtx(1280, 720);
     const cache = createArkTextMeasureCache(getArkFontEpoch());
     const audio = new ArkAudioTelemetry().update(new Uint8Array(128).fill(115), 1 / 60, 2.5, true);
@@ -2530,6 +2535,284 @@ describe("V5 Cinema-Grade Polish & 12-Style Official MV Upgrade", () => {
       if (lightStyleModes.includes(styleMode)) {
         expect(recorded.compositeOps).not.toContain("screen");
         expect(recorded.compositeOps).not.toContain("lighter");
+      }
+    }
+  });
+});
+
+describe("V6 Official MV Mastercraft & Total Zero-Overlap Overhaul", () => {
+  it("registers 12 flagships / 25 prototypes, renders styles 8..11 flagships cleanly, and enforces >= 75% native share across all 0..11", () => {
+    expect(ALL_ARK_PROTOTYPES).toHaveLength(25);
+    expect(ARK_FLAGSHIP_PROTOTYPES).toHaveLength(12);
+    expect(ARK_FLAGSHIP_PROTOTYPES.slice(8)).toEqual([
+      "KJERAG_GLACIER_PLATE",
+      "VICTORIA_OPERA_STAGE",
+      "SAMI_AURORA_MONOLITH",
+      "KAZIMIERZ_ARENA_DECK",
+    ]);
+
+    const flagshipAndNativeAll12: readonly (readonly string[])[] = [
+      ["PRTS_TACTICAL_VIEWPORT", "PRTS_DOSSIER", "PRTS_DECODE_STREAM"],
+      ["APOLLO_ORBITAL_PLATE", "LONE_TRAIL_TELEMETRY", "KINETIC_TRACKING_RING"],
+      ["BABEL_REDACTED_FOLIO", "SPLIT_EDITORIAL_SPREAD"],
+      ["ENDFIELD_CAD_MONOLITH", "CONSTRUCTIVIST_SLASH", "POLARITY_SLAM"],
+      ["NOIR_CONTACT_SHEET", "SPLIT_EDITORIAL_SPREAD"],
+      ["YAN_CARTOGRAPHY_SCROLL", "TOPOGRAPHIC_INK_STELE", "VERTICAL_STELE"],
+      ["LATERANO_ROSE_ALTAR", "SPLIT_EDITORIAL_SPREAD"],
+      ["AEGIR_ABYSSAL_CHART", "KINETIC_TRACKING_RING", "TOPOGRAPHIC_INK_STELE"],
+      ["KJERAG_GLACIER_PLATE", "TOPOGRAPHIC_INK_STELE"],
+      ["VICTORIA_OPERA_STAGE", "SPLIT_EDITORIAL_SPREAD"],
+      ["SAMI_AURORA_MONOLITH", "TOPOGRAPHIC_INK_STELE"],
+      ["KAZIMIERZ_ARENA_DECK", "CONSTRUCTIVIST_SLASH", "POLARITY_SLAM"],
+    ];
+
+    ARK_ART_STYLES.forEach((style, idx) => {
+      const entries = Object.entries(style.prototypeWeights);
+      const totalWeight = entries.reduce((sum, [, w]) => sum + w, 0);
+      const nativeSet = new Set(flagshipAndNativeAll12[idx] ?? []);
+      const nativeWeight = entries
+        .filter(([proto]) => nativeSet.has(proto))
+        .reduce((sum, [, w]) => sum + w, 0);
+      expect(totalWeight).toBeGreaterThan(0);
+      expect(nativeWeight / totalWeight).toBeGreaterThanOrEqual(0.75);
+    });
+
+    const cache = createArkTextMeasureCache(getArkFontEpoch());
+    const audio = new ArkAudioTelemetry().update(new Uint8Array(128).fill(145), 1 / 60, 2.5, true);
+    const typeMaskCanvas = document.createElement("canvas");
+    typeMaskCanvas.width = 480;
+    typeMaskCanvas.height = 180;
+
+    for (let idx = 8; idx < 12; idx += 1) {
+      const prototype = ARK_FLAGSHIP_PROTOTYPES[idx]!;
+      const style = resolveArkArtStyle(idx);
+      const rec = createRecordedMockCtx(1280, 720);
+      const node: ArkCanvasNode = {
+        id: `v6-flagship-${prototype}`,
+        index: idx,
+        seed: 900 + idx,
+        actIndex: idx % 4,
+        styleId: idx,
+        section: "chorus",
+        prototype,
+        tStart: 10,
+        tEnd: 16,
+        tRevealEnd: 13.0,
+        text: "穿过雪境与极光寻回荣耀坐标",
+        heroKeyword: "极光",
+        translation: "Across glaciers and aurora we reclaim the horizon",
+        wordUnits: [
+          { text: "穿过雪境与", start: 10.1, end: 10.9, lineIndex: idx },
+          { text: "极光", start: 10.9, end: 11.7, lineIndex: idx },
+          { text: "寻回荣耀坐标", start: 11.7, end: 12.8, lineIndex: idx },
+        ],
+        codeTag: `${style.code} // V6`,
+        subLabel: style.actTitle,
+        x: 0,
+        y: 0,
+        w: 1420,
+        h: 660,
+        rot: 0,
+        targetZoom: 1,
+        transitionIn: "T1",
+        transitionDuration: 0.5,
+        isShortLine: false,
+      };
+      const rc = {
+        ctx: rec.ctx,
+        node,
+        lifecycle: resolveNodeLifecycle(node, 12.1),
+        palette: style,
+        style,
+        audio,
+        t60: 12.1,
+        t12: quantizeStepTime(12.1, 12),
+        musicTime: 12.1,
+        camZoom: 1.0,
+        worldToScreenScale: 0.75,
+        measureCache: cache,
+        reducedMotion: false,
+        polarityFlashAllowed: false,
+        typeMaskCanvas,
+      };
+      expect(renderFlagshipPrototype(rc, style)).toBe(true);
+      expect(() => renderArknightsNode(rc)).not.toThrow();
+      expect(() =>
+        renderArknightsNode({ ...rc, camZoom: 0.22, worldToScreenScale: 0.2 })
+      ).not.toThrow();
+      if (style.isLight) {
+        expect(rec.compositeOps).not.toContain("screen");
+        expect(rec.compositeOps).not.toContain("lighter");
+      }
+    }
+  });
+
+  it("guarantees zero horizontal overlap in computeKineticLineSegmentBounds across all 12 styles, tight maxWidth, CJK and wide Latin strings", () => {
+    const { ctx } = createRecordedMockCtx(1280, 720);
+    const cache = createArkTextMeasureCache(getArkFontEpoch());
+    const samples = [
+      {
+        text: "穿过源石风暴寻找黎明坐标",
+        segments: [
+          { text: "穿过", isHero: false, progress: 0.8 },
+          { text: "源石风暴", isHero: true, progress: 0.5 },
+          { text: "寻找黎明坐标", isHero: false, progress: 0.3 },
+        ],
+      },
+      {
+        text: "WWWWW MMMMM OOOOO GGGGG",
+        segments: [
+          { text: "WWWWW ", isHero: false, progress: 1.0 },
+          { text: "MMMMM", isHero: true, progress: 0.45 },
+          { text: " OOOOO GGGGG", isHero: false, progress: 0.25 },
+        ],
+      },
+    ] as const;
+
+    for (let styleId = 0; styleId < 12; styleId += 1) {
+      const style = resolveArkArtStyle(styleId);
+      for (const sample of samples) {
+        for (const maxWidth of [640, 220]) {
+          const layout = computeKineticLineSegmentBounds(ctx, cache, style, {
+            segments: sample.segments,
+            text: sample.text,
+            x: -280,
+            maxWidth,
+            baseFontSize: 46,
+          });
+          expect(layout.segments).toHaveLength(sample.segments.length);
+          expect(layout.totalWidth).toBeLessThanOrEqual(maxWidth + 1.0);
+          for (let i = 0; i < layout.segments.length - 1; i += 1) {
+            const cur = layout.segments[i]!;
+            const next = layout.segments[i + 1]!;
+            expect(cur.x + cur.width).toBeLessThanOrEqual(next.x + 0.01);
+          }
+          if (styleId === 3 || styleId === 5 || styleId === 11) {
+            const hero = layout.segments[1]!;
+            const prev = layout.segments[0]!;
+            const next = layout.segments[2]!;
+            expect(hero.x - (prev.x + prev.width)).toBeGreaterThan(0);
+            expect(next.x - (hero.x + hero.width)).toBeGreaterThan(0);
+          }
+        }
+      }
+    }
+  });
+
+  it("renders shared prototypes safely at compact node heights without throwing", () => {
+    const cache = createArkTextMeasureCache(getArkFontEpoch());
+    const audio = new ArkAudioTelemetry().update(new Uint8Array(128).fill(120), 1 / 60, 2.0, true);
+    const sharedProtos = [
+      "KINETIC_TRACKING_RING",
+      "SPLIT_EDITORIAL_SPREAD",
+      "CONSTRUCTIVIST_SLASH",
+      "PRTS_DOSSIER",
+      "PORTAL_THROUGH_LETTER",
+    ] as const;
+
+    sharedProtos.forEach((prototype, idx) => {
+      const style = resolveArkArtStyle((idx * 2) % 12);
+      const rec = createRecordedMockCtx(1280, 720);
+      const node: ArkCanvasNode = {
+        id: `v6-compact-${prototype}`,
+        index: idx,
+        seed: 310 + idx,
+        actIndex: 0,
+        styleId: style.id,
+        section: "verse",
+        prototype,
+        tStart: 4,
+        tEnd: 9,
+        tRevealEnd: 6.5,
+        text: "WWWWW MMMMM OOOOO GGGGG // COMPACT SAFE LINE",
+        heroKeyword: "MMMMM",
+        translation: "Compact translation check for zero vertical overlap",
+        codeTag: `${style.code} // COMPACT`,
+        subLabel: style.actTitle,
+        x: 0,
+        y: 0,
+        w: 760,
+        h: 360,
+        rot: 0,
+        targetZoom: 1,
+        transitionIn: "T1",
+        transitionDuration: 0.45,
+        isShortLine: false,
+      };
+      expect(() =>
+        renderArknightsNode({
+          ctx: rec.ctx,
+          node,
+          lifecycle: resolveNodeLifecycle(node, 6.2),
+          palette: style,
+          style,
+          audio,
+          t60: 6.2,
+          t12: quantizeStepTime(6.2, 12),
+          musicTime: 6.2,
+          camZoom: 1.0,
+          worldToScreenScale: 0.72,
+          measureCache: cache,
+          reducedMotion: false,
+          polarityFlashAllowed: false,
+        })
+      ).not.toThrow();
+      expect(rec.fillTexts.length).toBeGreaterThan(0);
+    });
+  });
+
+  it("renders all 5 V6 MV decorative primitives cleanly and enforces Polarity Fuse on light styles (2, 6, 8)", () => {
+    const highBeatAudio = {
+      ...new ArkAudioTelemetry().update(new Uint8Array(128).fill(210), 1 / 60, 2.0, true),
+      beatPulse: 0.9,
+      snarePulse: 0.85,
+      beatHit: true,
+      energy: 0.88,
+    };
+
+    for (let styleId = 0; styleId < 12; styleId += 1) {
+      const style = resolveArkArtStyle(styleId);
+      const rec = createRecordedMockCtx(1280, 720);
+
+      expect(() =>
+        drawScrollingTickerBand(
+          rec.ctx,
+          24,
+          680,
+          960,
+          24,
+          `${style.code} // ${style.actTitle}`,
+          style.ink,
+          style.surface,
+          12.5
+        )
+      ).not.toThrow();
+      expect(() =>
+        drawMicroTelemetryCluster(
+          rec.ctx,
+          48,
+          120,
+          [`ID ${style.code}`, "SIG 98.4%"],
+          style.accent,
+          style.muted,
+          "left"
+        )
+      ).not.toThrow();
+      expect(() =>
+        drawDiagonalHatchBand(rec.ctx, 48, 180, 240, 14, style.accent, 10, 1.1)
+      ).not.toThrow();
+      expect(() =>
+        drawLissajousScope(rec.ctx, 640, 360, 48, 32, 12.5, 0.8, style.accent, style.accent2)
+      ).not.toThrow();
+      expect(() =>
+        drawBeatImpactAccent(rec.ctx, 1280, 720, style, highBeatAudio, 12.5, 84)
+      ).not.toThrow();
+
+      expect(rec.fillTexts.length).toBeGreaterThan(0);
+      if (styleId === 2 || styleId === 6 || styleId === 8) {
+        expect(style.isLight).toBe(true);
+        expect(rec.compositeOps).not.toContain("screen");
+        expect(rec.compositeOps).not.toContain("lighter");
       }
     }
   });

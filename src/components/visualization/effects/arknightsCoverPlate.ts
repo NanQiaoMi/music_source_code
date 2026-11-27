@@ -28,6 +28,7 @@ import {
   clamp,
   hash2D,
   hashString,
+  hexToRgba,
   parseHexRgb,
   smoothstep,
 } from "./arknightsTheme";
@@ -649,6 +650,86 @@ function bakeStylizedPlateCanvas(
       }
 
       bctx.putImageData(imgData, 0, 0);
+    }
+
+    // Medium-specific cover plate surface/edge treatments (no uniform 1.5px strokeRect box)
+    switch (style.id) {
+      case 0:
+      case 1:
+      case 7: {
+        // Optical reticle sheen + corner registration ticks (PRTS / RL / AEG)
+        bctx.strokeStyle = hexToRgba(style.accent, 0.55);
+        bctx.lineWidth = 1.4;
+        const leg = Math.round(Math.min(w, h) * 0.06);
+        bctx.beginPath();
+        bctx.moveTo(8, 8 + leg);
+        bctx.lineTo(8, 8);
+        bctx.lineTo(8 + leg, 8);
+        bctx.moveTo(w - 8 - leg, h - 8);
+        bctx.lineTo(w - 8, h - 8);
+        bctx.lineTo(w - 8, h - 8 - leg);
+        bctx.stroke();
+        bctx.fillStyle = hexToRgba(style.ink, 0.045);
+        bctx.beginPath();
+        bctx.moveTo(0, h * 0.25);
+        bctx.lineTo(w * 0.25, 0);
+        bctx.lineTo(w * 0.42, 0);
+        bctx.lineTo(0, h * 0.42);
+        bctx.closePath();
+        bctx.fill();
+        break;
+      }
+      case 2: {
+        // Babel: translucent 45° corner masking-tape highlight
+        bctx.save();
+        bctx.translate(w - 22, 14);
+        bctx.rotate(0.62);
+        bctx.fillStyle = hexToRgba(style.danger, 0.26);
+        bctx.fillRect(-26, -7, 52, 14);
+        bctx.restore();
+        break;
+      }
+      case 3:
+      case 11: {
+        // Endfield / Kazimierz: neon scan-trim L-tabs
+        bctx.fillStyle = hexToRgba(style.accent, 0.78);
+        bctx.fillRect(0, 0, Math.round(w * 0.16), 3);
+        bctx.fillRect(0, 0, 3, Math.round(h * 0.16));
+        bctx.fillStyle = hexToRgba(style.accent2, 0.72);
+        bctx.fillRect(w - Math.round(w * 0.16), h - 3, Math.round(w * 0.16), 3);
+        bctx.fillRect(w - 3, h - Math.round(h * 0.16), 3, Math.round(h * 0.16));
+        break;
+      }
+      case 4: {
+        // Siracusa: 35mm cinema sprocket edge trim
+        bctx.fillStyle = hexToRgba(style.bg, 0.72);
+        bctx.fillRect(0, 0, w, 14);
+        bctx.fillRect(0, h - 14, w, 14);
+        bctx.fillStyle = hexToRgba(style.ink, 0.65);
+        for (let sx = 10; sx < w - 12; sx += 24) {
+          bctx.fillRect(sx, 3, 9, 8);
+          bctx.fillRect(sx, h - 11, 9, 8);
+        }
+        break;
+      }
+      case 6:
+      case 9: {
+        // Laterano / Victoria: gilded metallic corner bevel accents
+        bctx.strokeStyle = hexToRgba(style.accent, 0.62);
+        bctx.lineWidth = 1.6;
+        bctx.beginPath();
+        bctx.moveTo(6, 22);
+        bctx.lineTo(6, 6);
+        bctx.lineTo(22, 6);
+        bctx.moveTo(w - 22, h - 6);
+        bctx.lineTo(w - 6, h - 6);
+        bctx.lineTo(w - 6, h - 22);
+        bctx.stroke();
+        break;
+      }
+      default:
+        // Yan / Kjerag / Sami: clean organic feathered / woodcut bleed with zero border box
+        break;
     }
 
     return canvas;

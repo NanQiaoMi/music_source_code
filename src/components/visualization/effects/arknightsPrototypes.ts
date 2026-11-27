@@ -26,8 +26,11 @@ import {
   drawCornerBrackets,
   drawCropMarks,
   drawDeterministicBarcode,
+  drawDiagonalHatchBand,
   drawDotMatrix,
   drawHazardStripeBand,
+  drawLissajousScope,
+  drawMicroTelemetryCluster,
   drawOriginiumRhombus,
   drawRegistrationCross,
   drawRulerScale,
@@ -284,6 +287,10 @@ const FLAGSHIP_SET = new Set<string>([
   "YAN_CARTOGRAPHY_SCROLL",
   "LATERANO_ROSE_ALTAR",
   "AEGIR_ABYSSAL_CHART",
+  "KJERAG_GLACIER_PLATE",
+  "VICTORIA_OPERA_STAGE",
+  "SAMI_AURORA_MONOLITH",
+  "KAZIMIERZ_ARENA_DECK",
 ]);
 
 function renderNodeLod(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
@@ -558,10 +565,9 @@ function renderStylePostDepartureSeal(
 // ---------------------------------------------------------------------------
 
 function renderPrtsDossier(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
-  const { ctx, node, lifecycle, palette, audio, measureCache } = rc;
+  const { ctx, node, palette, audio, measureCache } = rc;
   const hw = node.w * 0.5;
   const hh = node.h * 0.5;
-  const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
   const snareBoost = audio.snarePulse;
 
   drawCropMarks(ctx, -hw, -hh, node.w, node.h, 12, 16, hexToRgba(palette.muted, 0.52), 1.0);
@@ -602,58 +608,92 @@ function renderPrtsDossier(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec
   ctx.fillText(hero, hw - 36, -12, node.w * 0.72);
   ctx.restore();
 
-  // Primary lyric with left-to-right kinetic shutter wipe
+  // Primary lyric with per-word kinetic entrance strictly bounded above footY - 22
+  const footY = hh - 56;
+  const maxBodyBot = footY - 22;
+  const minBodyTop = -hh + 56;
   const cjk = isCjkDominant(node.text);
+  const { fontWeightPrimary, letterSpacingEm } = resolveStyleTypographyParams(style);
+  const availBodyH = Math.max(60, maxBodyBot - minBodyTop - (node.translation ? 32 : 0));
+  const bodySize = clamp(Math.min(ARK_TYPE_SCALE.T2 * 0.9, availBodyH * 0.36), 22, 58);
   const titleFont = buildArkFont(
     cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
-    ARK_TYPE_SCALE.T2,
-    800,
+    bodySize,
+    fontWeightPrimary,
     !cjk && style.fontItalicHero
   );
-  const lines = wrapArkLines(ctx, measureCache, titleFont, node.text, node.w - 110, 2);
+  const maxTextW = node.w - 110;
+  const wrapped = wrapArkLinesWithUnits(
+    ctx,
+    measureCache,
+    titleFont,
+    node.text,
+    node.wordUnits,
+    maxTextW,
+    2,
+    hero,
+    1.3,
+    letterSpacingEm
+  );
 
-  const lineH = ARK_TYPE_SCALE.T2 * 1.24;
-  const startY = -((lines.length - 1) * lineH) * 0.5 - (node.translation ? 14 : 0);
-  const effectiveRev = node.section === "intro" ? Math.max(0.35, rev) : rev;
+  const lineH = Math.min(
+    Math.max(bodySize * 1.48, ARK_TYPE_SCALE.T2 * 1.18),
+    availBodyH / Math.max(1, wrapped.length)
+  );
+  const startY = clamp(
+    -((wrapped.length - 1) * lineH) * 0.5 - (node.translation ? 16 : 0),
+    minBodyTop + lineH * 0.45,
+    maxBodyBot - wrapped.length * lineH + lineH * 0.35
+  );
 
-  lines.forEach((line, idx) => {
-    const lineStart = idx * 0.28;
-    const lineEnd = Math.min(1, lineStart + 0.65);
-    const lineP = smoothstep(lineStart, lineEnd, effectiveRev);
-    if (lineP <= 0.01) return;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(-hw + 40, startY + idx * lineH - lineH * 0.55, (node.w - 60) * lineP, lineH * 1.1);
-    ctx.clip();
-    ctx.font = titleFont;
-    ctx.fillStyle = palette.ink;
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillText(line, -hw + 52, startY + idx * lineH);
-    ctx.restore();
+  wrapped.forEach((line, idx) => {
+    drawWordUnitKineticLine(rc, style, {
+      text: line.text,
+      heroWord: hero,
+      x: -hw + 52,
+      y: startY + idx * lineH,
+      maxWidth: maxTextW,
+      baseFontSize: bodySize,
+      align: "left",
+      heroScale: 1.3,
+      lineUnits: line.units,
+    });
   });
 
   if (node.translation) {
+    const bottomY = startY + (wrapped.length - 1) * lineH + bodySize * 1.3 * 0.52;
     drawStyleNativeBilingualLockup(
       ctx,
       style,
       node.translation,
       -hw + 52,
-      startY + lines.length * lineH - 12,
+      Math.min(maxBodyBot - 4, bottomY + 18),
       node.w - 120,
       "left",
       node.index
     );
   }
 
-  // Bottom bar: deterministic barcode + 12-segment audio level meter
-  const footY = hh - 56;
-  ctx.strokeStyle = hexToRgba(palette.muted, 0.3);
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(-hw + 36, footY - 12);
-  ctx.lineTo(hw - 36, footY - 12);
-  ctx.stroke();
+  // Bottom bar: deterministic barcode + diagonal hatch + micro telemetry + 12-segment audio meter
+  drawDiagonalHatchBand(
+    ctx,
+    -hw + 36,
+    footY - 18,
+    node.w - 72,
+    6,
+    hexToRgba(palette.accent, 0.28),
+    10,
+    1.0
+  );
+  drawMicroTelemetryCluster(
+    ctx,
+    hw - 36,
+    -hh + 48,
+    [`DOSSIER.${String(node.index + 1).padStart(2, "0")}`, style.code],
+    palette.accent,
+    palette.muted,
+    "right"
+  );
 
   drawDeterministicBarcode(ctx, -hw + 48, footY, 210, 32, node.seed, hexToRgba(palette.ink, 0.78));
 
@@ -1388,12 +1428,14 @@ function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtS
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
+    const fillMul = effFontPx <= 320 ? 0.06 : 0.1;
+    const strokeMul = effFontPx <= 320 ? 0.24 : 0.72;
     if (portalState.fillAlpha > 0.005) {
-      ctx.fillStyle = hexToRgba(palette.ink, portalState.fillAlpha * 0.2);
+      ctx.fillStyle = hexToRgba(palette.ink, portalState.fillAlpha * fillMul);
       ctx.fillText(heroGlyph, 0, 6);
     }
     if (portalState.strokeAlpha > 0.005) {
-      ctx.strokeStyle = hexToRgba(palette.accent, portalState.strokeAlpha * 0.9);
+      ctx.strokeStyle = hexToRgba(palette.accent, portalState.strokeAlpha * strokeMul);
       ctx.lineWidth = portalState.strokeWidthWorld;
       ctx.strokeText(heroGlyph, 0, 6);
     }
@@ -1401,7 +1443,7 @@ function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtS
   }
 
   const cjk = isCjkDominant(node.text);
-  const bodySize = ARK_TYPE_SCALE.T2 * 0.94;
+  const bodySize = ARK_TYPE_SCALE.T2 * 0.9;
   const bodyFont = buildArkFont(
     cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
     bodySize,
@@ -1409,7 +1451,7 @@ function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtS
     !cjk && style.fontItalicHero
   );
   const maxBodyW = node.w - 150;
-  const lineH = ARK_TYPE_SCALE.T2 * 1.2;
+  const lineH = Math.max(ARK_TYPE_SCALE.T2 * 1.24, bodySize * 1.44);
   const wrapped = wrapArkLinesWithUnits(
     ctx,
     measureCache,
@@ -1419,10 +1461,16 @@ function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtS
     maxBodyW,
     2,
     heroWord,
-    1.34,
+    1.32,
     letterSpacingEm
   );
   const startY = -((wrapped.length - 1) * lineH) * 0.5 - (node.translation ? 12 : 0);
+
+  // Translucent readability band behind foreground lyrics
+  const bandH = wrapped.length * lineH + 24;
+  const bandY = startY - lineH * 0.5 - 12;
+  ctx.fillStyle = palette.isLight ? hexToRgba(palette.bg, 0.72) : "rgba(8, 12, 18, 0.52)";
+  ctx.fillRect(-maxBodyW * 0.5 - 16, bandY, maxBodyW + 32, bandH);
 
   wrapped.forEach((line, idx) => {
     drawWordUnitKineticLine(rc, style, {
@@ -1433,7 +1481,7 @@ function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtS
       maxWidth: maxBodyW,
       baseFontSize: bodySize,
       align: "center",
-      heroScale: 1.34,
+      heroScale: 1.32,
       lineUnits: line.units,
     });
   });
@@ -1863,11 +1911,14 @@ function renderConstructivistSlash(rc: ArkPrototypeRenderContext, style: ArkArtS
   ctx.stroke();
   ctx.restore();
 
-  // Colossal 1.9x Hero Keyword rising out of the slash
+  // Dynamic Hero Keyword rising out of the slash with compact-height safe vertical budget
   const heroCjk = isCjkDominant(hero);
+  const heroSize = clamp(node.h * 0.22, 48, 96);
+  const heroY = -hh + 44 + heroSize * 0.52;
+  const heroBottom = heroY + heroSize * 0.56;
   const heroFont = buildArkFont(
     heroCjk ? style.fontPrimaryCjk : "LATIN_COND",
-    ARK_TYPE_SCALE.T1 * 1.48,
+    heroSize,
     900,
     !heroCjk && style.fontItalicHero
   );
@@ -1876,25 +1927,38 @@ function renderConstructivistSlash(rc: ArkPrototypeRenderContext, style: ArkArtS
   ctx.font = heroFont;
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  // Hollow outline ghost offset driven by snarePulse
   if (snare > 0.08) {
     ctx.strokeStyle = hexToRgba(palette.accent, 0.65 * snare);
     ctx.lineWidth = 2.2;
-    ctx.strokeText(hero, -hw + 36 + snare * 18, -68 - snare * 10, node.w * 0.88);
+    ctx.strokeText(hero, -hw + 36 + snare * 18, heroY - snare * 8, node.w * 0.88);
   }
   ctx.fillStyle = palette.ink;
   ctx.globalAlpha *= heroEnter;
-  ctx.fillText(hero, -hw + 28 + (1 - heroEnter) * -90, -68, node.w * 0.9);
+  ctx.fillText(hero, -hw + 28 + (1 - heroEnter) * -90, heroY, node.w * 0.9);
   ctx.restore();
 
-  // Secondary full lyric line anchored diagonally below-right
+  // Secondary full lyric line strictly clamped inside [heroBottom + 16, hh - 54]
+  const bodyTop = heroBottom + 16;
+  const bodyMaxBot = hh - 54;
+  const availBodyH = Math.max(48, bodyMaxBot - bodyTop);
   const cjk = isCjkDominant(node.text);
+  const bodySize = clamp(Math.min(ARK_TYPE_SCALE.T2 * 0.82, availBodyH * 0.36), 22, 52);
+  const { fontWeightPrimary, letterSpacingEm } = resolveStyleTypographyParams(style);
   const bodyFont = buildArkFont(
     cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
-    ARK_TYPE_SCALE.T2 * 0.84,
-    700
+    bodySize,
+    fontWeightPrimary
   );
-  const lines = wrapArkLines(ctx, measureCache, bodyFont, node.text, node.w * 0.72, 2);
+  const lines = wrapArkLines(
+    ctx,
+    measureCache,
+    bodyFont,
+    node.text,
+    node.w * 0.72,
+    2,
+    letterSpacingEm
+  );
+  const lineH = Math.min(bodySize * 1.22, availBodyH / Math.max(1, lines.length));
   const bodyP = smoothstep(0.18, 0.92, rev);
   ctx.save();
   ctx.globalAlpha *= bodyP;
@@ -1906,11 +1970,13 @@ function renderConstructivistSlash(rc: ArkPrototypeRenderContext, style: ArkArtS
     ctx.fillText(
       line,
       hw - 24 + (1 - bodyP) * 70,
-      32 + idx * (ARK_TYPE_SCALE.T2 * 0.96),
+      Math.min(bodyMaxBot - lineH, bodyTop + idx * lineH),
       node.w * 0.74
     );
   });
   ctx.restore();
+
+  drawDiagonalHatchBand(ctx, -hw + 28, hh - 36, 110, 10, hexToRgba(palette.accent, 0.32), 10, 1.1);
 
   // Translation + editorial folio rule
   if (node.translation) {
@@ -2070,13 +2136,16 @@ function renderSplitEditorialSpread(rc: ArkPrototypeRenderContext, style: ArkArt
   ctx.textBaseline = "top";
   ctx.fillText(`${node.codeTag}  ·  ${style.actSubtitle}`, rightX, -hh + 32, rightW);
 
-  // Oversized Hero Keyword header (1.7x contrast)
+  // Oversized Hero Keyword header (dynamic height budget)
   const hero = getHeroWord(node);
   const heroCjk = isCjkDominant(hero);
+  const heroSize = clamp(node.h * 0.14, 34, 68);
+  const heroY = -hh + 58;
+  const heroBottom = heroY + heroSize * 1.12;
   ctx.save();
   ctx.font = buildArkFont(
     heroCjk ? style.fontPrimaryCjk : "LATIN_COND",
-    ARK_TYPE_SCALE.T1 * 1.02,
+    heroSize,
     900,
     !heroCjk && style.fontItalicHero
   );
@@ -2084,36 +2153,51 @@ function renderSplitEditorialSpread(rc: ArkPrototypeRenderContext, style: ArkArt
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   const heroSlide = (1 - smoothstep(0, 0.5, rev)) * 38;
-  ctx.fillText(hero, rightX + heroSlide, -hh + 66, rightW);
+  ctx.fillText(hero, rightX + heroSlide, heroY, rightW);
   ctx.restore();
 
-  // Primary full lyric below hero keyword
+  // Primary full lyric below hero keyword: clean vertical zone budget <= 2 lines strictly above hh - 64
+  const bodyTop = heroBottom + 14;
+  const bodyMaxBot = hh - 74;
+  const availBodyH = Math.max(52, bodyMaxBot - bodyTop);
   const cjk = isCjkDominant(node.text);
+  const { fontWeightPrimary, letterSpacingEm } = resolveStyleTypographyParams(style);
+  const bodySize = clamp(Math.min(ARK_TYPE_SCALE.T2 * 0.8, availBodyH * 0.34), 22, 52);
   const bodyFont = buildArkFont(
     cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
-    ARK_TYPE_SCALE.T2 * 0.82,
-    700
+    bodySize,
+    fontWeightPrimary,
+    !cjk && style.fontItalicHero
   );
-  const lines = wrapArkLines(ctx, measureCache, bodyFont, node.text, rightW, 3);
-  const lineH = ARK_TYPE_SCALE.T2 * 0.98;
-  const bodyStartY = -hh + 196;
-
-  ctx.save();
-  ctx.font = bodyFont;
-  ctx.fillStyle = palette.ink;
-  ctx.textAlign = "left";
-  ctx.textBaseline = "top";
-  const allG = lines.map((l) => segmentLyricFilmGraphemes(l));
-  const totalG = allG.reduce((s, g) => s + g.length, 0);
-  let budget = Math.max(1, Math.ceil(totalG * rev));
-  allG.forEach((gList, idx) => {
-    const shown = gList.slice(0, Math.max(0, budget)).join("");
-    budget -= gList.length;
-    if (shown) ctx.fillText(shown, rightX, bodyStartY + idx * lineH, rightW);
+  const wrapped = wrapArkLinesWithUnits(
+    ctx,
+    measureCache,
+    bodyFont,
+    node.text,
+    node.wordUnits,
+    rightW,
+    2,
+    hero,
+    1.28,
+    letterSpacingEm
+  );
+  const lineH = Math.min(bodySize * 1.28, availBodyH / Math.max(1, wrapped.length));
+  wrapped.forEach((line, idx) => {
+    drawWordUnitKineticLine(rc, style, {
+      text: line.text,
+      heroWord: hero,
+      x: rightX,
+      y: Math.min(bodyMaxBot - lineH * 0.45, bodyTop + lineH * 0.5 + idx * lineH),
+      maxWidth: rightW,
+      baseFontSize: bodySize,
+      align: "left",
+      heroScale: 1.28,
+      lineUnits: line.units,
+    });
   });
-  ctx.restore();
 
-  // Bottom hairline & translation
+  // Bottom hairline, subtle editorial hatch & translation
+  drawDiagonalHatchBand(ctx, hw - 96, hh - 74, 78, 8, hexToRgba(palette.accent, 0.28), 10, 1.0);
   ctx.strokeStyle = hexToRgba(palette.muted, 0.42);
   ctx.lineWidth = 1.1;
   ctx.beginPath();
@@ -2278,10 +2362,11 @@ function renderTopographicInkStele(rc: ArkPrototypeRenderContext, style: ArkArtS
 // ---------------------------------------------------------------------------
 
 function renderKineticTrackingRing(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
-  const { ctx, node, lifecycle, palette, audio, t60, reducedMotion } = rc;
+  const { ctx, node, lifecycle, palette, audio, t60, reducedMotion, measureCache } = rc;
   const hw = node.w * 0.5;
   const hh = node.h * 0.5;
   const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
+  const { fontWeightHero } = resolveStyleTypographyParams(style);
 
   // Rotating circular orbital telemetry ring behind center display
   const ringR = Math.min(hw, hh) * 0.86 * (1 + audio.subBass * 0.05);
@@ -2333,7 +2418,7 @@ function renderKineticTrackingRing(rc: ArkPrototypeRenderContext, style: ArkArtS
   ctx.stroke();
   ctx.restore();
 
-  // Elastic letter-spacing tightening giant display text (wraps cleanly to 2 rows for long English lines, zero 22-char truncation!)
+  // Elastic letter-spacing tightening giant display text with real measureCached per-grapheme widths & auto-scaled fontSize
   const graphemes = segmentLyricFilmGraphemes(node.text.trim());
   const cjk = isCjkDominant(node.text);
   const rowCount = graphemes.length > 22 ? 2 : 1;
@@ -2342,42 +2427,61 @@ function renderKineticTrackingRing(rc: ArkPrototypeRenderContext, style: ArkArtS
     rowCount === 2 ? [graphemes.slice(0, splitIdx), graphemes.slice(splitIdx)] : [graphemes];
   const longestRow = Math.max(...rows.map((r) => r.length), 6);
 
-  const fontSize = clamp(
+  let fontSize = clamp(
     Math.floor((node.w - 140) / (longestRow * (cjk ? 0.92 : 0.72))),
-    rowCount === 2 ? 32 : 40,
-    rowCount === 2 ? 62 : 84
+    rowCount === 2 ? 30 : 38,
+    rowCount === 2 ? 58 : 80
   );
-  const font = buildArkFont(
-    cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
-    fontSize,
-    900,
-    !cjk && style.fontItalicHero
-  );
-
-  // Tracking smoothly tightens from wide (26u) -> crisp editorial (2u)
   const snapP = 1 - Math.pow(1 - smoothstep(0, 0.78, rev), 3);
-  const extraTrack = reducedMotion ? 2 : lerp(26, 2, snapP) + audio.snarePulse * 4;
+  const desiredTrack = reducedMotion ? 2 : lerp(22, 2, snapP) + audio.snarePulse * 3;
+  const maxRowWidth = Math.max(160, node.w - 96);
+
+  const measureRow = (size: number, track: number) => {
+    const f = buildArkFont(
+      cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
+      size,
+      fontWeightHero,
+      !cjk && style.fontItalicHero
+    );
+    const rowMetrics = rows.map((row) => {
+      const gWidths = row.map((g) => measureCached(ctx, measureCache, f, g));
+      const rawSum = gWidths.reduce((s, w) => s + w, 0);
+      const total = rawSum + Math.max(0, row.length - 1) * track;
+      return { gWidths, rawSum, total };
+    });
+    return { f, rowMetrics, maxTotal: Math.max(...rowMetrics.map((m) => m.total), 1) };
+  };
+
+  let layout = measureRow(fontSize, desiredTrack);
+  if (layout.maxTotal > maxRowWidth) {
+    const shrink = (maxRowWidth / layout.maxTotal) * 0.96;
+    fontSize = clamp(Math.floor(fontSize * shrink), 20, 80);
+    layout = measureRow(fontSize, desiredTrack * shrink);
+  }
 
   ctx.save();
-  ctx.font = font;
+  ctx.font = layout.f;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const ringClean = node.text.trim();
   const ringHeroSpan = findUniqueHeroSpan(ringClean, getHeroWord(node));
-  const rowH = fontSize * 1.18;
+  const rowH = Math.min(fontSize * 1.24, Math.max(32, (node.h - 110) / Math.max(1, rows.length)));
   let ringCharOffset = 0;
 
   rows.forEach((displayChars, rIdx) => {
-    const rowY = (rIdx - (rows.length - 1) * 0.5) * rowH - 12;
-    const charStep = Math.min(
-      fontSize * (cjk ? 1.02 : 0.68) + extraTrack,
-      (node.w - 80) / Math.max(1, displayChars.length)
-    );
-    const totalW = (displayChars.length - 1) * charStep;
-    const startX = -totalW * 0.5;
+    const rowY = (rIdx - (rows.length - 1) * 0.5) * rowH - 8;
+    const rm = layout.rowMetrics[rIdx]!;
+    const availForTrack = Math.max(0, maxRowWidth - rm.rawSum);
+    const rowTrack =
+      displayChars.length > 1
+        ? Math.min(desiredTrack, availForTrack / (displayChars.length - 1))
+        : 0;
+    const totalW = rm.rawSum + Math.max(0, displayChars.length - 1) * rowTrack;
+    let cursorX = -totalW * 0.5;
 
     displayChars.forEach((ch, idx) => {
-      const cx = startX + idx * charStep;
+      const gw = rm.gWidths[idx]!;
+      const cx = cursorX + gw * 0.5;
       const cEnd = ringCharOffset + ch.length;
       const isHeroCh = Boolean(
         ringHeroSpan &&
@@ -2388,9 +2492,31 @@ function renderKineticTrackingRing(rc: ArkPrototypeRenderContext, style: ArkArtS
       ringCharOffset = cEnd;
       ctx.fillStyle = isHeroCh ? palette.accent : palette.ink;
       ctx.fillText(ch, cx, rowY);
+      cursorX += gw + rowTrack;
     });
   });
   ctx.restore();
+
+  drawLissajousScope(
+    ctx,
+    -hw + 56,
+    hh - 54,
+    30,
+    18,
+    t60,
+    audio.energy,
+    palette.muted,
+    palette.accent
+  );
+  drawMicroTelemetryCluster(
+    ctx,
+    hw - 28,
+    -hh + 22,
+    [style.code, `TRK ${desiredTrack.toFixed(1)}U`],
+    palette.accent,
+    palette.muted,
+    "right"
+  );
 
   // Top & bottom orbital telemetry captions
   ctx.fillStyle = palette.muted;

@@ -4,6 +4,7 @@
  * and Multi-Octave Zero-Moiré Blueprint Grid.
  */
 
+import type { ArkAudioFrame } from "./arknightsAudio";
 import {
   type ArkArtStyleSpec,
   type ArkMaterialTextureKind,
@@ -2132,5 +2133,282 @@ export function strokeW8ScrollRule(
   ctx.moveTo(cx + halfSpan - 6, 0);
   ctx.lineTo(cx + halfSpan - 6, height);
   ctx.stroke();
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
+// V6 Official MV Decorative Primitives (Ticker, Telemetry, Hatch, Lissajous, Beat Accent)
+// ---------------------------------------------------------------------------
+
+/**
+ * Clipped infinite scrolling editorial ticker ribbon.
+ */
+export function drawScrollingTickerBand(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  text: string,
+  color: string,
+  bgColor: string,
+  t60: number,
+  speedPxPerSec = 42,
+  fontSize = 10
+): void {
+  if (w <= 8 || h <= 6) return;
+  const label = (text || "ARKNIGHTS // KINETIC ARCHIVE").trim();
+  const unitText = `${label}   ·   `;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+
+  if (bgColor && bgColor !== "transparent") {
+    ctx.fillStyle = bgColor;
+    ctx.fillRect(x, y, w, h);
+  }
+
+  ctx.font = buildArkFont("MONO_DATA", fontSize, 600);
+  ctx.fillStyle = color;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+
+  const measured = typeof ctx.measureText === "function" ? ctx.measureText(unitText).width : 0;
+  const unitW = Math.max(
+    48,
+    Number.isFinite(measured) && measured > 4 ? measured : unitText.length * fontSize * 0.62
+  );
+  const rawShift = (Math.max(0, t60) * speedPxPerSec) % unitW;
+  const shift = Number.isFinite(rawShift) ? rawShift : 0;
+  const cy = y + h * 0.5 + 0.5;
+
+  for (let px = x - shift; px < x + w + unitW; px += unitW) {
+    ctx.fillText(unitText, px, cy);
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Crisp 9–10px coordinate/index micro-telemetry block with accent pip.
+ */
+export function drawMicroTelemetryCluster(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  lines: readonly string[],
+  accentColor: string,
+  mutedColor: string,
+  align: "left" | "right" = "left"
+): void {
+  if (lines.length === 0) return;
+  ctx.save();
+  ctx.fillStyle = accentColor;
+  const pipSize = 4;
+  if (align === "right") {
+    ctx.fillRect(x - pipSize, y, pipSize, pipSize);
+    ctx.strokeStyle = hexToRgba(mutedColor, 0.42);
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(x - 68, y + 2);
+    ctx.lineTo(x - 8, y + 2);
+    ctx.stroke();
+  } else {
+    ctx.fillRect(x, y, pipSize, pipSize);
+    ctx.strokeStyle = hexToRgba(mutedColor, 0.42);
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(x + 8, y + 2);
+    ctx.lineTo(x + 68, y + 2);
+    ctx.stroke();
+  }
+
+  ctx.font = buildArkFont("MONO_DATA", 9.5, 600);
+  ctx.textAlign = align;
+  ctx.textBaseline = "top";
+  for (let i = 0; i < lines.length; i += 1) {
+    ctx.fillStyle = i === 0 ? accentColor : mutedColor;
+    ctx.fillText(lines[i]!, x, y + 8 + i * 12.5);
+  }
+  ctx.restore();
+}
+
+/**
+ * Clipped 45° Swiss editorial diagonal hatching strip.
+ */
+export function drawDiagonalHatchBand(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  color: string,
+  step = 10,
+  lineWidth = 1.1
+): void {
+  if (w <= 2 || h <= 2) return;
+  const safeStep = Math.max(4, step);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lineWidth;
+  ctx.beginPath();
+  for (let sx = x - h - safeStep; sx < x + w + safeStep; sx += safeStep) {
+    ctx.moveTo(sx, y + h);
+    ctx.lineTo(sx + h, y);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * Animated oscilloscope / orbital Lissajous phase curve.
+ */
+export function drawLissajousScope(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  t60: number,
+  audioEnergy: number,
+  color: string,
+  accentColor: string
+): void {
+  const safeRx = Math.max(6, rx);
+  const safeRy = Math.max(6, ry);
+  const energy = clamp(audioEnergy, 0, 1.2);
+  ctx.save();
+
+  ctx.strokeStyle = hexToRgba(color, 0.34);
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, safeRx, safeRy, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx - safeRx * 1.08, cy);
+  ctx.lineTo(cx + safeRx * 1.08, cy);
+  ctx.moveTo(cx, cy - safeRy * 1.08);
+  ctx.lineTo(cx, cy + safeRy * 1.08);
+  ctx.stroke();
+
+  const scale = 0.78 + energy * 0.16;
+  const phaseA = t60 * 1.45;
+  const phaseB = t60 * 0.95;
+  const steps = 48;
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 1.35;
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i += 1) {
+    const u = (i / steps) * Math.PI * 2;
+    const px = cx + Math.sin(3 * u + phaseA) * safeRx * scale;
+    const py = cy + Math.sin(2 * u + phaseB) * safeRy * scale;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  const headX = cx + Math.sin(phaseA) * safeRx * scale;
+  const headY = cy + Math.sin(phaseB) * safeRy * scale;
+  ctx.fillStyle = accentColor;
+  ctx.beginPath();
+  ctx.arc(headX, headY, 2.6, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+/**
+ * Style-native snare/kick visual motion-graphics accent (strictly light-safe: ZERO screen/lighter).
+ */
+export function drawBeatImpactAccent(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  style: ArkArtStyleSpec,
+  audio: ArkAudioFrame,
+  t60: number,
+  topInset: number
+): void {
+  const impact = clamp(audio.beatPulse * 0.75 + audio.snarePulse * 0.55, 0, 1);
+  if (impact <= 0.04) return;
+
+  const safeTop = clamp(topInset, 12, height * 0.25);
+  const safeBottom = height - safeTop;
+  const midY = (safeTop + safeBottom) * 0.5;
+  const cx = width * 0.5;
+  const cy = height * 0.5;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+
+  const frameKind: string = style.frameKind;
+  if (frameKind === "siracusa-noir") {
+    // 45° crimson razor glint on transient
+    ctx.strokeStyle = hexToRgba(style.accent, impact * 0.44);
+    ctx.lineWidth = 1.6 + impact * 1.4;
+    const span = 120 + impact * 160;
+    ctx.beginPath();
+    ctx.moveTo(cx - span, cy + span * 0.55);
+    ctx.lineTo(cx + span, cy - span * 0.55);
+    ctx.stroke();
+  } else if (
+    frameKind === "apollo-orbital" ||
+    frameKind === "aegir-abyssal" ||
+    frameKind === "sami-aurora"
+  ) {
+    // Expanding optical/sonar horizon pulse ring
+    const ringR = Math.min(width, height) * (0.28 + impact * 0.14);
+    ctx.strokeStyle = hexToRgba(style.accent, impact * 0.34);
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringR, -0.45 + Math.sin(t60) * 0.15, 0.45 + Math.sin(t60) * 0.15);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringR, Math.PI - 0.45, Math.PI + 0.45);
+    ctx.stroke();
+  } else if (
+    frameKind === "babel-folio" ||
+    frameKind === "laterano-liturgical" ||
+    frameKind === "kjerag-glacier"
+  ) {
+    // Light-safe crisp margin hairline pulse ticks (no dark wash)
+    const tick = 14 + impact * 12;
+    ctx.strokeStyle = hexToRgba(style.accent, impact * 0.42);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(22, midY - tick);
+    ctx.lineTo(22, midY + tick);
+    ctx.moveTo(width - 22, midY - tick);
+    ctx.lineTo(width - 22, midY + tick);
+    ctx.stroke();
+  } else {
+    // PRTS / Endfield / Yan / Victoria / Kazimierz corner transient brackets
+    const insetX = 28 + (1 - impact) * 10;
+    const insetY = safeTop + 12 + (1 - impact) * 8;
+    const leg = 18 + impact * 14;
+    ctx.strokeStyle = hexToRgba(style.accent, impact * 0.5);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(insetX, insetY + leg);
+    ctx.lineTo(insetX, insetY);
+    ctx.lineTo(insetX + leg, insetY);
+    ctx.moveTo(width - insetX - leg, insetY);
+    ctx.lineTo(width - insetX, insetY);
+    ctx.lineTo(width - insetX, insetY + leg);
+    ctx.moveTo(insetX, safeBottom - 12 - leg);
+    ctx.lineTo(insetX, safeBottom - 12);
+    ctx.lineTo(insetX + leg, safeBottom - 12);
+    ctx.moveTo(width - insetX - leg, safeBottom - 12);
+    ctx.lineTo(width - insetX, safeBottom - 12);
+    ctx.lineTo(width - insetX, safeBottom - 12 - leg);
+    ctx.stroke();
+  }
+
   ctx.restore();
 }

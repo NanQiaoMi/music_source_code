@@ -66,7 +66,11 @@ export type ArkNodePrototype =
   | "NOIR_CONTACT_SHEET"
   | "YAN_CARTOGRAPHY_SCROLL"
   | "LATERANO_ROSE_ALTAR"
-  | "AEGIR_ABYSSAL_CHART";
+  | "AEGIR_ABYSSAL_CHART"
+  | "KJERAG_GLACIER_PLATE"
+  | "VICTORIA_OPERA_STAGE"
+  | "SAMI_AURORA_MONOLITH"
+  | "KAZIMIERZ_ARENA_DECK";
 
 export type ArkTransitionKind = "T1" | "T2" | "T3" | "T4" | "T5" | "T6";
 
@@ -186,6 +190,10 @@ export const ALL_ARK_PROTOTYPES: readonly ArkNodePrototype[] = [
   "YAN_CARTOGRAPHY_SCROLL",
   "LATERANO_ROSE_ALTAR",
   "AEGIR_ABYSSAL_CHART",
+  "KJERAG_GLACIER_PLATE",
+  "VICTORIA_OPERA_STAGE",
+  "SAMI_AURORA_MONOLITH",
+  "KAZIMIERZ_ARENA_DECK",
 ];
 
 // ---------------------------------------------------------------------------
@@ -418,6 +426,10 @@ const SECTION_PROTOTYPE_POOL: Record<ArkSectionKind, readonly ArkNodePrototype[]
     "YAN_CARTOGRAPHY_SCROLL",
     "LATERANO_ROSE_ALTAR",
     "AEGIR_ABYSSAL_CHART",
+    "KJERAG_GLACIER_PLATE",
+    "VICTORIA_OPERA_STAGE",
+    "SAMI_AURORA_MONOLITH",
+    "KAZIMIERZ_ARENA_DECK",
     "SPLIT_EDITORIAL_SPREAD",
     "MONUMENTAL_MASK_REVEAL",
     "PRTS_DOSSIER",
@@ -432,6 +444,10 @@ const SECTION_PROTOTYPE_POOL: Record<ArkSectionKind, readonly ArkNodePrototype[]
     "YAN_CARTOGRAPHY_SCROLL",
     "LATERANO_ROSE_ALTAR",
     "AEGIR_ABYSSAL_CHART",
+    "KJERAG_GLACIER_PLATE",
+    "VICTORIA_OPERA_STAGE",
+    "SAMI_AURORA_MONOLITH",
+    "KAZIMIERZ_ARENA_DECK",
     "CONSTRUCTIVIST_SLASH",
     "MONUMENTAL_MASK_REVEAL",
     "SPLIT_EDITORIAL_SPREAD",
@@ -452,6 +468,10 @@ const SECTION_PROTOTYPE_POOL: Record<ArkSectionKind, readonly ArkNodePrototype[]
     "YAN_CARTOGRAPHY_SCROLL",
     "LATERANO_ROSE_ALTAR",
     "AEGIR_ABYSSAL_CHART",
+    "KJERAG_GLACIER_PLATE",
+    "VICTORIA_OPERA_STAGE",
+    "SAMI_AURORA_MONOLITH",
+    "KAZIMIERZ_ARENA_DECK",
     "CONSTRUCTIVIST_SLASH",
     "KINETIC_TRACKING_RING",
     "MONUMENTAL_MASK_REVEAL",
@@ -469,6 +489,10 @@ const SECTION_PROTOTYPE_POOL: Record<ArkSectionKind, readonly ArkNodePrototype[]
     "YAN_CARTOGRAPHY_SCROLL",
     "LATERANO_ROSE_ALTAR",
     "AEGIR_ABYSSAL_CHART",
+    "KJERAG_GLACIER_PLATE",
+    "VICTORIA_OPERA_STAGE",
+    "SAMI_AURORA_MONOLITH",
+    "KAZIMIERZ_ARENA_DECK",
     "CONSTRUCTIVIST_SLASH",
     "MONUMENTAL_MASK_REVEAL",
     "PORTAL_THROUGH_LETTER",
@@ -488,6 +512,10 @@ const SECTION_PROTOTYPE_POOL: Record<ArkSectionKind, readonly ArkNodePrototype[]
     "YAN_CARTOGRAPHY_SCROLL",
     "LATERANO_ROSE_ALTAR",
     "AEGIR_ABYSSAL_CHART",
+    "KJERAG_GLACIER_PLATE",
+    "VICTORIA_OPERA_STAGE",
+    "SAMI_AURORA_MONOLITH",
+    "KAZIMIERZ_ARENA_DECK",
     "SPLIT_EDITORIAL_SPREAD",
     "TOPOGRAPHIC_INK_STELE",
     "LONE_TRAIL_TELEMETRY",
@@ -504,6 +532,10 @@ const SECTION_PROTOTYPE_POOL: Record<ArkSectionKind, readonly ArkNodePrototype[]
     "YAN_CARTOGRAPHY_SCROLL",
     "LATERANO_ROSE_ALTAR",
     "AEGIR_ABYSSAL_CHART",
+    "KJERAG_GLACIER_PLATE",
+    "VICTORIA_OPERA_STAGE",
+    "SAMI_AURORA_MONOLITH",
+    "KAZIMIERZ_ARENA_DECK",
     "SPLIT_EDITORIAL_SPREAD",
     "KINETIC_TRACKING_RING",
     "MONUMENTAL_MASK_REVEAL",
@@ -520,6 +552,10 @@ const SECTION_PROTOTYPE_POOL: Record<ArkSectionKind, readonly ArkNodePrototype[]
     "YAN_CARTOGRAPHY_SCROLL",
     "LATERANO_ROSE_ALTAR",
     "AEGIR_ABYSSAL_CHART",
+    "KJERAG_GLACIER_PLATE",
+    "VICTORIA_OPERA_STAGE",
+    "SAMI_AURORA_MONOLITH",
+    "KAZIMIERZ_ARENA_DECK",
     "SPLIT_EDITORIAL_SPREAD",
     "MONUMENTAL_MASK_REVEAL",
     "TOPOGRAPHIC_INK_STELE",
@@ -575,6 +611,14 @@ function prototypeDimensions(
       return { w: clamp(1340 + len * 6, 1340, 1440), h: 680, zoom: 0.92 };
     case "AEGIR_ABYSSAL_CHART":
       return { w: clamp(1480 + len * 6, 1480, 1580), h: 560, zoom: 0.89 };
+    case "KJERAG_GLACIER_PLATE":
+      return { w: clamp(1380 + len * 6, 1380, 1460), h: 660, zoom: 0.92 };
+    case "VICTORIA_OPERA_STAGE":
+      return { w: clamp(1420 + len * 6, 1420, 1480), h: 660, zoom: 0.91 };
+    case "SAMI_AURORA_MONOLITH":
+      return { w: clamp(1380 + len * 6, 1380, 1460), h: 680, zoom: 0.91 };
+    case "KAZIMIERZ_ARENA_DECK":
+      return { w: clamp(1420 + len * 6, 1420, 1480), h: 640, zoom: 0.92 };
   }
 }
 

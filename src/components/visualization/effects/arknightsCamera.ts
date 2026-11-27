@@ -150,7 +150,7 @@ export function resolveNodeLifecycle(node: ArkCanvasNode, musicTime: number): Ar
       phase: "pre-arrival",
       phaseProgress: 0,
       revealProgress: 0,
-      opacity: 0.26,
+      opacity: 0.18,
       elapsed,
     };
   }
@@ -184,7 +184,7 @@ export function resolveNodeLifecycle(node: ArkCanvasNode, musicTime: number): Ar
     phase: "post-departure",
     phaseProgress: settle,
     revealProgress: 1,
-    opacity: lerp(0.92, 0.62, settle),
+    opacity: lerp(0.86, 0.28, settle),
     elapsed,
   };
 }
@@ -465,11 +465,19 @@ export function evaluateArknightsCamera(
     y += Math.cos(phase * 0.83) * driftAmp * 0.65;
     // Gentle cinematic slow creep-in during dwell (tapers cleanly back before next whip)
     const dwellFrac = clamp(dwellElapsed / Math.max(0.5, nodeSpan), 0, 1);
-    logZoom += dwellFrac * 0.055 * dwellEnvelope * clampedEnergy * driftMul;
-    // Subtle beat + subBass micro-punch (strictly bounded to avoid dizzy pumping)
-    const subBoost = clamp(options.subBass ?? 0, 0, 1) * 0.014;
-    logZoom += (options.beatPulse * 0.026 + subBoost) * dwellEnvelope * clampedEnergy * driftMul;
+    logZoom += dwellFrac * 0.045 * dwellEnvelope * clampedEnergy * driftMul;
     rotation += Math.sin(phase * 0.6) * 0.008 * dwellEnvelope * clampedEnergy * driftMul;
+  }
+
+  // Beat-reactive micro-zoom breathing (<= 1.4% scaled by cameraProfile.overshootMul & cameraEnergy,
+  // strictly tapered to 0 at both node boundaries for exact C⁰ continuity).
+  const beatBreathIn = smoothstep(0, Math.min(0.28, nodeSpan * 0.28), rawElapsed);
+  const beatBreathEnv = beatBreathIn * exitTaper;
+  if (beatBreathEnv > 0.0001 && overshootMul > 0.0001 && !reduced) {
+    const beatNorm = clamp(options.beatPulse, 0, 1);
+    const subNorm = clamp(options.subBass ?? 0, 0, 1);
+    const breathStrength = clamp(beatNorm * 0.72 + subNorm * 0.28, 0, 1);
+    logZoom += 0.014 * breathStrength * overshootMul * clamp(energy, 0.4, 1.35) * beatBreathEnv;
   }
 
   // Outro slow eagle-eye pull-back during the final seconds of the outro node

@@ -45,6 +45,7 @@ import {
 } from "./arknightsCamera";
 import { ArknightsCoverPlateCache, resolveCoverSourceUrl } from "./arknightsCoverPlate";
 import {
+  drawBeatImpactAccent,
   drawOriginiumRhombus,
   drawRegistrationCross,
   drawStyledTrace,
@@ -1131,13 +1132,19 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
 
     const cullRadius = (Math.hypot(width, height) * 0.65) / Math.max(0.05, mainEffScale);
     const coverEnabled = settings.coverArtPlate > 0.05;
+    const activeNode = cam.activeNodeIndex >= 0 ? plan.nodes[cam.activeNodeIndex] : undefined;
 
     for (const node of plan.nodes) {
       if (node.index === cam.activeNodeIndex) continue;
       const dist = Math.hypot(node.x - cam.x, node.y - cam.y);
       if (dist > cullRadius + Math.max(node.w, node.h) * 0.85) continue;
 
-      const lifecycle = resolveNodeLifecycle(node, lyricMusicTime);
+      const baseLifecycle = resolveNodeLifecycle(node, lyricMusicTime);
+      const isOtherAct = activeNode !== undefined && node.actIndex !== activeNode.actIndex;
+      const lifecycle = isOtherAct
+        ? { ...baseLifecycle, opacity: baseLifecycle.opacity * 0.15 }
+        : baseLifecycle;
+
       renderArknightsNode({
         ctx,
         node,
@@ -1162,7 +1169,6 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
       });
     }
 
-    const activeNode = cam.activeNodeIndex >= 0 ? plan.nodes[cam.activeNodeIndex] : undefined;
     if (activeNode) {
       const lifecycle = resolveNodeLifecycle(activeNode, lyricMusicTime);
       const polarityFlashAllowed =
@@ -1564,8 +1570,23 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
       });
       ctx.restore();
 
+      const cutLightSafe =
+        styleFrame.forceLightSafePostFx ||
+        styleFrame.fromStyle.isLight ||
+        styleFrame.toStyle.isLight;
+
       if (kind === "W1") {
         strokeW1LaserSeam(ctx, width, height, p, styleFrame.toStyle.accent, styleFrame.toStyle.ink);
+        if (p > 0.06 && p < 0.96) {
+          ctx.save();
+          ctx.globalCompositeOperation = "source-over";
+          ctx.globalAlpha = cutLightSafe ? 0.42 : 0.6;
+          traceW1RhombusAperturePath(ctx, width, height, Math.max(0.01, p - 0.055), false);
+          ctx.strokeStyle = styleFrame.toStyle.accent2;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+          ctx.restore();
+        }
       } else if (kind === "W5") {
         strokeW5IrisRing(
           ctx,
@@ -1575,6 +1596,16 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
           styleFrame.toStyle.accent,
           styleFrame.toStyle.accent2
         );
+        if (p > 0.06 && p < 0.96) {
+          ctx.save();
+          ctx.globalCompositeOperation = "source-over";
+          ctx.globalAlpha = cutLightSafe ? 0.36 : 0.52;
+          traceW5IrisAperturePath(ctx, width, height, Math.max(0.01, p - 0.045), false);
+          ctx.strokeStyle = styleFrame.fromStyle.accent;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          ctx.restore();
+        }
       } else if (kind === "W6") {
         strokeW6RedactionSeam(
           ctx,
@@ -1584,6 +1615,14 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
           styleFrame.toStyle.ink,
           styleFrame.toStyle.accent
         );
+        if (p > 0.04 && p < 0.96) {
+          const splitX = width * smoothstep(0, 1, clamp(p, 0, 1));
+          ctx.save();
+          ctx.globalCompositeOperation = "source-over";
+          ctx.fillStyle = hexToRgba(styleFrame.toStyle.accent2, 0.35);
+          ctx.fillRect(splitX + 4, 0, 1.5, height);
+          ctx.restore();
+        }
       } else {
         strokeW8ScrollRule(
           ctx,
@@ -1617,8 +1656,34 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
 
       if (kind === "W2") {
         strokeW2ShutterEdges(ctx, width, height, p, styleFrame.toStyle.accent);
+        if (p > 0.04 && p < 0.96) {
+          ctx.save();
+          ctx.globalCompositeOperation = "source-over";
+          ctx.globalAlpha = 0.45;
+          strokeW2ShutterEdges(
+            ctx,
+            width,
+            height,
+            Math.max(0.01, p - 0.03),
+            styleFrame.toStyle.accent2
+          );
+          ctx.restore();
+        }
       } else {
         strokeW7VenetianEdges(ctx, width, height, p, styleFrame.toStyle.accent);
+        if (p > 0.04 && p < 0.96) {
+          ctx.save();
+          ctx.globalCompositeOperation = "source-over";
+          ctx.globalAlpha = 0.38;
+          strokeW7VenetianEdges(
+            ctx,
+            width,
+            height,
+            Math.max(0.01, p - 0.025),
+            styleFrame.toStyle.ink
+          );
+          ctx.restore();
+        }
       }
     }
   } else if (styleFrame.isTransitioning && styleFrame.transitionKind === "W4") {
@@ -1645,6 +1710,24 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
       coverPlate: activeCover,
       skipBackgroundFill: true,
     });
+  }
+
+  // Beat-sync impact motion-graphics accent on strong transients (strictly light-safe)
+  if (
+    !reducedMotion &&
+    (audioFrame.beatHit || audioFrame.snarePulse > 0.35 || audioFrame.beatPulse > 0.45)
+  ) {
+    const compactFrame = width < 760 || height < 480;
+    const barH = Math.round(
+      Math.min(height * 0.14, Math.max(height * 0.045, (height - width / 2.39) * 0.5)) *
+        clamp(settings.letterbox, 0, 1)
+    );
+    const impactTopInset = Math.max(compactFrame ? 78 : 84, barH + (compactFrame ? 10 : 16));
+    const impactStyle =
+      styleFrame.forceLightSafePostFx && !styleFrame.effectiveStyle.isLight
+        ? { ...styleFrame.effectiveStyle, isLight: true }
+        : styleFrame.effectiveStyle;
+    drawBeatImpactAccent(ctx, width, height, impactStyle, audioFrame, t60, impactTopInset);
   }
 
   // -------------------------------------------------------------------------
