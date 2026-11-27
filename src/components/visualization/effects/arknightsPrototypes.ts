@@ -21,6 +21,7 @@
 
 import { renderFlagshipLod, renderFlagshipPrototype } from "./arknightsFlagshipPrototypes";
 import {
+  drawAnimatedCornerLockBrackets,
   drawChamferRect,
   drawColorCalibrationStrip,
   drawCornerBrackets,
@@ -565,10 +566,11 @@ function renderStylePostDepartureSeal(
 // ---------------------------------------------------------------------------
 
 function renderPrtsDossier(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
-  const { ctx, node, palette, audio, measureCache } = rc;
+  const { ctx, node, lifecycle, palette, audio, measureCache } = rc;
   const hw = node.w * 0.5;
   const hh = node.h * 0.5;
   const snareBoost = audio.snarePulse;
+  const enterP = rc.reducedMotion ? 1 : smoothstep(0, 0.42, Math.max(0, lifecycle.elapsed));
 
   drawCropMarks(ctx, -hw, -hh, node.w, node.h, 12, 16, hexToRgba(palette.muted, 0.52), 1.0);
   drawChamferRect(ctx, -hw, -hh, node.w, node.h, {
@@ -578,10 +580,22 @@ function renderPrtsDossier(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec
     lineWidth: 1.4,
     accentTab: palette.accent,
   });
+  drawAnimatedCornerLockBrackets(
+    ctx,
+    -hw - 4,
+    -hh - 4,
+    node.w + 8,
+    node.h + 8,
+    16,
+    enterP,
+    audio.beatPulse,
+    palette.accent,
+    1.5
+  );
 
-  // Top classification hairline band
+  // Top classification hairline band (staggered draw-in)
   ctx.fillStyle = hexToRgba(palette.ink, 0.06);
-  ctx.fillRect(-hw + 32, -hh + 12, node.w - 46, 28);
+  ctx.fillRect(-hw + 32, -hh + 12, (node.w - 46) * smoothstep(0, 0.55, enterP), 28);
   ctx.fillStyle = palette.accent;
   ctx.fillRect(-hw + 32, -hh + 12, 7 + snareBoost * 5, 28);
 
@@ -1404,12 +1418,26 @@ function renderPortalFrameGeometry(rc: ArkPrototypeRenderContext, style: ArkArtS
 }
 
 function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
-  const { ctx, node, palette, worldToScreenScale, measureCache } = rc;
+  const { ctx, node, lifecycle, palette, audio, worldToScreenScale, measureCache } = rc;
+  const hw = node.w * 0.5;
   const hh = node.h * 0.5;
+  const enterP = rc.reducedMotion ? 1 : smoothstep(0, 0.42, Math.max(0, lifecycle.elapsed));
   const { fontWeightPrimary, fontWeightHero, letterSpacingEm } =
     resolveStyleTypographyParams(style);
 
   renderPortalFrameGeometry(rc, style);
+  drawAnimatedCornerLockBrackets(
+    ctx,
+    -hw + 8,
+    -hh + 8,
+    node.w - 16,
+    node.h - 16,
+    18,
+    enterP,
+    audio.beatPulse,
+    hexToRgba(palette.accent, palette.isLight ? 0.65 : 0.78),
+    1.5
+  );
 
   const heroWord = getHeroWord(node);
   const graphemes = segmentLyricFilmGraphemes(heroWord.trim() || node.text.trim());
@@ -1466,11 +1494,20 @@ function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtS
   );
   const startY = -((wrapped.length - 1) * lineH) * 0.5 - (node.translation ? 12 : 0);
 
-  // Translucent readability band behind foreground lyrics
+  // Translucent readability band + staggered top/bottom rule draw-in behind foreground lyrics
   const bandH = wrapped.length * lineH + 24;
   const bandY = startY - lineH * 0.5 - 12;
   ctx.fillStyle = palette.isLight ? hexToRgba(palette.bg, 0.72) : "rgba(8, 12, 18, 0.52)";
   ctx.fillRect(-maxBodyW * 0.5 - 16, bandY, maxBodyW + 32, bandH);
+  const ruleHalf = (maxBodyW * 0.5 + 16) * smoothstep(0.08, 0.85, enterP);
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.55);
+  ctx.lineWidth = 1.0;
+  ctx.beginPath();
+  ctx.moveTo(-ruleHalf, bandY);
+  ctx.lineTo(ruleHalf, bandY);
+  ctx.moveTo(-ruleHalf, bandY + bandH);
+  ctx.lineTo(ruleHalf, bandY + bandH);
+  ctx.stroke();
 
   wrapped.forEach((line, idx) => {
     drawWordUnitKineticLine(rc, style, {
@@ -1510,6 +1547,7 @@ function renderLoneTrailTelemetry(rc: ArkPrototypeRenderContext, style: ArkArtSt
   const hh = node.h * 0.5;
   const splitX = -hw + node.w * 0.38;
   const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
+  const enterP = rc.reducedMotion ? 1 : smoothstep(0, 0.42, Math.max(0, lifecycle.elapsed));
   const { fontWeightPrimary, letterSpacingEm } = resolveStyleTypographyParams(style);
 
   drawChamferRect(ctx, -hw, -hh, node.w, node.h, {
@@ -1518,12 +1556,24 @@ function renderLoneTrailTelemetry(rc: ArkPrototypeRenderContext, style: ArkArtSt
     stroke: hexToRgba(palette.accent2, 0.48),
     lineWidth: 1.4,
   });
+  drawAnimatedCornerLockBrackets(
+    ctx,
+    -hw - 4,
+    -hh - 4,
+    node.w + 8,
+    node.h + 8,
+    16,
+    enterP,
+    audio.beatPulse,
+    palette.accent,
+    1.5
+  );
 
   ctx.strokeStyle = hexToRgba(palette.muted, 0.38);
   ctx.lineWidth = 1.2;
   ctx.beginPath();
   ctx.moveTo(splitX, -hh + 18);
-  ctx.lineTo(splitX, hh - 18);
+  ctx.lineTo(splitX, -hh + 18 + (node.h - 36) * smoothstep(0.06, 0.85, enterP));
   ctx.stroke();
 
   const compCx = (-hw + splitX) * 0.5;
@@ -1675,6 +1725,7 @@ function renderPrtsDecodeStream(rc: ArkPrototypeRenderContext, style: ArkArtStyl
   const hw = node.w * 0.5;
   const hh = node.h * 0.5;
   const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
+  const enterP = rc.reducedMotion ? 1 : smoothstep(0, 0.42, Math.max(0, lifecycle.elapsed));
 
   drawChamferRect(ctx, -hw, -hh, node.w, node.h, {
     chamfers: [16, 0, 16, 0],
@@ -1682,9 +1733,21 @@ function renderPrtsDecodeStream(rc: ArkPrototypeRenderContext, style: ArkArtStyl
     stroke: palette.accent,
     lineWidth: 1.5,
   });
+  drawAnimatedCornerLockBrackets(
+    ctx,
+    -hw - 4,
+    -hh - 4,
+    node.w + 8,
+    node.h + 8,
+    16,
+    enterP,
+    audio.beatPulse,
+    palette.accent,
+    1.5
+  );
 
   ctx.fillStyle = palette.accent;
-  ctx.fillRect(-hw, -hh, node.w, 34);
+  ctx.fillRect(-hw, -hh, node.w * smoothstep(0, 0.55, enterP), 34);
   ctx.fillStyle = palette.isLight ? palette.bg : "#111315";
   ctx.font = buildArkFont("MONO_DATA", 14, 700);
   ctx.textAlign = "left";
@@ -2103,13 +2166,14 @@ function renderMonumentalMaskReveal(rc: ArkPrototypeRenderContext, style: ArkArt
 // ---------------------------------------------------------------------------
 
 function renderSplitEditorialSpread(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
-  const { ctx, node, lifecycle, palette, measureCache } = rc;
+  const { ctx, node, lifecycle, palette, audio, measureCache } = rc;
   const hw = node.w * 0.5;
   const hh = node.h * 0.5;
   const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
+  const enterP = rc.reducedMotion ? 1 : smoothstep(0, 0.42, Math.max(0, lifecycle.elapsed));
   const splitX = -hw + node.w * 0.42;
 
-  // Left 42%: Style-Native Aperture Media Plate (respects W4 dual-plate crossfade & 8 craft filters)
+  // Left 42%: Style-Native Aperture Media Plate + Animated AE Corner Lock Brackets
   const plateX = -hw + 12;
   const plateY = -hh + 16;
   const plateW = splitX - plateX - 26;
@@ -2117,17 +2181,30 @@ function renderSplitEditorialSpread(rc: ArkPrototypeRenderContext, style: ArkArt
 
   drawCropMarks(ctx, plateX, plateY, plateW, plateH, 8, 14, hexToRgba(palette.muted, 0.55), 1.0);
   drawApertureMediaPlate(rc, style, plateX, plateY, plateW, plateH);
+  drawAnimatedCornerLockBrackets(
+    ctx,
+    plateX - 4,
+    plateY - 4,
+    plateW + 8,
+    plateH + 8,
+    14,
+    enterP,
+    audio.beatPulse,
+    hexToRgba(palette.accent, 0.72),
+    1.4
+  );
 
   // Right 58%: Open Borderless Editorial Typography Spread
   const rightX = splitX + 18;
   const rightW = hw - rightX - 18;
 
-  // Top hairline & section folio
+  // Top hairline (staggered draw-in) & section folio
+  const ruleP = smoothstep(0.06, 0.86, enterP);
   ctx.strokeStyle = hexToRgba(palette.ink, 0.55);
   ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.moveTo(rightX, -hh + 20);
-  ctx.lineTo(hw - 18, -hh + 20);
+  ctx.lineTo(rightX + (hw - 18 - rightX) * ruleP, -hh + 20);
   ctx.stroke();
 
   ctx.fillStyle = palette.accent;

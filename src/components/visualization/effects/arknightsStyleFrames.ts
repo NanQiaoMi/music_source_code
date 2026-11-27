@@ -20,6 +20,8 @@ import {
   drawChamferRect,
   drawCornerBrackets,
   drawDiagonalHatchBand,
+  drawLiveStatusBeacon,
+  drawMicroEqualizer,
   drawOriginiumRhombus,
   drawRegistrationCross,
   drawScrollingTickerBand,
@@ -71,6 +73,14 @@ export function formatSmpteTimecode(seconds: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}:${String(frames).padStart(2, "0")}`;
 }
 
+export function formatSmpte24FpsTimecode(seconds: number): string {
+  const safe = Math.max(0, Number.isFinite(seconds) ? seconds : 0);
+  const mins = Math.floor(safe / 60);
+  const secs = Math.floor(safe % 60);
+  const frames = Math.floor((safe - Math.floor(safe)) * 24);
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}:${String(frames).padStart(2, "0")}`;
+}
+
 function toRomanNumeral(n: number): string {
   const map: readonly [number, string][] = [
     [10, "X"],
@@ -91,6 +101,17 @@ function toRomanNumeral(n: number): string {
 }
 
 const SOLAR_TERMS = ["谷雨", "芒种", "白露", "霜降", "立夏", "小满", "处暑", "秋分"] as const;
+
+const HUD_EQ_BARS: number[] = new Array<number>(14).fill(0);
+
+function toHudEqBars(bars: ArrayLike<number>): readonly number[] {
+  const n = HUD_EQ_BARS.length;
+  for (let i = 0; i < n; i += 1) {
+    const srcIdx = bars.length > 0 ? Math.floor((i / n) * bars.length) : 0;
+    HUD_EQ_BARS[i] = bars.length > 0 ? (bars[srcIdx] ?? 0) : 0;
+  }
+  return HUD_EQ_BARS;
+}
 
 const PROTOTYPE_CLEAN_DESCRIPTORS: Readonly<Record<string, string>> = {
   PRTS_DOSSIER: "DOSSIER PLATE",
@@ -743,6 +764,15 @@ function drawStyledActSlate(
   const sy = topInset + 10 - slideOffset;
   const actTag = `ACT ${String(slate.actNumber).padStart(2, "0")}/${String(slate.totalActs).padStart(2, "0")}`;
   const roman = toRomanNumeral(slate.actNumber);
+
+  // Split-shutter symmetric reveal sweep bar at slate top baseline
+  const shutterP = clamp(slate.alpha, 0, 1);
+  if (shutterP > 0.05 && shutterP < 0.98) {
+    const midX = width * 0.5;
+    const sweepHalf = Math.min(220, width * 0.24) * shutterP;
+    ctx.fillStyle = hexToRgba(s.accent, (1 - shutterP) * 0.65 + 0.15);
+    ctx.fillRect(midX - sweepHalf, sy - 4, sweepHalf * 2, 1.5);
+  }
 
   const slateFrameKind: string = s.frameKind;
   switch (slateFrameKind) {
@@ -2202,33 +2232,78 @@ export function drawPrtsViewfinderHud(
       }
     }
 
-    // Smoothly animated editorial ticker tucked inside bottom letterbox rail (strictly < width - 260)
+    // Smoothly animated editorial rail inside bottom letterbox (strictly < width - 260 & clear of Babel TAB I/II/III)
     if (barH >= 18) {
       const bandH = Math.min(15, Math.max(11, barH - 4));
-      const tickerY = height - barH + Math.round((barH - bandH) * 0.5);
-      const tickerX = hudFrameKind === "babel-folio" ? 224 : 24;
+      const railY = height - barH + Math.round((barH - bandH) * 0.5);
+      const railCy = railY + bandH * 0.5;
+      const startX = hudFrameKind === "babel-folio" ? 224 : 24;
       const maxRight = width - 268;
-      const tickerW = Math.min(480, Math.max(0, maxRight - tickerX));
-      if (tickerW >= 140) {
+      const isDarkFolder = hudFrameKind === "babel-folio";
+      const railInk = isDarkFolder
+        ? "rgba(219, 214, 200, 0.88)"
+        : style.isLight
+          ? hexToRgba(palette.ink, 0.82)
+          : hexToRgba(palette.ink, 0.86);
+      const railMuted = isDarkFolder
+        ? "rgba(219, 214, 200, 0.78)"
+        : style.isLight
+          ? hexToRgba(palette.ink, 0.72)
+          : hexToRgba(palette.muted, 0.88);
+      const railBg = isDarkFolder
+        ? "rgba(44, 34, 29, 0.72)"
+        : style.isLight
+          ? hexToRgba(palette.surface, 0.72)
+          : "rgba(0, 0, 0, 0)";
+
+      let cursorX = startX;
+      if (maxRight - cursorX >= 220) {
+        drawLiveStatusBeacon(
+          ctx,
+          cursorX + 4,
+          railCy,
+          isPlaying ? "LIVE" : "HOLD",
+          palette.accent,
+          railInk,
+          musicTime,
+          beatPulse
+        );
+        cursorX += 56;
+
+        ctx.fillStyle = railMuted;
+        ctx.font = buildArkFont("MONO_DATA", 8.5, 600);
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(`24FPS ${formatSmpte24FpsTimecode(musicTime)}`, cursorX, railCy + 0.5);
+        cursorX += 92;
+
+        drawMicroEqualizer(
+          ctx,
+          cursorX,
+          railY + 1,
+          56,
+          Math.max(8, bandH - 2),
+          toHudEqBars(audio.bars32),
+          palette.accent,
+          palette.accent2,
+          palette.muted,
+          14
+        );
+        cursorX += 66;
+      }
+
+      const tickerW = Math.min(440, Math.max(0, maxRight - cursorX));
+      if (tickerW >= 120) {
         const tickerText = `${style.code} // ${style.tag} // ${songLabel} // ${modeBadgeShort} // `;
-        const isDarkFolder = hudFrameKind === "babel-folio";
         drawScrollingTickerBand(
           ctx,
-          tickerX,
-          tickerY,
+          cursorX,
+          railY,
           tickerW,
           bandH,
           tickerText,
-          isDarkFolder
-            ? "rgba(219, 214, 200, 0.85)"
-            : style.isLight
-              ? hexToRgba(palette.ink, 0.78)
-              : hexToRgba(palette.muted, 0.88),
-          isDarkFolder
-            ? "rgba(44, 34, 29, 0.72)"
-            : style.isLight
-              ? hexToRgba(palette.surface, 0.72)
-              : "rgba(0, 0, 0, 0)",
+          railMuted,
+          railBg,
           musicTime,
           36,
           9

@@ -253,21 +253,71 @@ export function applyArknightsPostFx(
 
     const frameKind: string = style.frameKind;
 
-    // Subtle climax-beat horizontal anamorphic lens glint on dark cinema styles (strictly !lightSafe)
-    if (!lightSafe && !reducedMotion && audio.beatPulse > 0.28 && fx >= 0.4) {
-      const glintAlpha = clamp((audio.beatPulse - 0.25) * 0.18 * fxStrength, 0, 0.14);
-      if (glintAlpha > 0.008) {
-        const glintY = height * 0.5 + Math.sin(camera.y * 0.003) * height * 0.08;
-        const glintGrad = ctx.createLinearGradient(0, glintY, width, glintY);
-        glintGrad.addColorStop(0, hexToRgba(palette.accent, 0));
-        glintGrad.addColorStop(0.32, hexToRgba(palette.accent2, glintAlpha * 0.65));
-        glintGrad.addColorStop(0.5, hexToRgba(palette.accent, glintAlpha));
-        glintGrad.addColorStop(0.68, hexToRgba(palette.accent2, glintAlpha * 0.65));
-        glintGrad.addColorStop(1, hexToRgba(palette.accent, 0));
-        ctx.globalCompositeOperation = "screen";
-        ctx.fillStyle = glintGrad;
-        ctx.fillRect(0, glintY - 2, width, 4);
+    // Subtle climax-beat horizontal anamorphic lens glint + edge optical light-leak on dark cinema styles (strictly !lightSafe)
+    if (!lightSafe && !reducedMotion && fx >= 0.35) {
+      const leakAlpha = clamp((0.03 + audio.beatPulse * 0.08) * fxStrength, 0, 0.12);
+      const sideX = camera.dirX >= 0 ? 0 : width;
+      const leakGrad = ctx.createRadialGradient(
+        sideX,
+        height * 0.44,
+        0,
+        sideX,
+        height * 0.44,
+        width * 0.36
+      );
+      leakGrad.addColorStop(0, hexToRgba(palette.accent2, leakAlpha));
+      leakGrad.addColorStop(0.55, hexToRgba(palette.accent, leakAlpha * 0.48));
+      leakGrad.addColorStop(1, hexToRgba(palette.bg, 0));
+      ctx.globalCompositeOperation = "screen";
+      ctx.fillStyle = leakGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      if (audio.beatPulse > 0.28 && fx >= 0.4) {
+        const glintAlpha = clamp((audio.beatPulse - 0.25) * 0.18 * fxStrength, 0, 0.14);
+        if (glintAlpha > 0.008) {
+          const glintY = height * 0.5 + Math.sin(camera.y * 0.003) * height * 0.08;
+          const glintGrad = ctx.createLinearGradient(0, glintY, width, glintY);
+          glintGrad.addColorStop(0, hexToRgba(palette.accent, 0));
+          glintGrad.addColorStop(0.32, hexToRgba(palette.accent2, glintAlpha * 0.65));
+          glintGrad.addColorStop(0.5, hexToRgba(palette.accent, glintAlpha));
+          glintGrad.addColorStop(0.68, hexToRgba(palette.accent2, glintAlpha * 0.65));
+          glintGrad.addColorStop(1, hexToRgba(palette.accent, 0));
+          ctx.fillStyle = glintGrad;
+          ctx.fillRect(0, glintY - 2, width, 4);
+        }
       }
+    }
+
+    // Light-style warm directional sunlit paper shadow-bands & deckle edge glow (strictly source-over/multiply!)
+    if (
+      lightSafe &&
+      (frameKind === "babel-folio" ||
+        frameKind === "laterano-liturgical" ||
+        frameKind === "kjerag-glacier")
+    ) {
+      ctx.globalCompositeOperation = "multiply";
+      const shadowBand = ctx.createLinearGradient(0, 0, width, height);
+      shadowBand.addColorStop(0, "rgba(255, 255, 255, 0)");
+      shadowBand.addColorStop(0.38, hexToRgba("#8E7A5C", 0.055 * fxStrength));
+      shadowBand.addColorStop(0.56, "rgba(255, 255, 255, 0)");
+      shadowBand.addColorStop(0.84, hexToRgba("#7A674C", 0.065 * fxStrength));
+      shadowBand.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = shadowBand;
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.globalCompositeOperation = "source-over";
+      const deckleGlow = ctx.createRadialGradient(
+        width * 0.34,
+        height * 0.22,
+        0,
+        width * 0.34,
+        height * 0.22,
+        outerR * 0.72
+      );
+      deckleGlow.addColorStop(0, hexToRgba("#FFFDF5", 0.1 * fxStrength));
+      deckleGlow.addColorStop(1, "rgba(255, 253, 245, 0)");
+      ctx.fillStyle = deckleGlow;
+      ctx.fillRect(0, 0, width, height);
     }
 
     switch (frameKind) {

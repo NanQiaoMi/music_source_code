@@ -99,6 +99,7 @@ import {
   getArkFontEpoch,
   hashString,
   hexToRgba,
+  preloadArkCanvasFonts,
   quantizeStepTime,
   smoothstep,
 } from "./arknightsTheme";
@@ -446,6 +447,7 @@ function renderCinematicAtmosphere(
   const cy = height * 0.5 + clamp(-cam.y * 0.015, -height * 0.14, height * 0.14);
   const maxR = Math.hypot(width, height) * 0.65;
   const pulse = 1 + audioFrame.subBass * 0.08 + audioFrame.beatPulse * 0.04;
+  const beatBoost = clamp(1 + audioFrame.beatPulse * 0.35 + audioFrame.subBass * 0.2, 1, 1.48);
   const frameKind: string = style.frameKind;
 
   ctx.save();
@@ -455,16 +457,20 @@ function renderCinematicAtmosphere(
   if (style.isLight) {
     // Strictly light-safe source-over radial paper/sky luminescence (ZERO screen/lighter!)
     const lightBase = ctx.createRadialGradient(cx, cy * 0.85, 0, width * 0.5, height * 0.5, maxR);
+    const centerAlpha = clamp(0.52 + audioFrame.beatPulse * 0.06, 0.5, 0.62);
     if (frameKind === "kjerag-glacier") {
-      lightBase.addColorStop(0, "rgba(244, 249, 255, 0.54)");
+      lightBase.addColorStop(0, `rgba(244, 249, 255, ${centerAlpha.toFixed(3)})`);
       lightBase.addColorStop(0.65, "rgba(210, 224, 238, 0.22)");
       lightBase.addColorStop(1, "rgba(162, 188, 212, 0.24)");
     } else if (frameKind === "laterano-liturgical") {
-      lightBase.addColorStop(0, "rgba(255, 250, 236, 0.56)");
+      lightBase.addColorStop(
+        0,
+        `rgba(255, 250, 236, ${Math.min(0.64, centerAlpha + 0.02).toFixed(3)})`
+      );
       lightBase.addColorStop(0.65, "rgba(236, 224, 198, 0.24)");
       lightBase.addColorStop(1, "rgba(206, 186, 148, 0.24)");
     } else {
-      lightBase.addColorStop(0, "rgba(252, 248, 238, 0.50)");
+      lightBase.addColorStop(0, `rgba(252, 248, 238, ${centerAlpha.toFixed(3)})`);
       lightBase.addColorStop(0.68, "rgba(224, 216, 198, 0.22)");
       lightBase.addColorStop(1, "rgba(190, 178, 156, 0.24)");
     }
@@ -485,7 +491,7 @@ function renderCinematicAtmosphere(
         height * 0.2,
         maxR * 0.72 * pulse
       );
-      g1.addColorStop(0, hexToRgba(style.accent, 0.14));
+      g1.addColorStop(0, hexToRgba(style.accent, clamp(0.14 * beatBoost, 0, 0.24)));
       g1.addColorStop(0.55, hexToRgba(style.surface, 0.28));
       g1.addColorStop(1, hexToRgba(style.bg, 0));
       ctx.fillStyle = g1;
@@ -499,7 +505,7 @@ function renderCinematicAtmosphere(
         height * 0.9,
         maxR * 0.65
       );
-      g2.addColorStop(0, hexToRgba(style.accent2, 0.14));
+      g2.addColorStop(0, hexToRgba(style.accent2, clamp(0.14 * beatBoost, 0, 0.24)));
       g2.addColorStop(1, hexToRgba(style.bg, 0));
       ctx.fillStyle = g2;
       ctx.fillRect(0, 0, width, height);
@@ -516,7 +522,7 @@ function renderCinematicAtmosphere(
         height * 0.45,
         maxR * 0.82 * pulse
       );
-      cone.addColorStop(0, hexToRgba(style.accent, 0.16));
+      cone.addColorStop(0, hexToRgba(style.accent, clamp(0.16 * beatBoost, 0, 0.26)));
       cone.addColorStop(0.5, hexToRgba("#0D2B3E", 0.35));
       cone.addColorStop(1, hexToRgba("#02080E", 0.45));
       ctx.fillStyle = cone;
@@ -527,7 +533,7 @@ function renderCinematicAtmosphere(
     case "siracusa-noir": {
       const g = ctx.createRadialGradient(cx * 0.9, cy * 0.85, 0, cx, cy, maxR * 0.88);
       g.addColorStop(0, hexToRgba(style.surface, 0.42));
-      g.addColorStop(0.6, hexToRgba(style.accent, 0.075));
+      g.addColorStop(0.6, hexToRgba(style.accent, clamp(0.075 * beatBoost, 0, 0.14)));
       g.addColorStop(1, hexToRgba("#040406", 0.48));
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, width, height);
@@ -536,7 +542,7 @@ function renderCinematicAtmosphere(
 
     case "yan-cartography": {
       const g = ctx.createRadialGradient(cx, cy * 0.92, 0, width * 0.5, height * 0.5, maxR * 0.85);
-      g.addColorStop(0, hexToRgba(style.accent2, 0.095));
+      g.addColorStop(0, hexToRgba(style.accent2, clamp(0.095 * beatBoost, 0, 0.16)));
       g.addColorStop(0.55, hexToRgba(style.surface, 0.36));
       g.addColorStop(1, hexToRgba("#0A0F0D", 0.42));
       ctx.fillStyle = g;
@@ -553,7 +559,7 @@ function renderCinematicAtmosphere(
         height * 0.5,
         maxR * 0.9
       );
-      g.addColorStop(0, hexToRgba(style.accent, 0.12 * pulse));
+      g.addColorStop(0, hexToRgba(style.accent, clamp(0.12 * beatBoost, 0, 0.2)));
       g.addColorStop(0.5, hexToRgba(style.accent2, 0.09));
       g.addColorStop(1, hexToRgba("#090305", 0.45));
       ctx.fillStyle = g;
@@ -563,8 +569,8 @@ function renderCinematicAtmosphere(
 
     case "sami-aurora": {
       const g = ctx.createLinearGradient(0, 0, width, height);
-      g.addColorStop(0, hexToRgba(style.accent, 0.14));
-      g.addColorStop(0.45, hexToRgba(style.accent2, 0.1));
+      g.addColorStop(0, hexToRgba(style.accent, clamp(0.14 * beatBoost, 0, 0.24)));
+      g.addColorStop(0.45, hexToRgba(style.accent2, clamp(0.1 * beatBoost, 0, 0.18)));
       g.addColorStop(1, hexToRgba("#040A0B", 0.42));
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, width, height);
@@ -580,8 +586,8 @@ function renderCinematicAtmosphere(
         height * 0.5,
         maxR * 0.88 * pulse
       );
-      g.addColorStop(0, hexToRgba(style.accent, 0.14));
-      g.addColorStop(0.55, hexToRgba(style.accent2, 0.09));
+      g.addColorStop(0, hexToRgba(style.accent, clamp(0.14 * beatBoost, 0, 0.24)));
+      g.addColorStop(0.55, hexToRgba(style.accent2, clamp(0.09 * beatBoost, 0, 0.16)));
       g.addColorStop(1, hexToRgba("#06040C", 0.45));
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, width, height);
@@ -593,7 +599,7 @@ function renderCinematicAtmosphere(
     default: {
       const g = ctx.createRadialGradient(cx, cy, 0, width * 0.5, height * 0.5, maxR * 0.86);
       g.addColorStop(0, hexToRgba(style.surface, 0.48));
-      g.addColorStop(0.65, hexToRgba(style.accent2, 0.055));
+      g.addColorStop(0.65, hexToRgba(style.accent2, clamp(0.055 * beatBoost, 0, 0.12)));
       g.addColorStop(1, hexToRgba("#07090B", 0.42));
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, width, height);
@@ -1223,6 +1229,7 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
   const { ctx, width, height, data, time, musicTime: fallbackMusicTime, params } = effectCtx;
   if (!ctx || width <= 0 || height <= 0) return;
 
+  preloadArkCanvasFonts();
   const settings = resolveSettings(params);
   const reducedMotion = getReducedMotion();
   const state = getRuntimeState(ctx);
