@@ -39,10 +39,13 @@ export interface ArkActSlateInfo {
   alpha: number;
 }
 
+export type ArkLyricSourceMode = "real" | "poetic-fallback" | "poetic-forced";
+
 export interface ArkHudOptions {
   style?: ArkArtStyleSpec;
   letterbox?: number;
   actSlate?: ArkActSlateInfo | null;
+  lyricSourceMode?: ArkLyricSourceMode;
 }
 
 export function computeLetterboxBarHeight(
@@ -465,7 +468,20 @@ export function drawPrtsViewfinderHud(
   const sectionLabel = (activeNode?.section ?? "STANDBY").toUpperCase();
   const smpte = `${formatSmpteTimecode(musicTime)} / ${formatSmpteTimecode(plan.duration)}`;
   const songLabel = `${plan.title || "TERRA INFINITE CANVAS"}${plan.artist ? `  //  ${plan.artist}` : ""}`;
-  const modeTag = plan.instrumental ? "OFFICIAL MV POETIC SCRIPT" : "KINETIC LYRIC CANVAS";
+  const lyricSourceMode: ArkLyricSourceMode =
+    options?.lyricSourceMode ?? (plan.instrumental ? "poetic-fallback" : "real");
+  const modeBadgeShort =
+    lyricSourceMode === "real"
+      ? "实时歌词"
+      : lyricSourceMode === "poetic-forced"
+        ? "强制诗意"
+        : "无歌词 · 诗意脚本";
+  const modeTag =
+    lyricSourceMode === "real"
+      ? "实时歌词 · KINETIC LYRIC CANVAS"
+      : lyricSourceMode === "poetic-forced"
+        ? "强制诗意 · OFFICIAL MV POETIC SCRIPT"
+        : "无歌词 · 诗意脚本 // OFFICIAL MV POETIC SCRIPT";
   const tlX = marginX + 14;
   const tlY = topInset + 10;
   const trX = width - marginX - 14;
@@ -524,7 +540,7 @@ export function drawPrtsViewfinderHud(
       ctx.fillStyle = palette.muted;
       ctx.font = buildArkFont("MONO_DATA", 9, 500);
       ctx.fillText(
-        `SCENE ${String(Math.max(1, camera.activeNodeIndex + 1)).padStart(2, "0")}/${String(plan.nodes.length).padStart(2, "0")} · 35MM MONOGRAPH`,
+        `SCENE ${String(Math.max(1, camera.activeNodeIndex + 1)).padStart(2, "0")}/${String(plan.nodes.length).padStart(2, "0")} · 35MM MONOGRAPH · ${modeBadgeShort}`,
         blX + 10,
         blY + 17
       );

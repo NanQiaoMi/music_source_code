@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { Check, Edit3, FileText, Loader2, Music, Search, Upload, X } from "lucide-react";
 import { usePlaylistStore } from "@/store/playlistStore";
 import { useAudioStore } from "@/store/audioStore";
+import { useLyricsCoverStore } from "@/store/lyricsCoverStore";
 import { useLyricsSearchStore } from "@/store/lyricsSearchStore";
 import { formatLyricsForDisplay, isValidLRCFormat } from "@/services/lyricsService";
 
@@ -64,6 +65,19 @@ export const LyricsImportPanel: React.FC<LyricsImportPanelProps> = ({ isOpen, on
         artist: song?.artist || currentSong?.artist,
         album: song?.album || currentSong?.album,
       });
+    }
+
+    if (currentSong && selectedSongId === currentSong.id) {
+      useAudioStore.getState().updateCurrentSongLyrics(trimmedLyrics);
+      const coverStore = useLyricsCoverStore.getState();
+      if (trimmedLyrics) {
+        const imported = coverStore.importLRC(currentSong.id, trimmedLyrics);
+        if (imported.lines.length === 0) {
+          coverStore.deleteLyric(currentSong.id);
+        }
+      } else {
+        coverStore.deleteLyric(currentSong.id);
+      }
     }
 
     setMessage(trimmedLyrics ? "歌词已保存并同步到当前歌词状态" : "歌词已清空");

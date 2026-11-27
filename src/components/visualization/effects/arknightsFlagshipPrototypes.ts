@@ -36,8 +36,9 @@ import {
   drawStyleNativeBilingualLockup,
   drawTypeAsMaskCutout,
   drawWordUnitKineticLine,
+  findUniqueHeroSpan,
   resolveKineticRevealFraction,
-  wrapArkLines,
+  wrapArkLinesWithUnits,
 } from "./arknightsTypography";
 import { segmentLyricFilmGraphemes } from "./lyricFilmComposition";
 import { extractHeroKeyword } from "./arknightsLyricsEngine";
@@ -68,12 +69,54 @@ function getHeroWord(rc: ArkPrototypeRenderContext): string {
   return n.heroKeyword || extractHeroKeyword(n.text) || n.text.slice(0, 4);
 }
 
+function drawFlagshipWrappedHeadline(
+  rc: ArkPrototypeRenderContext,
+  style: ArkArtStyleSpec,
+  font: string,
+  hero: string,
+  x: number,
+  maxWidth: number,
+  baseFontSize: number,
+  lineH: number,
+  heroScale: number,
+  computeStartY: (lineCount: number) => number,
+  slideOffset?: (idx: number) => number
+): { count: number; startY: number } {
+  const { ctx, node, measureCache } = rc;
+  const wrapped = wrapArkLinesWithUnits(
+    ctx,
+    measureCache,
+    font,
+    node.text,
+    node.wordUnits,
+    maxWidth,
+    2,
+    hero,
+    heroScale
+  );
+  const startY = computeStartY(wrapped.length);
+  wrapped.forEach((line, idx) => {
+    drawWordUnitKineticLine(rc, style, {
+      text: line.text,
+      heroWord: hero,
+      x: x + (slideOffset ? slideOffset(idx) : 0),
+      y: startY + idx * lineH,
+      maxWidth,
+      baseFontSize,
+      align: "left",
+      heroScale,
+      lineUnits: line.units,
+    });
+  });
+  return { count: wrapped.length, startY };
+}
+
 // ---------------------------------------------------------------------------
 // 1. PRTS_TACTICAL_VIEWPORT (PRTS-01 Flagship)
 // ---------------------------------------------------------------------------
 
 function renderPrtsTacticalViewport(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
-  const { ctx, node, lifecycle, palette, audio, t12, measureCache, reducedMotion } = rc;
+  const { ctx, node, lifecycle, palette, audio, t12, reducedMotion } = rc;
   const hw = node.w * 0.5;
   const hh = node.h * 0.5;
   const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
@@ -117,29 +160,26 @@ function renderPrtsTacticalViewport(rc: ArkPrototypeRenderContext, style: ArkArt
   ctx.textBaseline = "top";
   ctx.fillText(cipherTag, rx, -hh + 36, rw);
 
-  // Per-word wordUnits kinetic headline with inline keyword spotlight
+  // Per-word wordUnits kinetic headline with inline keyword spotlight (per-line units sliced cleanly)
   const cjk = isCjkDominant(node.text);
   const font = buildArkFont(
     cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
     ARK_TYPE_SCALE.T2 * 0.88,
     700
   );
-  const lines = wrapArkLines(ctx, measureCache, font, node.text, rw, 2);
   const lineH = ARK_TYPE_SCALE.T2 * 1.18;
-  const textY = -((lines.length - 1) * lineH) * 0.5 + 8;
-
-  lines.forEach((line, idx) => {
-    drawWordUnitKineticLine(rc, style, {
-      text: line,
-      heroWord: hero,
-      x: rx,
-      y: textY + idx * lineH,
-      maxWidth: rw,
-      baseFontSize: ARK_TYPE_SCALE.T2 * 0.88,
-      align: "left",
-      heroScale: 1.38,
-    });
-  });
+  const { count: lineCount, startY: textY } = drawFlagshipWrappedHeadline(
+    rc,
+    style,
+    font,
+    hero,
+    rx,
+    rw,
+    ARK_TYPE_SCALE.T2 * 0.88,
+    lineH,
+    1.38,
+    (len) => -((len - 1) * lineH) * 0.5 + 8
+  );
 
   if (node.translation) {
     drawStyleNativeBilingualLockup(
@@ -147,7 +187,7 @@ function renderPrtsTacticalViewport(rc: ArkPrototypeRenderContext, style: ArkArt
       style,
       node.translation,
       rx,
-      textY + lines.length * lineH + 14,
+      textY + lineCount * lineH + 14,
       rw,
       "left",
       node.index
@@ -176,7 +216,7 @@ function renderPrtsTacticalViewport(rc: ArkPrototypeRenderContext, style: ArkArt
 // ---------------------------------------------------------------------------
 
 function renderApolloOrbitalPlate(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
-  const { ctx, node, lifecycle, palette, audio, t60, measureCache } = rc;
+  const { ctx, node, lifecycle, palette, audio, t60 } = rc;
   const hw = node.w * 0.5;
   const hh = node.h * 0.5;
   const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
@@ -228,21 +268,19 @@ function renderApolloOrbitalPlate(rc: ArkPrototypeRenderContext, style: ArkArtSt
 
   const cjk = isCjkDominant(node.text);
   const font = buildArkFont(cjk ? "CJK_SERIF" : "LATIN_WIDE", ARK_TYPE_SCALE.T2 * 0.86, 600);
-  const lines = wrapArkLines(ctx, measureCache, font, node.text, rw, 2);
   const lineH = ARK_TYPE_SCALE.T2 * 1.16;
-
-  lines.forEach((line, idx) => {
-    drawWordUnitKineticLine(rc, style, {
-      text: line,
-      heroWord: hero,
-      x: rx,
-      y: -18 + idx * lineH,
-      maxWidth: rw,
-      baseFontSize: ARK_TYPE_SCALE.T2 * 0.86,
-      align: "left",
-      heroScale: 1.36,
-    });
-  });
+  const { count: lineCount } = drawFlagshipWrappedHeadline(
+    rc,
+    style,
+    font,
+    hero,
+    rx,
+    rw,
+    ARK_TYPE_SCALE.T2 * 0.86,
+    lineH,
+    1.36,
+    () => -18
+  );
 
   if (node.translation) {
     drawStyleNativeBilingualLockup(
@@ -250,7 +288,7 @@ function renderApolloOrbitalPlate(rc: ArkPrototypeRenderContext, style: ArkArtSt
       style,
       node.translation,
       rx,
-      -18 + lines.length * lineH + 14,
+      -18 + lineCount * lineH + 14,
       rw,
       "left",
       node.index
@@ -270,7 +308,7 @@ function renderApolloOrbitalPlate(rc: ArkPrototypeRenderContext, style: ArkArtSt
 // ---------------------------------------------------------------------------
 
 function renderBabelRedactedFolio(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
-  const { ctx, node, lifecycle, palette, measureCache } = rc;
+  const { ctx, node, lifecycle, palette } = rc;
   const hw = node.w * 0.5;
   const hh = node.h * 0.5;
   const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
@@ -315,22 +353,19 @@ function renderBabelRedactedFolio(rc: ArkPrototypeRenderContext, style: ArkArtSt
   ctx.stroke();
 
   const font = buildArkFont("CJK_SERIF", ARK_TYPE_SCALE.T2 * 0.86, 600);
-  const lines = wrapArkLines(ctx, measureCache, font, node.text, lw, 2);
   const lineH = ARK_TYPE_SCALE.T2 * 1.2;
-  const textY = -((lines.length - 1) * lineH) * 0.5 - 6;
-
-  lines.forEach((line, idx) => {
-    drawWordUnitKineticLine(rc, style, {
-      text: line,
-      heroWord: hero,
-      x: lx,
-      y: textY + idx * lineH,
-      maxWidth: lw,
-      baseFontSize: ARK_TYPE_SCALE.T2 * 0.86,
-      align: "left",
-      heroScale: 1.4,
-    });
-  });
+  const { count: lineCount, startY: textY } = drawFlagshipWrappedHeadline(
+    rc,
+    style,
+    font,
+    hero,
+    lx,
+    lw,
+    ARK_TYPE_SCALE.T2 * 0.86,
+    lineH,
+    1.4,
+    (len) => -((len - 1) * lineH) * 0.5 - 6
+  );
 
   if (node.translation) {
     drawStyleNativeBilingualLockup(
@@ -338,7 +373,7 @@ function renderBabelRedactedFolio(rc: ArkPrototypeRenderContext, style: ArkArtSt
       style,
       node.translation,
       lx,
-      textY + lines.length * lineH + 18,
+      textY + lineCount * lineH + 18,
       lw,
       "left",
       node.index
@@ -356,7 +391,7 @@ function renderBabelRedactedFolio(rc: ArkPrototypeRenderContext, style: ArkArtSt
 // ---------------------------------------------------------------------------
 
 function renderEndfieldCadMonolith(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
-  const { ctx, node, lifecycle, palette, audio, measureCache, reducedMotion } = rc;
+  const { ctx, node, lifecycle, palette, audio, reducedMotion } = rc;
   const hw = node.w * 0.5;
   const hh = node.h * 0.5;
   const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
@@ -399,21 +434,19 @@ function renderEndfieldCadMonolith(rc: ArkPrototypeRenderContext, style: ArkArtS
 
   const cjk = isCjkDominant(node.text);
   const font = buildArkFont(cjk ? "CJK_SANS" : "LATIN_TECH", ARK_TYPE_SCALE.T2 * 0.84, 900);
-  const lines = wrapArkLines(ctx, measureCache, font, node.text, rw, 2);
   const lineH = ARK_TYPE_SCALE.T2 * 1.1;
-
-  lines.forEach((line, idx) => {
-    drawWordUnitKineticLine(rc, style, {
-      text: line,
-      heroWord: hero,
-      x: rx,
-      y: 36 + idx * lineH,
-      maxWidth: rw,
-      baseFontSize: ARK_TYPE_SCALE.T2 * 0.84,
-      align: "left",
-      heroScale: 1.32,
-    });
-  });
+  const { count: lineCount } = drawFlagshipWrappedHeadline(
+    rc,
+    style,
+    font,
+    hero,
+    rx,
+    rw,
+    ARK_TYPE_SCALE.T2 * 0.84,
+    lineH,
+    1.32,
+    () => 36
+  );
 
   if (node.translation) {
     drawStyleNativeBilingualLockup(
@@ -421,7 +454,7 @@ function renderEndfieldCadMonolith(rc: ArkPrototypeRenderContext, style: ArkArtS
       style,
       node.translation,
       rx,
-      36 + lines.length * lineH + 14,
+      36 + lineCount * lineH + 14,
       rw,
       "left",
       node.index
@@ -434,7 +467,7 @@ function renderEndfieldCadMonolith(rc: ArkPrototypeRenderContext, style: ArkArtS
 // ---------------------------------------------------------------------------
 
 function renderNoirContactSheet(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
-  const { ctx, node, lifecycle, palette, audio, measureCache, reducedMotion } = rc;
+  const { ctx, node, lifecycle, palette, audio, reducedMotion } = rc;
   const hw = node.w * 0.5;
   const hh = node.h * 0.5;
   const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
@@ -488,23 +521,21 @@ function renderNoirContactSheet(rc: ArkPrototypeRenderContext, style: ArkArtStyl
     700,
     !cjk
   );
-  const lines = wrapArkLines(ctx, measureCache, font, node.text, lw, 2);
   const lineH = ARK_TYPE_SCALE.T2 * 1.22;
-  const startY = -((lines.length - 1) * lineH) * 0.5 - 12;
-
-  lines.forEach((line, idx) => {
-    const slide = !reducedMotion ? (1 - smoothstep(0, 0.6, rev)) * 28 : 0;
-    drawWordUnitKineticLine(rc, style, {
-      text: line,
-      heroWord: hero,
-      x: lx + slide,
-      y: startY + idx * lineH,
-      maxWidth: lw,
-      baseFontSize: ARK_TYPE_SCALE.T2 * 0.92,
-      align: "left",
-      heroScale: 1.48,
-    });
-  });
+  const slide = !reducedMotion ? (1 - smoothstep(0, 0.6, rev)) * 28 : 0;
+  const { count: lineCount, startY } = drawFlagshipWrappedHeadline(
+    rc,
+    style,
+    font,
+    hero,
+    lx,
+    lw,
+    ARK_TYPE_SCALE.T2 * 0.92,
+    lineH,
+    1.48,
+    (len) => -((len - 1) * lineH) * 0.5 - 12,
+    () => slide
+  );
 
   if (node.translation) {
     drawStyleNativeBilingualLockup(
@@ -512,7 +543,7 @@ function renderNoirContactSheet(rc: ArkPrototypeRenderContext, style: ArkArtStyl
       style,
       node.translation,
       lx,
-      startY + lines.length * lineH + 18,
+      startY + lineCount * lineH + 18,
       lw,
       "left",
       node.index
@@ -552,10 +583,19 @@ function renderYanCartographyScroll(rc: ArkPrototypeRenderContext, style: ArkArt
   const colCenterX = (colAreaLeft + colAreaRight) * 0.5;
 
   const isCjk = isCjkDominant(node.text);
-  const heroSet = new Set(segmentLyricFilmGraphemes(hero));
 
   if (isCjk) {
-    const graphemes = segmentLyricFilmGraphemes(node.text.replace(/\s+/g, ""));
+    const compactText = node.text.replace(/\s+/g, "");
+    const graphemes = segmentLyricFilmGraphemes(compactText);
+    const heroSpan = findUniqueHeroSpan(compactText, hero.replace(/\s+/g, ""));
+    const heroFlags: boolean[] = [];
+    let gOff = 0;
+    for (const g of graphemes) {
+      const gEnd = gOff + g.length;
+      heroFlags.push(Boolean(heroSpan && gOff < heroSpan.end && gEnd > heroSpan.start));
+      gOff = gEnd;
+    }
+
     const maxPerCol = 8;
     const colCount = Math.max(1, Math.min(3, Math.ceil(graphemes.length / maxPerCol)));
     const perCol = Math.max(1, Math.ceil(graphemes.length / colCount));
@@ -587,7 +627,7 @@ function renderYanCartographyScroll(rc: ArkPrototypeRenderContext, style: ArkArt
       const gx = colCenterX + ((colCount - 1) * 0.5 - col) * colSpacing;
       const gy = -22 - (colItems - 1) * glyphStep * 0.5 + row * glyphStep;
       const ch = graphemes[i]!;
-      const isHeroChar = heroSet.has(ch);
+      const isHeroChar = heroFlags[i] ?? false;
 
       if (isHeroChar) {
         ctx.fillStyle = palette.accent;
@@ -661,7 +701,7 @@ function renderYanCartographyScroll(rc: ArkPrototypeRenderContext, style: ArkArt
 // ---------------------------------------------------------------------------
 
 function renderLateranoRoseAltar(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
-  const { ctx, node, lifecycle, palette, audio, t60, measureCache } = rc;
+  const { ctx, node, lifecycle, palette, audio, t60 } = rc;
   const hw = node.w * 0.5;
   const hh = node.h * 0.5;
   const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
@@ -706,22 +746,19 @@ function renderLateranoRoseAltar(rc: ArkPrototypeRenderContext, style: ArkArtSty
     700,
     !cjk
   );
-  const lines = wrapArkLines(ctx, measureCache, font, node.text, rw, 2);
   const lineH = ARK_TYPE_SCALE.T2 * 1.2;
-  const textY = -((lines.length - 1) * lineH) * 0.5 - 6;
-
-  lines.forEach((line, idx) => {
-    drawWordUnitKineticLine(rc, style, {
-      text: line,
-      heroWord: hero,
-      x: rx,
-      y: textY + idx * lineH,
-      maxWidth: rw,
-      baseFontSize: ARK_TYPE_SCALE.T2 * 0.9,
-      align: "left",
-      heroScale: 1.44,
-    });
-  });
+  const { count: lineCount, startY: textY } = drawFlagshipWrappedHeadline(
+    rc,
+    style,
+    font,
+    hero,
+    rx,
+    rw,
+    ARK_TYPE_SCALE.T2 * 0.9,
+    lineH,
+    1.44,
+    (len) => -((len - 1) * lineH) * 0.5 - 6
+  );
 
   if (node.translation) {
     drawStyleNativeBilingualLockup(
@@ -729,7 +766,7 @@ function renderLateranoRoseAltar(rc: ArkPrototypeRenderContext, style: ArkArtSty
       style,
       node.translation,
       rx,
-      textY + lines.length * lineH + 18,
+      textY + lineCount * lineH + 18,
       rw,
       "left",
       node.index
@@ -750,7 +787,7 @@ function renderLateranoRoseAltar(rc: ArkPrototypeRenderContext, style: ArkArtSty
 // ---------------------------------------------------------------------------
 
 function renderAegirAbyssalChart(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
-  const { ctx, node, lifecycle, palette, audio, t60, measureCache } = rc;
+  const { ctx, node, lifecycle, palette, audio, t60 } = rc;
   const hw = node.w * 0.5;
   const hh = node.h * 0.5;
   const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
@@ -792,22 +829,19 @@ function renderAegirAbyssalChart(rc: ArkPrototypeRenderContext, style: ArkArtSty
 
   const cjk = isCjkDominant(node.text);
   const font = buildArkFont(cjk ? "CJK_SERIF" : "LATIN_WIDE", ARK_TYPE_SCALE.T2 * 0.88, 700);
-  const lines = wrapArkLines(ctx, measureCache, font, node.text, rw, 2);
   const lineH = ARK_TYPE_SCALE.T2 * 1.18;
-  const textY = -((lines.length - 1) * lineH) * 0.5 + 10;
-
-  lines.forEach((line, idx) => {
-    drawWordUnitKineticLine(rc, style, {
-      text: line,
-      heroWord: hero,
-      x: rx,
-      y: textY + idx * lineH,
-      maxWidth: rw,
-      baseFontSize: ARK_TYPE_SCALE.T2 * 0.88,
-      align: "left",
-      heroScale: 1.4,
-    });
-  });
+  const { count: lineCount, startY: textY } = drawFlagshipWrappedHeadline(
+    rc,
+    style,
+    font,
+    hero,
+    rx,
+    rw,
+    ARK_TYPE_SCALE.T2 * 0.88,
+    lineH,
+    1.4,
+    (len) => -((len - 1) * lineH) * 0.5 + 10
+  );
 
   if (node.translation) {
     drawStyleNativeBilingualLockup(
@@ -815,7 +849,7 @@ function renderAegirAbyssalChart(rc: ArkPrototypeRenderContext, style: ArkArtSty
       style,
       node.translation,
       rx,
-      textY + lines.length * lineH + 16,
+      textY + lineCount * lineH + 16,
       rw,
       "left",
       node.index

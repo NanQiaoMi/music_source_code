@@ -8,7 +8,14 @@ import {
   drawApertureMediaPlate,
   drawTypeAsMaskCutout,
   drawWordUnitKineticLine,
+  findUniqueHeroSpan,
+  wrapArkLinesWithUnits,
 } from "./arknightsTypography";
+import { hasRealLyricLines, stripRemixSuffix } from "@/lib/lyrics/lyricFallbackHelpers";
+import { buildProxiedCoverUrl, isAllowedCoverUrl } from "@/lib/cover/coverProxyAllowlist";
+import { useLyricsSearchStore } from "@/store/lyricsSearchStore";
+import { usePlaylistStore } from "@/store/playlistStore";
+import { useQueueStore } from "@/store/queueStore";
 import {
   CAMERA_VISUAL_LEAD_SEC,
   computeCameraEvalTime,
@@ -1843,5 +1850,221 @@ describe("V3 8-Medium Official MV Craftsmanship, Flagships & Camera-Anchored Pla
       ).not.toThrow();
       expect(() => drawApertureMediaPlate(rc, style, -120, -90, 240, 180)).not.toThrow();
     });
+  });
+});
+
+describe("PR-1 P0 Real-Lyrics Pipeline, Cover Proxy Allowlist & WordUnit Fixes", () => {
+  afterEach(() => {
+    usePlaylistStore.setState({ songs: [] });
+    useQueueStore.setState({ queue: [] });
+    useLyricsSearchStore.setState({ currentLyrics: null, currentSongId: null });
+  });
+
+  it("identifies real lyric lines vs instrumental placeholders and strips Remix/DJ suffixes safely", () => {
+    const pureMusicLrc = [
+      "[00:00.00] 作词 : 江梦寻",
+      "[00:01.00] 作曲 : 江梦寻",
+      "[00:02.00] 编曲 : 江梦寻",
+      "[00:05.00]纯音乐，请欣赏",
+    ].join("\n");
+    expect(hasRealLyricLines(pureMusicLrc)).toBe(false);
+    expect(hasRealLyricLines("")).toBe(false);
+    expect(hasRealLyricLines("[00:12.50]是现在我所有期待")).toBe(true);
+
+    expect(stripRemixSuffix("精卫DJ")).toBe("精卫");
+    expect(stripRemixSuffix("精卫 (DJ版)")).toBe("精卫");
+    expect(stripRemixSuffix("Midnight Signal (Remix)")).toBe("Midnight Signal");
+    expect(stripRemixSuffix("Dust - Live")).toBe("Dust");
+    expect(stripRemixSuffix("DJ Okawari - Flower Dance")).toBe("DJ Okawari - Flower Dance");
+  });
+
+  it("enforces strict SSRF-safe cover allowlist and builds proxied URLs only for allowlisted hosts", () => {
+    expect(isAllowedCoverUrl("https://p1.music.126.net/demo-cover.jpg")).toBe(true);
+    expect(isAllowedCoverUrl("https://y.gtimg.cn/music/photo.jpg")).toBe(true);
+    expect(isAllowedCoverUrl("https://images.unsplash.com/photo-1")).toBe(true);
+
+    expect(isAllowedCoverUrl("http://localhost:3025/a.png")).toBe(false);
+    expect(isAllowedCoverUrl("http://127.0.0.1/a.png")).toBe(false);
+    expect(isAllowedCoverUrl("http://192.168.1.1/a.png")).toBe(false);
+    expect(isAllowedCoverUrl("https://evil.example.com/a.jpg")).toBe(false);
+    expect(isAllowedCoverUrl("file:///etc/passwd")).toBe(false);
+
+    expect(buildProxiedCoverUrl("https://p1.music.126.net/demo.jpg")).toBe(
+      "/api/cover/proxy?url=https%3A%2F%2Fp1.music.126.net%2Fdemo.jpg"
+    );
+    expect(buildProxiedCoverUrl("/default-cover.svg")).toBe("/default-cover.svg");
+    expect(buildProxiedCoverUrl("data:image/png;base64,abc")).toBe("data:image/png;base64,abc");
+  });
+
+  it("recovers lyrics from playlistStore/lyricsSearchStore when audioStore song.lyrics is empty and exposes clear HUD badge", () => {
+    mockAudioState.currentSong = {
+      id: "multi-store-song",
+      title: "Recovered Song",
+      artist: "MSR",
+      album: "EP",
+      cover: "",
+      audioUrl: "",
+      source: "local",
+      duration: 60,
+      lyrics: "",
+    };
+    usePlaylistStore.setState({
+      songs: [
+        {
+          id: "multi-store-song",
+          title: "Recovered Song",
+          artist: "MSR",
+          album: "EP",
+          cover: "",
+          audioUrl: "",
+          source: "local",
+          duration: 60,
+          lyrics: "[00:01.00]在灰暗的天幕之下听见真实的歌词\n[00:06.00]第二句真实歌词继续推进",
+        },
+      ],
+    });
+
+    const realCtx = createEffectCtx({ time: 3000, params: { styleMode: 1, hudDetail: 1.0 } });
+    drawArknightsKineticCanvas(realCtx.effectCtx);
+    expect(realCtx.recorded.fillTexts.some((t) => t.includes("实时歌词"))).toBe(true);
+    expect(realCtx.recorded.fillTexts.some((t) => t.includes("无歌词 · 诗意脚本"))).toBe(false);
+
+    // Clear playlist lyrics -> true instrumental fallback badge shown
+    usePlaylistStore.setState({ songs: [] });
+    mockAudioState.currentSong = {
+      id: "pure-instrumental-song",
+      title: "Instrumental Piece",
+      artist: "MSR",
+      album: "OST",
+      cover: "",
+      audioUrl: "",
+      source: "local",
+      duration: 60,
+      lyrics: "",
+    };
+    const fallbackCtx = createEffectCtx({ time: 3000, params: { styleMode: 1, hudDetail: 1.0 } });
+    drawArknightsKineticCanvas(fallbackCtx.effectCtx);
+    expect(fallbackCtx.recorded.fillTexts.some((t) => t.includes("无歌词 · 诗意脚本"))).toBe(true);
+  });
+
+  it("slices wordUnits per wrapped line without duplication and never marks spaces or scattered identical chars as hero", () => {
+    const { ctx, fillTexts } = createRecordedMockCtx(1280, 720);
+    const cache = createArkTextMeasureCache(getArkFontEpoch());
+    const audio = new ArkAudioTelemetry().update(new Uint8Array(128).fill(110), 1 / 60, 2.0, true);
+    const babelStyle = resolveArkArtStyle(2);
+    const fullText = "Through the storm and broken sky";
+    const wordUnits = [
+      { text: "Through", start: 10.0, end: 10.3, lineIndex: 0 },
+      { text: " ", start: 10.3, end: 10.35, lineIndex: 0 },
+      { text: "the", start: 10.35, end: 10.55, lineIndex: 0 },
+      { text: " ", start: 10.55, end: 10.6, lineIndex: 0 },
+      { text: "storm", start: 10.6, end: 11.1, lineIndex: 0 },
+      { text: " ", start: 11.1, end: 11.15, lineIndex: 0 },
+      { text: "and", start: 11.15, end: 11.35, lineIndex: 0 },
+      { text: " ", start: 11.35, end: 11.4, lineIndex: 0 },
+      { text: "broken", start: 11.4, end: 11.8, lineIndex: 0 },
+      { text: " ", start: 11.8, end: 11.85, lineIndex: 0 },
+      { text: "sky", start: 11.85, end: 12.2, lineIndex: 0 },
+    ];
+
+    const font = '600 40px "Noto Sans SC", sans-serif';
+    const wrapped = wrapArkLinesWithUnits(
+      ctx,
+      cache,
+      font,
+      fullText,
+      wordUnits,
+      480,
+      2,
+      "storm",
+      1.42
+    );
+    expect(wrapped).toHaveLength(2);
+    const line1UnitText = wrapped[0]!.units.map((u) => u.text).join("");
+    const line2UnitText = wrapped[1]!.units.map((u) => u.text).join("");
+    expect(line1UnitText).toContain("Through");
+    expect(line1UnitText).not.toContain("sky");
+    expect(line2UnitText).toContain("sky");
+    expect(line2UnitText).not.toContain("Through");
+
+    const node: ArkCanvasNode = {
+      id: "wrapped-units-node",
+      index: 0,
+      seed: 101,
+      actIndex: 0,
+      styleId: 5,
+      section: "verse",
+      prototype: "YAN_CARTOGRAPHY_SCROLL",
+      tStart: 10,
+      tEnd: 15,
+      tRevealEnd: 12.5,
+      text: fullText,
+      heroKeyword: "storm",
+      translation: "",
+      wordUnits,
+      codeTag: "YAN-05",
+      subLabel: "VERSE",
+      x: 0,
+      y: 0,
+      w: 1100,
+      h: 540,
+      rot: 0,
+      targetZoom: 1,
+      transitionIn: "T1",
+      transitionDuration: 0.5,
+      isShortLine: false,
+    };
+    const rc = {
+      ctx,
+      node,
+      lifecycle: resolveNodeLifecycle(node, 12.4),
+      palette: babelStyle,
+      style: babelStyle,
+      audio,
+      t60: 12.4,
+      t12: quantizeStepTime(12.4, 12),
+      musicTime: 12.4,
+      camZoom: 1,
+      worldToScreenScale: 0.8,
+      measureCache: cache,
+      reducedMotion: false,
+      polarityFlashAllowed: false,
+    };
+
+    wrapped.forEach((line, idx) => {
+      drawWordUnitKineticLine(rc, babelStyle, {
+        text: line.text,
+        heroWord: "storm",
+        x: -200,
+        y: idx * 60,
+        maxWidth: 480,
+        baseFontSize: 40,
+        lineUnits: line.units,
+      });
+    });
+
+    // Only one occurrence of "Through" and one occurrence of "sky" rendered across both wrapped lines
+    expect(fillTexts.filter((t) => t === "Through")).toHaveLength(1);
+    expect(fillTexts.filter((t) => t === "sky")).toHaveLength(1);
+
+    // Yan cinnabar hero highlight box must ONLY draw once (on "storm"), NEVER on any of the 5 spaces!
+    const yanRec = createRecordedMockCtx(1280, 720);
+    const yanStyle = resolveArkArtStyle(5);
+    wrapped.forEach((line, idx) => {
+      drawWordUnitKineticLine({ ...rc, ctx: yanRec.ctx }, yanStyle, {
+        text: line.text,
+        heroWord: "storm",
+        x: -200,
+        y: idx * 60,
+        maxWidth: 480,
+        baseFontSize: 40,
+        lineUnits: line.units,
+      });
+    });
+    expect(yanRec.fillRects).toHaveLength(1);
+
+    // Contiguous unique hero span guarantees scattered duplicates outside span aren't matched
+    expect(findUniqueHeroSpan("今夜星夜", "夜")).toEqual({ start: 1, end: 2 });
+    expect(findUniqueHeroSpan(fullText, "storm")).toEqual({ start: 12, end: 17 });
   });
 });

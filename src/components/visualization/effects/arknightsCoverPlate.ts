@@ -21,6 +21,7 @@
  */
 
 import type { ArkAudioFrame } from "./arknightsAudio";
+import { buildProxiedCoverUrl } from "@/lib/cover/coverProxyAllowlist";
 import { drawArchitecturalStyleArtwork } from "./arknightsStyleArtwork";
 import { type ArkArtStyleSpec, clamp, hashString, hexToRgba, parseHexRgb } from "./arknightsTheme";
 
@@ -390,8 +391,9 @@ export class ArknightsCoverPlateCache {
       return entry;
     }
 
+    const fetchUrl = buildProxiedCoverUrl(url);
     const img = new Image();
-    const isDataOrBlob = url.startsWith("data:") || url.startsWith("blob:");
+    const isDataOrBlob = fetchUrl.startsWith("data:") || fetchUrl.startsWith("blob:");
     if (!isDataOrBlob) {
       img.crossOrigin = "anonymous";
     }
@@ -409,7 +411,7 @@ export class ArknightsCoverPlateCache {
       entry.status = "error";
       entry.image = null;
     };
-    img.src = url;
+    img.src = fetchUrl;
     return entry;
   }
 }

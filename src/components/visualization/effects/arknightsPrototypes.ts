@@ -57,9 +57,11 @@ import {
   drawApertureMediaPlate,
   drawStyleNativeBilingualLockup,
   drawWordUnitKineticLine,
+  findUniqueHeroSpan,
   measureCached,
   resolveKineticRevealFraction,
   wrapArkLines,
+  wrapArkLinesWithUnits,
 } from "./arknightsTypography";
 import { segmentLyricFilmGraphemes } from "./lyricFilmComposition";
 
@@ -1132,12 +1134,22 @@ function renderLoneTrailTelemetry(rc: ArkPrototypeRenderContext, style: ArkArtSt
     lyricSize,
     700
   );
-  const lines = wrapArkLines(ctx, measureCache, lyricFont, node.text, rightW, 2);
   const lineH = ARK_TYPE_SCALE.T2 * 0.98;
   const hero = getHeroWord(node);
-  lines.forEach((line, idx) => {
+  const wrapped = wrapArkLinesWithUnits(
+    ctx,
+    measureCache,
+    lyricFont,
+    node.text,
+    node.wordUnits,
+    rightW,
+    2,
+    hero,
+    1.25
+  );
+  wrapped.forEach((line, idx) => {
     drawWordUnitKineticLine(rc, style, {
-      text: line,
+      text: line.text,
       heroWord: hero,
       x: rightX,
       y: -hh + 82 + idx * lineH,
@@ -1145,6 +1157,7 @@ function renderLoneTrailTelemetry(rc: ArkPrototypeRenderContext, style: ArkArtSt
       baseFontSize: lyricSize,
       align: "left",
       heroScale: 1.25,
+      lineUnits: line.units,
     });
   });
 
@@ -1154,7 +1167,7 @@ function renderLoneTrailTelemetry(rc: ArkPrototypeRenderContext, style: ArkArtSt
       style,
       node.translation,
       rightX,
-      -hh + 90 + lines.length * lineH,
+      -hh + 90 + wrapped.length * lineH,
       rightW,
       "left",
       node.index
@@ -1727,9 +1740,18 @@ function renderTopographicInkStele(rc: ArkPrototypeRenderContext, style: ArkArtS
 
   // Multi-column vertical monument inscription (CJK vertical columns; non-CJK rotated preserving spaces)
   const isCjk = isCjkDominant(node.text);
-  const heroSet = new Set(segmentLyricFilmGraphemes(hero));
   if (isCjk) {
-    const graphemes = segmentLyricFilmGraphemes(node.text.replace(/\s+/g, ""));
+    const compactText = node.text.replace(/\s+/g, "");
+    const graphemes = segmentLyricFilmGraphemes(compactText);
+    const heroSpan = findUniqueHeroSpan(compactText, hero.replace(/\s+/g, ""));
+    const heroFlags: boolean[] = [];
+    let gOff = 0;
+    for (const g of graphemes) {
+      const gEnd = gOff + g.length;
+      heroFlags.push(Boolean(heroSpan && gOff < heroSpan.end && gEnd > heroSpan.start));
+      gOff = gEnd;
+    }
+
     const maxPerCol = 9;
     const colCount = Math.max(1, Math.min(3, Math.ceil(graphemes.length / maxPerCol)));
     const perCol = Math.max(1, Math.ceil(graphemes.length / colCount));
@@ -1749,7 +1771,7 @@ function renderTopographicInkStele(rc: ArkPrototypeRenderContext, style: ArkArtS
       const gx = ((colCount - 1) * 0.5 - col) * (glyphSize * 1.56);
       const gy = -24 - (colItems - 1) * glyphStep * 0.5 + row * glyphStep;
       const ch = graphemes[i]!;
-      const isHeroChar = heroSet.has(ch);
+      const isHeroChar = heroFlags[i] ?? false;
 
       if (isHeroChar) {
         ctx.fillStyle = palette.accent;
@@ -1896,8 +1918,10 @@ function renderKineticTrackingRing(rc: ArkPrototypeRenderContext, style: ArkArtS
   ctx.font = font;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const heroSet = new Set(segmentLyricFilmGraphemes(getHeroWord(node)));
+  const ringClean = node.text.trim();
+  const ringHeroSpan = findUniqueHeroSpan(ringClean, getHeroWord(node));
   const rowH = fontSize * 1.18;
+  let ringCharOffset = 0;
 
   rows.forEach((displayChars, rIdx) => {
     const rowY = (rIdx - (rows.length - 1) * 0.5) * rowH - 12;
@@ -1910,7 +1934,15 @@ function renderKineticTrackingRing(rc: ArkPrototypeRenderContext, style: ArkArtS
 
     displayChars.forEach((ch, idx) => {
       const cx = startX + idx * charStep;
-      ctx.fillStyle = heroSet.has(ch) ? palette.accent : palette.ink;
+      const cEnd = ringCharOffset + ch.length;
+      const isHeroCh = Boolean(
+        ringHeroSpan &&
+        ch.trim().length > 0 &&
+        ringCharOffset < ringHeroSpan.end &&
+        cEnd > ringHeroSpan.start
+      );
+      ringCharOffset = cEnd;
+      ctx.fillStyle = isHeroCh ? palette.accent : palette.ink;
       ctx.fillText(ch, cx, rowY);
     });
   });

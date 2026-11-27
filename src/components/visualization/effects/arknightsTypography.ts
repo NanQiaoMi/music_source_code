@@ -30,6 +30,7 @@ import {
 } from "./arknightsTheme";
 import { layoutHandwrittenPlainText, wrapHandwrittenPhrase } from "./handwrittenLayout";
 import { segmentLyricFilmGraphemes } from "./lyricFilmComposition";
+import type { TimedLyricUnit } from "./lyricTimeline";
 
 export const ARK_LINE_WIDTHS = {
   hairline: 0.55,
@@ -101,6 +102,85 @@ export function wrapArkLines(
   return finalLines;
 }
 
+export interface ArkWrappedLineWithUnits {
+  text: string;
+  units: readonly TimedLyricUnit[];
+}
+
+export function findUniqueHeroSpan(
+  text: string,
+  heroWord: string
+): { start: number; end: number } | null {
+  const normText = text.toLowerCase();
+  const normHero = heroWord.trim().toLowerCase();
+  if (!normHero) return null;
+  const idx = normText.indexOf(normHero);
+  if (idx < 0) return null;
+  return { start: idx, end: idx + normHero.length };
+}
+
+/**
+ * Wrap text into <= `maxLines` lines while reserving hero width expansion AND slicing
+ * `wordUnits` cleanly per wrapped line so multi-line lyrics never repeat across lines.
+ */
+export function wrapArkLinesWithUnits(
+  ctx: CanvasRenderingContext2D,
+  cache: ArkTextMeasureCache,
+  font: string,
+  text: string,
+  wordUnits: readonly TimedLyricUnit[] | undefined,
+  maxWidth: number,
+  maxLines = 2,
+  heroWord = "",
+  heroScale = 1.4
+): ArkWrappedLineWithUnits[] {
+  let effectiveMaxW = maxWidth;
+  if (heroWord && heroScale > 1.05 && findUniqueHeroSpan(text, heroWord)) {
+    const heroExtraW = measureCached(ctx, cache, font, heroWord) * (heroScale - 1) * 0.9;
+    effectiveMaxW = Math.max(80, maxWidth - Math.min(maxWidth * 0.36, heroExtraW));
+  }
+
+  const lines = wrapArkLines(ctx, cache, font, text, effectiveMaxW, maxLines);
+  if (!wordUnits || wordUnits.length === 0) {
+    return lines.map((lineText) => ({ text: lineText, units: [] }));
+  }
+
+  const results: ArkWrappedLineWithUnits[] = [];
+  let unitIdx = 0;
+
+  for (let li = 0; li < lines.length; li += 1) {
+    const lineText = lines[li]!;
+    const expectedCompact = lineText.replace(/\s+/g, "");
+    const targetLen = expectedCompact.length;
+
+    if (li > 0) {
+      while (unitIdx < wordUnits.length && !wordUnits[unitIdx]!.text.trim()) {
+        unitIdx += 1;
+      }
+    }
+
+    const chunk: TimedLyricUnit[] = [];
+    let consumed = 0;
+    while (unitIdx < wordUnits.length && consumed < targetLen) {
+      const unit = wordUnits[unitIdx]!;
+      chunk.push(unit);
+      consumed += unit.text.replace(/\s+/g, "").length;
+      unitIdx += 1;
+    }
+
+    const chunkCompact = chunk
+      .map((u) => u.text)
+      .join("")
+      .replace(/\s+/g, "");
+    results.push({
+      text: lineText,
+      units: chunkCompact === expectedCompact ? chunk : [],
+    });
+  }
+
+  return results;
+}
+
 export interface ArkPrototypeRenderContext {
   ctx: CanvasRenderingContext2D;
   node: ArkCanvasNode;
@@ -168,13 +248,24 @@ interface StyledSegment {
 function resolveWordUnitProgresses(
   rc: ArkPrototypeRenderContext,
   text: string,
-  heroWord: string
+  heroWord: string,
+  lineUnits?: readonly TimedLyricUnit[]
 ): StyledSegment[] {
   const { node, lifecycle, musicTime } = rc;
   const phaseDone = lifecycle.phase === "post-departure";
-  const units = node.wordUnits;
+  const units =
+    lineUnits && lineUnits.length > 0
+      ? lineUnits
+      : node.wordUnits &&
+          node.wordUnits.length > 0 &&
+          node.wordUnits
+            .map((u) => u.text)
+            .join("")
+            .replace(/\s+/g, "") === text.replace(/\s+/g, "")
+        ? node.wordUnits
+        : undefined;
 
-  // When authentic wordUnits exist and musicTime is live, evaluate each word individually
+  // When authentic line-scoped wordUnits exist and musicTime is live, evaluate each word individually
   if (
     units &&
     units.length > 0 &&
@@ -182,33 +273,47 @@ function resolveWordUnitProgresses(
     Number.isFinite(musicTime) &&
     !phaseDone
   ) {
-    const heroNorm = heroWord.trim().toLowerCase();
+    const joined = units.map((u) => u.text).join("");
+    const span = findUniqueHeroSpan(joined, heroWord);
+    let offset = 0;
     return units.map((u) => {
+      const uStart = offset;
+      const uEnd = offset + u.text.length;
+      offset = uEnd;
       const p =
         lifecycle.phase === "pre-arrival" || lifecycle.phase === "pre-lock"
           ? 0
           : clamp((musicTime - u.start) / Math.max(0.07, u.end - u.start), 0, 1);
-      const tNorm = u.text.trim().toLowerCase();
-      const isHero =
-        heroNorm.length > 0 &&
-        (tNorm === heroNorm ||
-          (heroNorm.length >= 2 && (tNorm.includes(heroNorm) || heroNorm.includes(tNorm))));
+      const isHero = Boolean(
+        span && u.text.trim().length > 0 && uStart < span.end && uEnd > span.start
+      );
       return { text: u.text, isHero, progress: p };
     });
   }
 
-  // Fallback: split line around inline heroKeyword so inline spotlight still works seamlessly
+  // Fallback: split line around unique continuous hero span (never highlights spaces)
   const rev = phaseDone ? 1 : resolveKineticRevealFraction(node, lifecycle, musicTime);
-  const idx = heroWord ? text.indexOf(heroWord) : -1;
-  if (idx >= 0 && heroWord.length > 0) {
+  const span = findUniqueHeroSpan(text, heroWord);
+  if (span && span.end > span.start) {
     const segs: StyledSegment[] = [];
-    if (idx > 0) {
-      segs.push({ text: text.slice(0, idx), isHero: false, progress: smoothstep(0, 0.55, rev) });
+    if (span.start > 0) {
+      segs.push({
+        text: text.slice(0, span.start),
+        isHero: false,
+        progress: smoothstep(0, 0.55, rev),
+      });
     }
-    segs.push({ text: heroWord, isHero: true, progress: smoothstep(0.18, 0.78, rev) });
-    const after = text.slice(idx + heroWord.length);
-    if (after.length > 0) {
-      segs.push({ text: after, isHero: false, progress: smoothstep(0.35, 1.0, rev) });
+    segs.push({
+      text: text.slice(span.start, span.end),
+      isHero: true,
+      progress: smoothstep(0.18, 0.78, rev),
+    });
+    if (span.end < text.length) {
+      segs.push({
+        text: text.slice(span.end),
+        isHero: false,
+        progress: smoothstep(0.35, 1.0, rev),
+      });
     }
     return segs;
   }
@@ -234,6 +339,7 @@ export function drawWordUnitKineticLine(
     baseFontSize: number;
     align?: "left" | "center";
     heroScale?: number;
+    lineUnits?: readonly TimedLyricUnit[];
   }
 ): void {
   const { ctx, palette, measureCache, t12, boilFps, reducedMotion, node } = rc;
@@ -253,7 +359,7 @@ export function drawWordUnitKineticLine(
     !cjk && style.fontItalicHero
   );
 
-  const segments = resolveWordUnitProgresses(rc, options.text, options.heroWord);
+  const segments = resolveWordUnitProgresses(rc, options.text, options.heroWord, options.lineUnits);
   const measured = segments.map((seg) => {
     const font = seg.isHero ? heroFont : baseFont;
     return {

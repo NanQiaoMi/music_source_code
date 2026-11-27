@@ -26,6 +26,7 @@ import {
 export {
   type ArkActSlateInfo,
   type ArkHudOptions,
+  type ArkLyricSourceMode,
   computeLetterboxBarHeight,
   drawCinemaLetterbox,
   drawPrtsViewfinderHud,

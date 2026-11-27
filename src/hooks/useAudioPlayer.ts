@@ -1531,6 +1531,17 @@ export const useAudioPlayer = () => {
               audioUrl = createBlobUrlFromStoredMusic(storedMusic);
               currentAudioUrlRef.current = audioUrl;
               isOfflineDirectHit = true;
+              if (storedMusic.lyrics && !currentSong.lyrics) {
+                currentSong.lyrics = storedMusic.lyrics;
+                useAudioStore.getState().updateCurrentSongLyrics(storedMusic.lyrics);
+              }
+              if (
+                storedMusic.coverData &&
+                (!currentSong.cover || currentSong.cover.includes("default-cover"))
+              ) {
+                currentSong.cover = storedMusic.coverData;
+                useAudioStore.getState().updateCurrentSongCover(storedMusic.coverData);
+              }
               console.info(
                 `[useAudioPlayer] 📁 命中本地导入音频 (0ms 直读): 《${currentSong.title}》`
               );
@@ -1567,12 +1578,16 @@ export const useAudioPlayer = () => {
                   if (!currentSong.lyrics && cached.lyrics) {
                     currentSong.lyrics = cached.lyrics;
                     currentSong.translationLyrics = cached.translationLyrics;
+                    useAudioStore
+                      .getState()
+                      .updateCurrentSongLyrics(cached.lyrics, cached.translationLyrics);
                   }
                   if (
                     (!currentSong.cover || currentSong.cover === "/default-cover.svg") &&
                     cached.cover
                   ) {
                     currentSong.cover = cached.cover;
+                    useAudioStore.getState().updateCurrentSongCover(cached.cover);
                   }
                   updateLastPlayed(currentCacheKey).catch(() => {});
                   console.info(

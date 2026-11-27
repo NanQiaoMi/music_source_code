@@ -76,29 +76,36 @@ export interface LyricEditorState {
 
 function parseLRC(lrcText: string): LyricLine[] {
   const lines: LyricLine[] = [];
-  const timeRegex = /\[(\d{2}):(\d{2})\.(\d{2,3})\]/g;
+  const timeRegex = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
 
-  const lrcLines = lrcText.split("\n");
+  const lrcLines = lrcText.split(/\r?\n/);
 
-  for (const line of lrcLines) {
-    let match;
+  for (const rawLine of lrcLines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
 
-    while ((match = timeRegex.exec(line)) !== null) {
-      const minutes = parseInt(match[1]);
-      const seconds = parseInt(match[2]);
-      const milliseconds = parseInt(match[3].padEnd(3, "0"));
-      const time = minutes * 60 + seconds + milliseconds / 1000;
+    timeRegex.lastIndex = 0;
+    const matches = Array.from(trimmed.matchAll(timeRegex));
+    if (matches.length === 0) continue;
 
-      const textStart = match.index + match[0].length;
-      const text = line.slice(textStart).trim();
+    const text = trimmed.replace(timeRegex, "").trim();
+    if (!text) continue;
 
-      if (text) {
-        lines.push({
-          id: `${Date.now()}-${Math.random()}`,
-          time,
-          text,
-        });
-      }
+    for (const match of matches) {
+      const minutes = parseInt(match[1]!, 10) || 0;
+      const seconds = parseInt(match[2]!, 10) || 0;
+      const frac = match[3] ?? "";
+      let ms = 0;
+      if (frac.length === 1) ms = parseInt(frac, 10) * 100;
+      else if (frac.length === 2) ms = parseInt(frac, 10) * 10;
+      else if (frac.length >= 3) ms = parseInt(frac.slice(0, 3), 10);
+      const time = minutes * 60 + seconds + ms / 1000;
+
+      lines.push({
+        id: `${Date.now()}-${Math.random()}`,
+        time,
+        text,
+      });
     }
   }
 
