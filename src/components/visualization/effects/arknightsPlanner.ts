@@ -116,6 +116,7 @@ export interface ArkSectorWatermark {
   section: ArkSectionKind;
   rot: number;
   actIndex: number;
+  styleId: number;
 }
 
 export interface ArkPosterBounds {
@@ -652,6 +653,30 @@ function buildStyleNativeWatermark(
           : `ABYSSAL ZONE -${3800 + seqNum * 400}M`,
         subtext: `BATHYMETRY · ${sectionUpper} // ${codePrefix}-${padNode}`,
       };
+    case 8:
+      return {
+        text: enteringNewAct
+          ? `CREST ${romanAct} // KJERAG`
+          : `KARLAN PEAK · ${3800 + seqNum * 320}M`,
+        subtext: `SACRED GLACIER · ${sectionUpper} // ${codePrefix}-${padNode}`,
+      };
+    case 9:
+      return {
+        text: enteringNewAct ? `ACT ${romanAct} // VICTORIA` : `LONDINIUM · OPUS ${romanSeq}`,
+        subtext: `ROYAL OPERA · ${sectionUpper} // ${codePrefix}-${padNode}`,
+      };
+    case 10:
+      return {
+        text: enteringNewAct ? `EPOCH ${romanAct} // SAMI` : `BOREAL FROST · RUNE ${romanSeq}`,
+        subtext: `AURORA WOODCUT · ${sectionUpper} // ${codePrefix}-${padNode}`,
+      };
+    case 11:
+      return {
+        text: enteringNewAct
+          ? `ROUND ${padAct} // KAZIMIERZ`
+          : `ARENA-${padSeq} // ${sectionUpper}`,
+        subtext: `GRAND KNIGHT MAJOR · ${safeTitle} // ${codePrefix}-${padNode}`,
+      };
     case 0:
     default:
       return {
@@ -979,15 +1004,19 @@ export function buildArknightsWorldPlan(input: ArkPlanInput): ArkWorldPlan {
       ) {
         return false;
       }
-      if (p === "PORTAL_THROUGH_LETTER" && (i === drafts.length - 1 || nextIsShortLine)) {
+      if (
+        p === "PORTAL_THROUGH_LETTER" &&
+        (i === drafts.length - 1 || nextIsShortLine || forcedPortalPredecessors.has(i + 1))
+      ) {
         return false;
       }
       return true;
     });
     const candidates = filteredPool.length > 0 ? filteredPool : pool;
-    const prototype = forcedPortalPredecessors.has(i)
-      ? "PORTAL_THROUGH_LETTER"
-      : selectWeightedPrototype(candidates, act.styleId, nodeSeed);
+    const prototype: ArkNodePrototype =
+      forcedPortalPredecessors.has(i) && nodes[i - 1]?.prototype !== "PORTAL_THROUGH_LETTER"
+        ? "PORTAL_THROUGH_LETTER"
+        : selectWeightedPrototype(candidates, act.styleId, nodeSeed);
     prevPrototype = prototype;
 
     // 5b. Choose AE camera transition & enforce anti-vertigo hard limits
@@ -1224,6 +1253,7 @@ export function buildArknightsWorldPlan(input: ArkPlanInput): ArkWorldPlan {
         section: draft.section,
         rot: 0,
         actIndex: act.actIndex,
+        styleId: act.styleId,
       });
       prevSection = draft.section;
     }

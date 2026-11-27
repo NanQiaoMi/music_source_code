@@ -447,11 +447,177 @@ function resolveWordUnitProgresses(
   return [{ text, isHero: false, progress: rev }];
 }
 
+export interface KineticLineSegmentInput {
+  text: string;
+  isHero: boolean;
+  progress: number;
+}
+
+export interface KineticLineSegmentBound {
+  text: string;
+  isHero: boolean;
+  progress: number;
+  font: string;
+  segPx: number;
+  segTrack: number;
+  x: number;
+  width: number;
+  scaledPx: number;
+}
+
+export interface KineticLineLayoutResult {
+  segments: KineticLineSegmentBound[];
+  totalWidth: number;
+  fitScale: number;
+  startX: number;
+}
+
+/**
+ * Pure segment layout calculator for `drawWordUnitKineticLine`:
+ * measures every segment using its LIVE reveal tracking (`segTrack`) BEFORE positioning `x`,
+ * mathematically guaranteeing zero horizontal overlap between adjacent words at any progress ∈ [0, 1].
+ */
+export function computeKineticLineSegmentBounds(
+  ctx: CanvasRenderingContext2D,
+  cache: ArkTextMeasureCache,
+  style: ArkArtStyleSpec,
+  options: {
+    segments: readonly KineticLineSegmentInput[];
+    text: string;
+    x: number;
+    maxWidth: number;
+    baseFontSize: number;
+    align?: "left" | "center";
+    heroScale?: number;
+    reducedMotion?: boolean;
+  }
+): KineticLineLayoutResult {
+  const cjk = isCjkDominant(options.text);
+  const heroScale = options.heroScale ?? 1.42;
+  const {
+    fontWeightPrimary: baseWeight,
+    fontWeightHero: heroWeight,
+    letterSpacingEm,
+  } = resolveStyleTypographyParams(style);
+  const effectiveBaseTrack = style.id === 1 ? Math.max(0.1, letterSpacingEm) : letterSpacingEm;
+
+  const raw = options.segments.map((seg) => {
+    const segPx = options.baseFontSize * (seg.isHero ? heroScale : 1);
+    const eased = 1 - Math.pow(1 - clamp(seg.progress, 0, 1), 3);
+    const segTrack =
+      style.id === 1 && !options.reducedMotion
+        ? lerp(effectiveBaseTrack + 0.08, effectiveBaseTrack, eased)
+        : effectiveBaseTrack;
+    const font = buildArkFont(
+      cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
+      segPx,
+      seg.isHero ? heroWeight : baseWeight,
+      !cjk && style.fontItalicHero
+    );
+    const w = measureTrackedText(ctx, cache, font, seg.text, segTrack, segPx);
+    return {
+      text: seg.text,
+      isHero: seg.isHero,
+      progress: seg.progress,
+      font,
+      segPx,
+      segTrack,
+      rawW: w,
+    };
+  });
+
+  const interSegGap =
+    Math.abs(effectiveBaseTrack) > 0.015 ? effectiveBaseTrack * options.baseFontSize : 0;
+  const rawTotalW =
+    raw.reduce((acc, s) => acc + s.rawW, 0) + Math.max(0, raw.length - 1) * interSegGap;
+  const fitScale = rawTotalW > options.maxWidth ? options.maxWidth / Math.max(1, rawTotalW) : 1;
+  const totalWidth = rawTotalW * fitScale;
+  const startX = options.align === "center" ? options.x - totalWidth * 0.5 : options.x;
+
+  let cursorX = startX;
+  const segments: KineticLineSegmentBound[] = raw.map((seg, i) => {
+    const width = seg.rawW * fitScale;
+    const scaledPx = seg.segPx * fitScale;
+    const font =
+      fitScale < 0.99
+        ? buildArkFont(
+            cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
+            scaledPx,
+            seg.isHero ? heroWeight : baseWeight,
+            !cjk && style.fontItalicHero
+          )
+        : seg.font;
+    const bound: KineticLineSegmentBound = {
+      text: seg.text,
+      isHero: seg.isHero,
+      progress: seg.progress,
+      font,
+      segPx: seg.segPx,
+      segTrack: seg.segTrack,
+      x: cursorX,
+      width,
+      scaledPx,
+    };
+    if (i < raw.length - 1) {
+      cursorX += width + interSegGap * fitScale;
+    } else {
+      cursorX += width;
+    }
+    return bound;
+  });
+
+  return { segments, totalWidth, fitScale, startX };
+}
+
+function drawSeparatedKineticText(
+  ctx: CanvasRenderingContext2D,
+  cache: ArkTextMeasureCache,
+  palette: ArkPalette,
+  font: string,
+  text: string,
+  x: number,
+  y: number,
+  trackEm: number,
+  scaledPx: number,
+  fillColor: string,
+  perCharTransform?: (
+    ch: string,
+    charCenterX: number,
+    index: number,
+    total: number
+  ) => { fillStyle?: string; dy?: number } | void
+): void {
+  const prevShadowColor = ctx.shadowColor;
+  const prevShadowBlur = ctx.shadowBlur;
+  const prevShadowOx = ctx.shadowOffsetX;
+  const prevShadowOy = ctx.shadowOffsetY;
+
+  if (palette.isLight) {
+    // Crisp paper-press subtle light bevel contrast in a single fillText pass
+    ctx.shadowColor = "rgba(255, 255, 255, 0.55)";
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 1;
+  } else {
+    // Dark cinema separation shadow (immediately reset)
+    ctx.shadowColor = "rgba(0, 0, 0, 0.58)";
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 2;
+  }
+
+  ctx.fillStyle = fillColor;
+  drawTrackedText(ctx, cache, font, text, x, y, trackEm, scaledPx, "left", perCharTransform);
+  ctx.shadowColor = prevShadowColor ?? "transparent";
+  ctx.shadowBlur = prevShadowBlur ?? 0;
+  ctx.shadowOffsetX = prevShadowOx ?? 0;
+  ctx.shadowOffsetY = prevShadowOy ?? 0;
+}
+
 /**
  * Render a lyric line using true per-word `wordUnits` entrance & inline `heroKeyword` spotlight:
  * - No repetitive "big keyword above + same sentence below" duplication
- * - Each style renders its own unmistakable reveal physics (Babel redaction peel, PRTS cipher lock,
- *   Siracusa diagonal slash, Yan cinnabar seal box, Rhine Lab tracking tighten, Laterano rubric glow).
+ * - Each style renders its own unmistakable reveal physics across all 12 official styles.
  */
 export function drawWordUnitKineticLine(
   rc: ArkPrototypeRenderContext,
@@ -469,47 +635,23 @@ export function drawWordUnitKineticLine(
   }
 ): void {
   const { ctx, palette, measureCache, t12, t60, boilFps, reducedMotion, node } = rc;
-  const cjk = isCjkDominant(options.text);
-  const heroScale = options.heroScale ?? 1.42;
-  const {
-    fontWeightPrimary: baseWeight,
-    fontWeightHero: heroWeight,
-    letterSpacingEm,
-  } = resolveStyleTypographyParams(style);
-  const effectiveBaseTrack = style.id === 1 ? Math.max(0.18, letterSpacingEm) : letterSpacingEm;
-
-  const baseFont = buildArkFont(
-    cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
-    options.baseFontSize,
-    baseWeight,
-    !cjk && style.fontItalicHero
+  const rawSegments = resolveWordUnitProgresses(
+    rc,
+    options.text,
+    options.heroWord,
+    options.lineUnits
   );
-  const heroFont = buildArkFont(
-    cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
-    options.baseFontSize * heroScale,
-    heroWeight,
-    !cjk && style.fontItalicHero
-  );
-
-  const segments = resolveWordUnitProgresses(rc, options.text, options.heroWord, options.lineUnits);
-  const measured = segments.map((seg) => {
-    const font = seg.isHero ? heroFont : baseFont;
-    const segPx = options.baseFontSize * (seg.isHero ? heroScale : 1);
-    return {
-      ...seg,
-      font,
-      segPx,
-      w: measureTrackedText(ctx, measureCache, font, seg.text, effectiveBaseTrack, segPx),
-    };
+  const layout = computeKineticLineSegmentBounds(ctx, measureCache, style, {
+    segments: rawSegments,
+    text: options.text,
+    x: options.x,
+    maxWidth: options.maxWidth,
+    baseFontSize: options.baseFontSize,
+    align: options.align,
+    heroScale: options.heroScale,
+    reducedMotion,
   });
 
-  const interSegGap =
-    Math.abs(effectiveBaseTrack) > 0.015 ? effectiveBaseTrack * options.baseFontSize : 0;
-  const rawTotalW =
-    measured.reduce((acc, s) => acc + s.w, 0) + Math.max(0, measured.length - 1) * interSegGap;
-  const fitScale = rawTotalW > options.maxWidth ? options.maxWidth / Math.max(1, rawTotalW) : 1;
-  const totalW = rawTotalW * fitScale;
-  let cursorX = options.align === "center" ? options.x - totalW * 0.5 : options.x;
   const stepIdx = Math.floor(t12 * clamp(boilFps ?? 12, 1, 60));
   const baseGlobalAlpha = Number.isFinite(ctx.globalAlpha) ? ctx.globalAlpha : 1;
 
@@ -519,23 +661,16 @@ export function drawWordUnitKineticLine(
 
   let firstVisibleDrawn = false;
 
-  for (let i = 0; i < measured.length; i += 1) {
-    const seg = measured[i]!;
-    const segW = seg.w * fitScale;
-    const gapAdvance = i < measured.length - 1 ? interSegGap * fitScale : 0;
+  for (let i = 0; i < layout.segments.length; i += 1) {
+    const seg = layout.segments[i]!;
+    const cursorX = seg.x;
+    const segW = seg.width;
     const p = seg.progress;
-    const scaledPx = seg.segPx * fitScale;
-    const drawFont =
-      fitScale < 0.99
-        ? buildArkFont(
-            cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
-            scaledPx,
-            seg.isHero ? heroWeight : baseWeight,
-            !cjk && style.fontItalicHero
-          )
-        : seg.font;
+    const scaledPx = seg.scaledPx;
+    const drawFont = seg.font;
+    const segTrack = seg.segTrack;
 
-    // BBL-03 (2): Black redaction bar peels right + crimson pencil wave/loop
+    // BBL-03 (2): Black redaction bar peels right + museum-grade double crimson underline & ticks
     if (style.id === 2) {
       if (p < 0.96) {
         const barH = scaledPx * 1.08;
@@ -553,62 +688,59 @@ export function drawWordUnitKineticLine(
           options.baseFontSize * 2
         );
         ctx.clip();
-        ctx.fillStyle = seg.isHero ? palette.accent : palette.ink;
-        drawTrackedText(
+        drawSeparatedKineticText(
           ctx,
           measureCache,
+          palette,
           drawFont,
           seg.text,
           cursorX,
           options.y,
-          effectiveBaseTrack,
+          segTrack,
           scaledPx,
-          "left"
+          seg.isHero ? palette.accent : palette.ink
         );
         ctx.restore();
 
-        // Hand-drawn crimson pencil wave / loop around hero word
+        // Museum-grade double crimson underline + subtle archival corner ticks on hero word
         if (seg.isHero && p > 0.45) {
-          const loopP = smoothstep(0.45, 0.95, p);
-          const ry = options.y + scaledPx * 0.52;
+          const ruleP = smoothstep(0.45, 0.95, p);
+          const ry = options.y + scaledPx * 0.5;
           ctx.save();
           ctx.strokeStyle = palette.accent;
-          ctx.lineWidth = 2.0;
+          ctx.lineWidth = 1.8;
           ctx.beginPath();
-          ctx.moveTo(cursorX - 3, ry);
-          ctx.quadraticCurveTo(
-            cursorX + segW * 0.25 * loopP,
-            ry + 7,
-            cursorX + segW * 0.55 * loopP,
-            ry - 2
-          );
-          ctx.quadraticCurveTo(
-            cursorX + segW * 0.85 * loopP,
-            ry + 6,
-            cursorX + (segW + 4) * loopP,
-            ry - 3
-          );
-          if (loopP > 0.65) {
-            ctx.ellipse(
-              cursorX + segW * 0.5,
-              options.y,
-              segW * 0.58 * loopP,
-              scaledPx * 0.72,
-              -0.04,
-              0.2,
-              0.2 + Math.PI * 1.65 * loopP
-            );
-          }
+          ctx.moveTo(cursorX, ry);
+          ctx.lineTo(cursorX + segW * ruleP, ry);
+          ctx.stroke();
+
+          ctx.strokeStyle = hexToRgba(palette.accent, 0.72);
+          ctx.lineWidth = 0.7;
+          ctx.beginPath();
+          ctx.moveTo(cursorX, ry + 4.5);
+          ctx.lineTo(cursorX + segW * ruleP, ry + 4.5);
+          ctx.stroke();
+
+          // Subtle archival corner L-ticks
+          const tick = 5;
+          const topY = options.y - scaledPx * 0.54;
+          const botY = options.y + scaledPx * 0.58;
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(cursorX - 4, topY + tick);
+          ctx.lineTo(cursorX - 4, topY);
+          ctx.lineTo(cursorX - 4 + tick, topY);
+          ctx.moveTo(cursorX + segW + 4 - tick, botY);
+          ctx.lineTo(cursorX + segW + 4, botY);
+          ctx.lineTo(cursorX + segW + 4, botY - tick);
           ctx.stroke();
           ctx.restore();
         }
       }
-      cursorX += segW + gapAdvance;
       continue;
     }
 
     if (p <= 0.01) {
-      cursorX += segW + gapAdvance;
       continue;
     }
 
@@ -628,17 +760,17 @@ export function drawWordUnitKineticLine(
               stepIdx
             ) || seg.text
           : seg.text;
-      ctx.fillStyle = seg.isHero ? palette.accent : palette.ink;
-      drawTrackedText(
+      drawSeparatedKineticText(
         ctx,
         measureCache,
+        palette,
         drawFont,
         displayTxt,
         cursorX,
         options.y + dy,
-        effectiveBaseTrack,
+        segTrack,
         scaledPx,
-        "left"
+        seg.isHero ? palette.accent : palette.ink
       );
       if (p > 0.04 && p < 0.96 && !reducedMotion && Math.floor(t60 * 6) % 2 === 0) {
         ctx.fillStyle = palette.accent;
@@ -650,24 +782,19 @@ export function drawWordUnitKineticLine(
         );
       }
     }
-    // RL-02 (1): Celestial tracking tighten (+0.42em -> +0.18em) + crosshair glint
+    // RL-02 (1): Celestial tracking tighten using pre-measured live `segTrack` + crosshair glint
     else if (style.id === 1) {
-      const dynTrack = reducedMotion
-        ? effectiveBaseTrack
-        : lerp(0.42, Math.max(0.18, effectiveBaseTrack), eased);
-      const centerShift =
-        options.align === "center" ? -((dynTrack - effectiveBaseTrack) * scaledPx * 0.5) : 0;
-      ctx.fillStyle = seg.isHero ? palette.accent : palette.ink;
-      drawTrackedText(
+      drawSeparatedKineticText(
         ctx,
         measureCache,
+        palette,
         drawFont,
         seg.text,
-        cursorX + centerShift,
+        cursorX,
         options.y,
-        dynTrack,
+        segTrack,
         scaledPx,
-        "left"
+        seg.isHero ? palette.accent : palette.ink
       );
       if ((seg.isHero || (p > 0.22 && p < 0.92)) && !reducedMotion) {
         const glintAlpha = seg.isHero ? 0.85 : (1 - p) * 0.9;
@@ -705,63 +832,78 @@ export function drawWordUnitKineticLine(
           seg.text,
           cursorX + slapX + 4,
           options.y + slapY + 3,
-          effectiveBaseTrack,
+          segTrack,
           scaledPx,
           "left"
         );
       }
-      ctx.fillStyle = seg.isHero ? "#15171A" : palette.ink;
-      drawTrackedText(
-        ctx,
-        measureCache,
-        drawFont,
-        seg.text,
-        cursorX + slapX,
-        options.y + slapY,
-        effectiveBaseTrack,
-        scaledPx,
-        "left"
-      );
+      if (seg.isHero) {
+        ctx.fillStyle = "#15171A";
+        drawTrackedText(
+          ctx,
+          measureCache,
+          drawFont,
+          seg.text,
+          cursorX + slapX,
+          options.y + slapY,
+          segTrack,
+          scaledPx,
+          "left"
+        );
+      } else {
+        drawSeparatedKineticText(
+          ctx,
+          measureCache,
+          palette,
+          drawFont,
+          seg.text,
+          cursorX + slapX,
+          options.y + slapY,
+          segTrack,
+          scaledPx,
+          palette.ink
+        );
+      }
     }
     // SRC-04 (4): Crisp horizontal razor split-recombine reveal + subtle drop-cap cue
     else if (style.id === 4) {
       const splitOffset = reducedMotion ? 0 : (1 - eased) * 18;
       const halfH = scaledPx * 0.78;
-      ctx.fillStyle = seg.isHero ? palette.accent : palette.ink;
+      const fillCol = seg.isHero ? palette.accent : palette.ink;
 
-      // Top half shifted +splitOffset
       ctx.save();
       ctx.beginPath();
       ctx.rect(cursorX - 24, options.y - halfH, segW + 48, halfH);
       ctx.clip();
-      drawTrackedText(
+      drawSeparatedKineticText(
         ctx,
         measureCache,
+        palette,
         drawFont,
         seg.text,
         cursorX + splitOffset,
         options.y,
-        effectiveBaseTrack,
+        segTrack,
         scaledPx,
-        "left"
+        fillCol
       );
       ctx.restore();
 
-      // Bottom half shifted -splitOffset
       ctx.save();
       ctx.beginPath();
       ctx.rect(cursorX - 24, options.y, segW + 48, halfH);
       ctx.clip();
-      drawTrackedText(
+      drawSeparatedKineticText(
         ctx,
         measureCache,
+        palette,
         drawFont,
         seg.text,
         cursorX - splitOffset,
         options.y,
-        effectiveBaseTrack,
+        segTrack,
         scaledPx,
-        "left"
+        fillCol
       );
       ctx.restore();
 
@@ -806,24 +948,24 @@ export function drawWordUnitKineticLine(
           seg.text,
           cursorX,
           options.y,
-          effectiveBaseTrack,
+          segTrack,
           scaledPx,
           "left"
         );
         ctx.restore();
       }
 
-      ctx.fillStyle = seg.isHero ? "#FAF9F6" : palette.ink;
-      drawTrackedText(
+      drawSeparatedKineticText(
         ctx,
         measureCache,
+        palette,
         drawFont,
         seg.text,
         cursorX,
         options.y,
-        effectiveBaseTrack,
+        segTrack,
         scaledPx,
-        "left"
+        seg.isHero ? "#FAF9F6" : palette.ink
       );
     }
     // LTR-06 (6): Center-outward radiant gold glow + double gold stroke + cobalt rubric rule
@@ -836,7 +978,6 @@ export function drawWordUnitKineticLine(
       ctx.clip();
 
       if (seg.isHero) {
-        // Double gold stroke (light-safe radiant halo without screen/lighter)
         ctx.font = drawFont;
         ctx.textAlign = "left";
         ctx.strokeStyle = hexToRgba(palette.accent, 0.32);
@@ -847,17 +988,17 @@ export function drawWordUnitKineticLine(
         ctx.strokeText(seg.text, cursorX, options.y);
       }
 
-      ctx.fillStyle = seg.isHero ? palette.accent : palette.ink;
-      drawTrackedText(
+      drawSeparatedKineticText(
         ctx,
         measureCache,
+        palette,
         drawFont,
         seg.text,
         cursorX,
         options.y,
-        effectiveBaseTrack,
+        segTrack,
         scaledPx,
-        "left"
+        seg.isHero ? palette.accent : palette.ink
       );
       ctx.restore();
 
@@ -871,21 +1012,133 @@ export function drawWordUnitKineticLine(
         ctx.stroke();
       }
     }
-    // AEG-07 (7): Sonar wavefront sweep passing across characters (cyan edge flash settling to crisp ink)
-    else {
-      const waveX = lerp(cursorX - 24, cursorX + segW + 24, eased);
-      const baseColor = seg.isHero ? palette.accent : palette.ink;
-      ctx.fillStyle = baseColor;
-      drawTrackedText(
+    // KJR-08 (8): Chiseled glacier woodblock stamp reveal + alpine cyan hero seal frame
+    else if (style.id === 8) {
+      const revealH = scaledPx * 1.6 * eased;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(cursorX - 6, options.y + scaledPx * 0.8 - revealH, segW + 12, revealH);
+      ctx.clip();
+      drawSeparatedKineticText(
         ctx,
         measureCache,
+        palette,
         drawFont,
         seg.text,
         cursorX,
         options.y,
-        effectiveBaseTrack,
+        segTrack,
         scaledPx,
-        "left",
+        seg.isHero ? palette.accent : palette.ink
+      );
+      ctx.restore();
+
+      if (seg.isHero && p > 0.4) {
+        const boxH = scaledPx * 1.1;
+        ctx.strokeStyle = palette.accent2;
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(cursorX - 4, options.y - boxH * 0.5, segW + 8, boxH);
+      }
+    }
+    // VIC-09 (9): Gilded velvet curtain wipe + antique brass hero filigree underline
+    else if (style.id === 9) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(cursorX - 6, options.y - scaledPx, (segW + 12) * eased, scaledPx * 2);
+      ctx.clip();
+      drawSeparatedKineticText(
+        ctx,
+        measureCache,
+        palette,
+        drawFont,
+        seg.text,
+        cursorX,
+        options.y,
+        segTrack,
+        scaledPx,
+        seg.isHero ? palette.accent : palette.ink
+      );
+      ctx.restore();
+
+      if (seg.isHero) {
+        const ry = options.y + scaledPx * 0.54;
+        ctx.strokeStyle = palette.accent;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(cursorX, ry);
+        ctx.lineTo(cursorX + segW * eased, ry);
+        ctx.stroke();
+        ctx.fillStyle = palette.accent2;
+        ctx.beginPath();
+        ctx.arc(cursorX + segW * eased, ry, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // SAM-10 (10): Boreal aurora shimmer wave across graphemes (emerald -> violet -> crisp ink)
+    else if (style.id === 10) {
+      const waveX = lerp(cursorX - 28, cursorX + segW + 28, eased);
+      const baseColor = seg.isHero ? palette.accent : palette.ink;
+      drawSeparatedKineticText(
+        ctx,
+        measureCache,
+        palette,
+        drawFont,
+        seg.text,
+        cursorX,
+        options.y,
+        segTrack,
+        scaledPx,
+        baseColor,
+        (_ch, charCx, idx) => {
+          const dist = Math.abs(charCx - waveX);
+          if (!reducedMotion && p < 0.94 && dist < 44) {
+            return {
+              fillStyle: idx % 2 === 0 ? palette.accent : palette.accent2,
+              dy: Math.sin(charCx * 0.06 + t60 * 3) * 4 * (1 - p),
+            };
+          }
+          return { fillStyle: baseColor };
+        }
+      );
+    }
+    // KZM-11 (11): Knight-lance dash slap + dual neon amber/magenta velocity bars on hero
+    else if (style.id === 11) {
+      const hardSnap = smoothstep(0, 0.5, p);
+      const dashX = reducedMotion ? 0 : (1 - hardSnap) * -22;
+      if (seg.isHero && p > 0.25) {
+        ctx.fillStyle = hexToRgba(palette.accent2, 0.3);
+        ctx.fillRect(cursorX - 6 + dashX, options.y - scaledPx * 0.48, segW + 12, scaledPx * 0.96);
+        ctx.fillStyle = palette.accent;
+        ctx.fillRect(cursorX - 6 + dashX, options.y + scaledPx * 0.46, (segW + 12) * eased, 3);
+      }
+      drawSeparatedKineticText(
+        ctx,
+        measureCache,
+        palette,
+        drawFont,
+        seg.text,
+        cursorX + dashX,
+        options.y,
+        segTrack,
+        scaledPx,
+        seg.isHero ? palette.accent : palette.ink
+      );
+    }
+    // AEG-07 (7): Sonar wavefront sweep passing across characters (cyan edge flash settling to crisp ink)
+    else {
+      const waveX = lerp(cursorX - 24, cursorX + segW + 24, eased);
+      const baseColor = seg.isHero ? palette.accent : palette.ink;
+      drawSeparatedKineticText(
+        ctx,
+        measureCache,
+        palette,
+        drawFont,
+        seg.text,
+        cursorX,
+        options.y,
+        segTrack,
+        scaledPx,
+        baseColor,
         (_ch, charCx) => {
           const dist = charCx - waveX;
           if (!reducedMotion && p < 0.96 && Math.abs(dist) <= 34) {
@@ -912,7 +1165,6 @@ export function drawWordUnitKineticLine(
 
     ctx.restore();
     ctx.globalAlpha = baseGlobalAlpha;
-    cursorX += segW + gapAdvance;
   }
 
   ctx.globalAlpha = baseGlobalAlpha;
@@ -1089,8 +1341,9 @@ export function drawStyleNativeBilingualLockup(
   ctx.textAlign = align;
   ctx.textBaseline = "middle";
   const idxTag = String(nodeIndex + 1).padStart(2, "0");
+  const frameKind: string = style.frameKind;
 
-  switch (style.frameKind) {
+  switch (frameKind) {
     case "siracusa-noir": {
       ctx.font = buildArkFont("LATIN_EDITORIAL", ARK_TYPE_SCALE.T4 * 0.94, 400, true);
       ctx.strokeStyle = "rgba(9, 9, 11, 0.72)";
@@ -1176,6 +1429,34 @@ export function drawStyleNativeBilingualLockup(
       ctx.fillText(label, x, y, maxWidth);
       break;
     }
+    case "kjerag-glacier": {
+      ctx.font = buildArkFont("LATIN_EDITORIAL", ARK_TYPE_SCALE.T4 * 0.88, 500);
+      const label = `KJR · ${translation}`;
+      ctx.fillStyle = overrideColor ?? style.muted;
+      ctx.fillText(label, x, y, maxWidth);
+      break;
+    }
+    case "victoria-brass": {
+      ctx.font = buildArkFont("LATIN_EDITORIAL", ARK_TYPE_SCALE.T4 * 0.92, 600, true);
+      const label = `— ${translation} —`;
+      ctx.fillStyle = overrideColor ?? style.accent;
+      ctx.fillText(label, x, y, maxWidth);
+      break;
+    }
+    case "sami-aurora": {
+      ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T5 * 0.88, 500);
+      const label = `[AURORA.${idxTag}] ${translation}`;
+      ctx.fillStyle = overrideColor ?? hexToRgba(style.accent, 0.86);
+      ctx.fillText(label, x, y, maxWidth);
+      break;
+    }
+    case "kazimierz-arena": {
+      ctx.font = buildArkFont("LATIN_TECH", ARK_TYPE_SCALE.T5 * 0.94, 700);
+      const label = `[ARENA:${idxTag}] ${translation.toUpperCase()}`;
+      ctx.fillStyle = overrideColor ?? style.accent;
+      ctx.fillText(label, x, y, maxWidth);
+      break;
+    }
     default: {
       ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T5 * 0.9, 600);
       ctx.fillStyle = overrideColor ?? style.muted;
@@ -1200,9 +1481,10 @@ function traceApertureClip(
 ): void {
   const cx = x + w * 0.5;
   const cy = y + h * 0.5;
+  const frameKind: string = style.frameKind;
   ctx.beginPath();
 
-  switch (style.frameKind) {
+  switch (frameKind) {
     case "apollo-orbital":
     case "aegir-abyssal": {
       // Circular telescope reticle / bathyscaphe porthole
@@ -1224,6 +1506,54 @@ function traceApertureClip(
       ctx.quadraticCurveTo(x + 4, y + 6, cx, y + 2);
       ctx.quadraticCurveTo(x + w - 4, y + 6, x + w - 4, y + archR);
       ctx.lineTo(x + w - 4, y + h);
+      ctx.closePath();
+      break;
+    }
+    case "kjerag-glacier": {
+      // Alpine glacier peak crest aperture
+      const shoulderY = y + h * 0.24;
+      ctx.moveTo(x + 4, y + h);
+      ctx.lineTo(x + 4, shoulderY);
+      ctx.lineTo(cx, y + 2);
+      ctx.lineTo(x + w - 4, shoulderY);
+      ctx.lineTo(x + w - 4, y + h);
+      ctx.closePath();
+      break;
+    }
+    case "victoria-brass": {
+      // Octagonal opera medallion aperture
+      const c = Math.min(w, h) * 0.22;
+      ctx.moveTo(x + c, y);
+      ctx.lineTo(x + w - c, y);
+      ctx.lineTo(x + w, y + c);
+      ctx.lineTo(x + w, y + h - c);
+      ctx.lineTo(x + w - c, y + h);
+      ctx.lineTo(x + c, y + h);
+      ctx.lineTo(x, y + h - c);
+      ctx.lineTo(x, y + c);
+      ctx.closePath();
+      break;
+    }
+    case "sami-aurora": {
+      // Tall Nordic rune lozenge aperture
+      const pinch = w * 0.18;
+      ctx.moveTo(cx, y);
+      ctx.lineTo(x + w, y + h * 0.28);
+      ctx.lineTo(x + w - pinch * 0.35, y + h * 0.72);
+      ctx.lineTo(cx, y + h);
+      ctx.lineTo(x + pinch * 0.35, y + h * 0.72);
+      ctx.lineTo(x, y + h * 0.28);
+      ctx.closePath();
+      break;
+    }
+    case "kazimierz-arena":
+    case "siracusa-noir": {
+      // 45° skewed cinema / stadium frame
+      const skew = w * 0.1;
+      ctx.moveTo(x + skew, y);
+      ctx.lineTo(x + w, y);
+      ctx.lineTo(x + w - skew, y + h);
+      ctx.lineTo(x, y + h);
       ctx.closePath();
       break;
     }
@@ -1250,16 +1580,6 @@ function traceApertureClip(
       ctx.lineTo(x + c, y + h);
       ctx.lineTo(x, y + h - c);
       ctx.lineTo(x, y + c);
-      ctx.closePath();
-      break;
-    }
-    case "siracusa-noir": {
-      // 45° skewed cinema frame
-      const skew = w * 0.1;
-      ctx.moveTo(x + skew, y);
-      ctx.lineTo(x + w, y);
-      ctx.lineTo(x + w - skew, y + h);
-      ctx.lineTo(x, y + h);
       ctx.closePath();
       break;
     }

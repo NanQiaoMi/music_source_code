@@ -875,6 +875,298 @@ export const ARK_STYLE_POETIC_BANK: readonly (readonly ArkPoeticEntry[])[] = [
       code: "AGIR-FIN",
     },
   ],
+  // 8: KJR-08 — Kjerag Sacred Glacier Woodcut (Light)
+  [
+    {
+      text: "风雪越过喀兰圣山，钟声在冰川裂隙间回荡",
+      translation: "SNOW CROSSES KARLAN'S PEAK // BELLS RING IN GLACIER RIFTS",
+      code: "KJRG-PEAK",
+    },
+    {
+      text: "银白雪线之上，古老的祷文刻入玄冰与岩石",
+      translation: "ABOVE THE SNOWLINE, ANCIENT PRAYERS CARVE INTO ICE",
+      code: "KJRG-VOW",
+    },
+    {
+      text: "云海托起玛尼石堆，每一道风标都指向晴空",
+      translation: "CLOUD SEAS LIFT CAIRNS // PRAYER FLAGS POINT TO CLEAR SKIES",
+      code: "KJRG-FLAG",
+    },
+    {
+      text: "群山缄默守护着谷底灯火，凛冬终有归期",
+      translation: "SILENT PEAKS GUARD VALLEY HEARTHS // WINTER HAS ITS RETURN",
+      code: "KJRG-GLOW",
+    },
+    {
+      text: "木刻刀锋落于冰面，印出群峰冷峻的年轮",
+      translation: "WOODCUT BLADE MEETS ICE, PRINTING STERN MOUNTAIN RINGS",
+      code: "KJRG-WOOD",
+    },
+    {
+      text: "松枝覆雪不折，在漫长寒夜里蓄积春意",
+      translation: "SNOW-LADEN PINES BEND UNBROKEN, HOLDING SPRING INSIDE",
+      code: "KJRG-PINE",
+    },
+    {
+      text: "沿着商队的铃声攀登，雾尽处便是圣城回廊",
+      translation: "FOLLOW CARAVAN BELLS BEYOND THE MIST TO SANCTUARY HALLS",
+      code: "KJRG-BELL",
+    },
+    {
+      text: "湛蓝冰河折射天光，洗净尘世积攒的迷惘",
+      translation: "CERULEAN GLACIERS REFRACT DAYLIGHT AND CLEAR THE MIND",
+      code: "KJRG-ICE",
+    },
+    {
+      text: "高塔钟摆停驻刹那，雪花在肩头化作清泉",
+      translation: "AT THE PENDULUM'S PAUSE, SNOWFLAKES MELT TO CLEAR SPRINGS",
+      code: "KJRG-THAW",
+    },
+    {
+      text: "炉火映暖经卷，远行者在此重整行囊",
+      translation: "HEARTHFIRE WARMS THE SCRIPTURES WHERE TRAVELERS REST",
+      code: "KJRG-HRTH",
+    },
+    {
+      text: "石阶层叠直入云端，风雪吹不散彼此的誓约",
+      translation: "STONE STEPS CLIMB INTO CLOUDS // STORMS CANNOT PART THIS OATH",
+      code: "KJRG-STEP",
+    },
+    {
+      text: "当第一缕晨曦染红雪顶，山谷听见新的序曲",
+      translation: "FIRST SUNRISE TINTS THE SUMMIT // THE VALLEY HEARS OVERTURE",
+      code: "KJRG-DAWN",
+    },
+    {
+      text: "冰晶在寒风中起舞，宛如写给苍穹的版画诗",
+      translation: "ICE CRYSTALS DANCE LIKE A WOODCUT POEM FOR THE SKY",
+      code: "KJRG-POEM",
+    },
+    {
+      text: "纵使山路陡峭，只要望见圣山便不再孤单",
+      translation: "THOUGH STEEP THE PASS, NONE WALK ALONE IN SIGHT OF KARLAN",
+      code: "KJRG-PATH",
+    },
+  ],
+  // 9: VIC-09 — Victoria Londinium Brass & Velvet Opera
+  [
+    {
+      text: "黄铜齿轮咬合夜色，伦敦雾中奏响帝国的序曲",
+      translation: "BRASS GEARS BITE THE NIGHT // LONDON MIST SOUNDS THE OVERTURE",
+      code: "VICT-GEAR",
+    },
+    {
+      text: "猩红丝绒幕布垂落，烛火照亮皇冠与旧约",
+      translation: "CRIMSON VELVET DRAPES AS CANDLES LIGHT CROWN AND COVENANT",
+      code: "VICT-CRWN",
+    },
+    {
+      text: "钟楼指针掠过午夜，每声钟鸣都在重铸王座",
+      translation: "CLOCK HANDS SWEEP MIDNIGHT // EACH CHIME REFORGES THE THRONE",
+      code: "VICT-CHIM",
+    },
+    {
+      text: "蒸汽漫过石砌拱门，高塔之上仍有不屈的诗行",
+      translation: "STEAM FILLS STONE ARCHES WHILE PROUD VERSE ENDURES ABOVE",
+      code: "VICT-ARCH",
+    },
+    {
+      text: "金箔与铁锈交织成歌剧最辉煌的终幕咏叹",
+      translation: "GOLD LEAF AND IRON RUST WEAVE THE GRAND FINALE ARIA",
+      code: "VICT-ARIA",
+    },
+    {
+      text: "雨滴敲打彩色穹顶，长剑与琴弓共同起舞",
+      translation: "RAIN TAPS STAINED VAULTS // SWORDS AND VIOLIN BOWS DANCE",
+      code: "VICT-BOW",
+    },
+    {
+      text: "在伦蒂尼姆的灰烬深处，旧日荣光化作火炬",
+      translation: "FROM LONDINIUM'S ASHES, ANCIENT GLORY RISES AS A TORCH",
+      code: "VICT-TRCH",
+    },
+    {
+      text: "大管风琴低鸣震颤，唤醒沉睡百年的石狮",
+      translation: "GREAT ORGAN RUMBLES TO WAKE STONE LIONS OF A CENTURY",
+      code: "VICT-LION",
+    },
+    {
+      text: "礼服袖口的金线暗藏锋芒，优雅从不向风暴低头",
+      translation: "GOLD-THREADED CUFFS HIDE STEEL // GRACE NEVER BOWS TO GALES",
+      code: "VICT-SILK",
+    },
+    {
+      text: "剧院包厢的暗影里，棋手落子改变整座城邦",
+      translation: "IN SHADOWED OPERA BOXES, ONE MOVE RESHAPES THE REALM",
+      code: "VICT-MOVE",
+    },
+    {
+      text: "钟表匠以精密发条丈量宿命余下的秒针",
+      translation: "HOROLOGISTS MEASURE FATE'S REMAINING SECONDS IN BRASS",
+      code: "VICT-TICK",
+    },
+    {
+      text: "火光映红泰晤士河雾，号角吹散沉重的阴霾",
+      translation: "FLAME PAINTS RIVER FOG // BRASS HORNS SCATTER THE GLOOM",
+      code: "VICT-HORN",
+    },
+    {
+      text: "每一座高炉都是帝国的心跳，轰鸣不曾停歇",
+      translation: "EVERY BLAST FURNACE BEATS LIKE AN EMPIRE'S TIRELESS HEART",
+      code: "VICT-BEAT",
+    },
+    {
+      text: "幕终掌声散尽之后，唯有真挚誓言留在舞台",
+      translation: "AFTER APPLAUSE FADES, ONLY TRUE VOWS REMAIN ON STAGE",
+      code: "VICT-FIN",
+    },
+  ],
+  // 10: SAM-10 — Sami Boreal Aurora Woodcut
+  [
+    {
+      text: "极光在萨米冻原铺展，翡翠绸带切开永夜天幕",
+      translation: "AURORA UNFOLDS OVER SAMI TUNDRA // EMERALD SILK PARTS NIGHT",
+      code: "SAMI-AUR",
+    },
+    {
+      text: "冰原深处传来古木的低吟，雪地铭刻星辰符文",
+      translation: "ANCIENT TIMBER HUMS BELOW SNOW // STAR RUNES ETCH THE FROST",
+      code: "SAMI-RUNE",
+    },
+    {
+      text: "驯鹿踏过冻土微光，把迷途的回声带回篝火旁",
+      translation: "REINDEER TREAD LUMINOUS FROST, BRINGING ECHOES TO THE FIRE",
+      code: "SAMI-FIRE",
+    },
+    {
+      text: "紫罗兰色的长夜里，冰晶折射出远古的预言",
+      translation: "IN VIOLET NIGHT, ICE CRYSTALS REFRACT FORGOTTEN PROPHECY",
+      code: "SAMI-ICE",
+    },
+    {
+      text: "风穿过无尽白桦林梢，沙沙声是萨满的低语",
+      translation: "WIND THROUGH ENDLESS BIRCH CROWN WHISPERS AN OLD CHANT",
+      code: "SAMI-WIND",
+    },
+    {
+      text: "雪祭司高举骨杖，在虚无边缘点亮指引的星",
+      translation: "SNOWPRIESTS RAISE BONE STAVES TO LIGHT STARS AT THE VOID",
+      code: "SAMI-STAR",
+    },
+    {
+      text: "每一次呼吸都凝成白霜，却熄不灭胸膛里的歌",
+      translation: "BREATH FREEZES TO RIME, YET NEVER STILLS THE SONG WITHIN",
+      code: "SAMI-SONG",
+    },
+    {
+      text: "极夜边界之外的雾霭，正在被碧绿极光缓缓驱散",
+      translation: "MIST BEYOND THE POLAR EDGE PARTS BEFORE JADE AURORA",
+      code: "SAMI-MIST",
+    },
+    {
+      text: "冰河裂纹宛如大地的脉络，静候春天重新搏动",
+      translation: "GLACIAL FRACTURES TRACE EARTH'S VEINS AWAITING SPRING",
+      code: "SAMI-VEIN",
+    },
+    {
+      text: "森林记得每个旅人的足迹，即便风雪将其掩埋",
+      translation: "THE FOREST REMEMBERS EVERY STEP BENEATH BLIZZARD DRIFTS",
+      code: "SAMI-STEP",
+    },
+    {
+      text: "木雕面具凝视无垠冰海，聆听天地原初的节拍",
+      translation: "CARVED MASKS WATCH ICE SEAS, LISTENING TO PRIMAL TEMPO",
+      code: "SAMI-MASK",
+    },
+    {
+      text: "绿色光浪与星尘交融，为寒夜织就温暖的披风",
+      translation: "EMERALD WAVES AND STARDUST WEAVE A CLOAK FOR COLD NIGHTS",
+      code: "SAMI-WAVE",
+    },
+    {
+      text: "北境的号角穿越冰壁，唤醒沉睡千年的守望者",
+      translation: "NORTHERN HORNS PIERCE ICE WALLS TO WAKE ANCIENT WATCHERS",
+      code: "SAMI-HORN",
+    },
+    {
+      text: "直到天际泛起极昼微光，萨米的诗行仍在流传",
+      translation: "TILL POLAR DAYLIGHT BREAKS, SAMI'S VERSES ECHO ON",
+      code: "SAMI-DAWN",
+    },
+  ],
+  // 11: KZM-11 — Kazimierz Grand Knight Arena
+  [
+    {
+      text: "十万道聚光灯刺破夜空，骑士之名在霓虹中闪烁",
+      translation: "A HUNDRED THOUSAND SPOTLIGHTS PIERCE NIGHT // KNIGHTHOOD SHINES",
+      code: "KZMR-SPOT",
+    },
+    {
+      text: "大竞技场的欢呼化作音浪，金甲与电弧同台竞技",
+      translation: "ARENA ROARS TURN TO SOUNDWAVES // GOLD ARMOR MEETS ARC",
+      code: "KZMR-ROAR",
+    },
+    {
+      text: "战枪指向霓虹天顶，荣誉从不由赞助商定义",
+      translation: "LANCES AIM AT NEON SKIES // HONOR IS NEVER BOUGHT OR SOLD",
+      code: "KZMR-LNCE",
+    },
+    {
+      text: "赛场记分牌疯狂跳动，而真正的心跳早已超越秒表",
+      translation: "SCOREBOARDS RACE WHILE TRUE HEARTBEATS OUTRUN THE CLOCK",
+      code: "KZMR-CLCK",
+    },
+    {
+      text: "冲锋的残影划破赛场，每一次突刺都是生死豪赌",
+      translation: "AFTERIMAGES SLASH THE TURF // EVERY CHARGE IS ALL OR NOTHING",
+      code: "KZMR-DASH",
+    },
+    {
+      text: "镁光灯之外的暗巷，无名骑士依然擦拭旧徽章",
+      translation: "BEYOND ARENA LIGHTS, NAMELESS KNIGHTS POLISH OLD CRESTS",
+      code: "KZMR-CRST",
+    },
+    {
+      text: "琥珀金与品红流光交错，大骑士领今夜无人入眠",
+      translation: "AMBER GOLD AND MAGENTA CROSS // GRAND KNIGHTHOOD SLEEPS NOT",
+      code: "KZMR-NEON",
+    },
+    {
+      text: "铁蹄踏碎虚假的剧本，以真实战意回应全场目光",
+      translation: "HOOVES SHATTER RIGGED SCRIPTS WITH UNBROKEN COMBAT WILL",
+      code: "KZMR-WILL",
+    },
+    {
+      text: "当终场倒计时归零，高举的双刃点燃整座城市",
+      translation: "AT ZERO COUNTDOWN, RAISED BLADES IGNITE THE ENTIRE CITY",
+      code: "KZMR-BLDE",
+    },
+    {
+      text: "广告牌下沉默的少年，正把微光握成未来的黎明",
+      translation: "SILENT YOUTH BENEATH BILLBOARDS HOLDS TOMORROW'S DAWN",
+      code: "KZMR-DAWN",
+    },
+    {
+      text: "箭矢破风而来，在慢镜头里切开命运的帷幕",
+      translation: "ARROWS CLEAVE THE WIND, PARTING FATE IN SLOW MOTION",
+      code: "KZMR-ARRW",
+    },
+    {
+      text: "没有退场的骑士，只有不断刷新的最高纪录",
+      translation: "NO KNIGHT EXITS HERE // ONLY RECORDS BROKEN ANEW",
+      code: "KZMR-RCRD",
+    },
+    {
+      text: "赛场熄灯之前，再为自己的信念冲刺最后一回合",
+      translation: "BEFORE ARENA LIGHTS DIM, CHARGE ONE FINAL ROUND FOR FAITH",
+      code: "KZMR-RNDS",
+    },
+    {
+      text: "破晓降临大骑士领，凯旋的旋律响彻每条长街",
+      translation: "DAWN BREAKS OVER KAZIMIERZ // TRIUMPH RINGS EVERY STREET",
+      code: "KZMR-VICT",
+    },
+  ],
 ] as const;
 
 // ---------------------------------------------------------------------------

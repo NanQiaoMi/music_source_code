@@ -432,6 +432,177 @@ function applyPlaneTransform(
 // Depth Plane & Full-Style Scene Renderers (Reusable for Dual-Clip W1/W2/W5–W8 Cuts!)
 // ---------------------------------------------------------------------------
 
+function renderCinematicAtmosphere(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  style: ArkArtStyleSpec,
+  cam: ArkCameraState,
+  audioFrame: ArkAudioFrame,
+  t60: number
+): void {
+  const cx = width * 0.5 + clamp(-cam.x * 0.015, -width * 0.14, width * 0.14);
+  const cy = height * 0.5 + clamp(-cam.y * 0.015, -height * 0.14, height * 0.14);
+  const maxR = Math.hypot(width, height) * 0.65;
+  const pulse = 1 + audioFrame.subBass * 0.08 + audioFrame.beatPulse * 0.04;
+  const frameKind: string = style.frameKind;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 1;
+
+  if (style.isLight) {
+    // Strictly light-safe source-over radial paper/sky luminescence (ZERO screen/lighter!)
+    const lightBase = ctx.createRadialGradient(cx, cy * 0.85, 0, width * 0.5, height * 0.5, maxR);
+    if (frameKind === "kjerag-glacier") {
+      lightBase.addColorStop(0, "rgba(244, 249, 255, 0.54)");
+      lightBase.addColorStop(0.65, "rgba(210, 224, 238, 0.22)");
+      lightBase.addColorStop(1, "rgba(162, 188, 212, 0.24)");
+    } else if (frameKind === "laterano-liturgical") {
+      lightBase.addColorStop(0, "rgba(255, 250, 236, 0.56)");
+      lightBase.addColorStop(0.65, "rgba(236, 224, 198, 0.24)");
+      lightBase.addColorStop(1, "rgba(206, 186, 148, 0.24)");
+    } else {
+      lightBase.addColorStop(0, "rgba(252, 248, 238, 0.50)");
+      lightBase.addColorStop(0.68, "rgba(224, 216, 198, 0.22)");
+      lightBase.addColorStop(1, "rgba(190, 178, 156, 0.24)");
+    }
+    ctx.fillStyle = lightBase;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+    return;
+  }
+
+  switch (frameKind) {
+    case "apollo-orbital": {
+      // Deep-space cyan upper-left bloom + warm amber lower-right orbital horizon arc
+      const g1 = ctx.createRadialGradient(
+        width * 0.24,
+        height * 0.2,
+        0,
+        width * 0.24,
+        height * 0.2,
+        maxR * 0.72 * pulse
+      );
+      g1.addColorStop(0, hexToRgba(style.accent, 0.14));
+      g1.addColorStop(0.55, hexToRgba(style.surface, 0.28));
+      g1.addColorStop(1, hexToRgba(style.bg, 0));
+      ctx.fillStyle = g1;
+      ctx.fillRect(0, 0, width, height);
+
+      const g2 = ctx.createRadialGradient(
+        width * 0.82,
+        height * 0.9,
+        0,
+        width * 0.82,
+        height * 0.9,
+        maxR * 0.65
+      );
+      g2.addColorStop(0, hexToRgba(style.accent2, 0.14));
+      g2.addColorStop(1, hexToRgba(style.bg, 0));
+      ctx.fillStyle = g2;
+      ctx.fillRect(0, 0, width, height);
+      break;
+    }
+
+    case "aegir-abyssal": {
+      // Underwater bioluminescent descending light cone + deep abyssal trench gradient
+      const cone = ctx.createRadialGradient(
+        width * 0.5 + Math.sin(t60 * 0.22) * width * 0.08,
+        -height * 0.08,
+        10,
+        width * 0.5,
+        height * 0.45,
+        maxR * 0.82 * pulse
+      );
+      cone.addColorStop(0, hexToRgba(style.accent, 0.16));
+      cone.addColorStop(0.5, hexToRgba("#0D2B3E", 0.35));
+      cone.addColorStop(1, hexToRgba("#02080E", 0.45));
+      ctx.fillStyle = cone;
+      ctx.fillRect(0, 0, width, height);
+      break;
+    }
+
+    case "siracusa-noir": {
+      const g = ctx.createRadialGradient(cx * 0.9, cy * 0.85, 0, cx, cy, maxR * 0.88);
+      g.addColorStop(0, hexToRgba(style.surface, 0.42));
+      g.addColorStop(0.6, hexToRgba(style.accent, 0.075));
+      g.addColorStop(1, hexToRgba("#040406", 0.48));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, width, height);
+      break;
+    }
+
+    case "yan-cartography": {
+      const g = ctx.createRadialGradient(cx, cy * 0.92, 0, width * 0.5, height * 0.5, maxR * 0.85);
+      g.addColorStop(0, hexToRgba(style.accent2, 0.095));
+      g.addColorStop(0.55, hexToRgba(style.surface, 0.36));
+      g.addColorStop(1, hexToRgba("#0A0F0D", 0.42));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, width, height);
+      break;
+    }
+
+    case "victoria-brass": {
+      const g = ctx.createRadialGradient(
+        width * 0.5,
+        height * 0.86,
+        0,
+        width * 0.5,
+        height * 0.5,
+        maxR * 0.9
+      );
+      g.addColorStop(0, hexToRgba(style.accent, 0.12 * pulse));
+      g.addColorStop(0.5, hexToRgba(style.accent2, 0.09));
+      g.addColorStop(1, hexToRgba("#090305", 0.45));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, width, height);
+      break;
+    }
+
+    case "sami-aurora": {
+      const g = ctx.createLinearGradient(0, 0, width, height);
+      g.addColorStop(0, hexToRgba(style.accent, 0.14));
+      g.addColorStop(0.45, hexToRgba(style.accent2, 0.1));
+      g.addColorStop(1, hexToRgba("#040A0B", 0.42));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, width, height);
+      break;
+    }
+
+    case "kazimierz-arena": {
+      const g = ctx.createRadialGradient(
+        width * 0.5,
+        height * 0.18,
+        0,
+        width * 0.5,
+        height * 0.5,
+        maxR * 0.88 * pulse
+      );
+      g.addColorStop(0, hexToRgba(style.accent, 0.14));
+      g.addColorStop(0.55, hexToRgba(style.accent2, 0.09));
+      g.addColorStop(1, hexToRgba("#06040C", 0.45));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, width, height);
+      break;
+    }
+
+    case "endfield-industrial":
+    case "prts-tactical":
+    default: {
+      const g = ctx.createRadialGradient(cx, cy, 0, width * 0.5, height * 0.5, maxR * 0.86);
+      g.addColorStop(0, hexToRgba(style.surface, 0.48));
+      g.addColorStop(0.65, hexToRgba(style.accent2, 0.055));
+      g.addColorStop(1, hexToRgba("#07090B", 0.42));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, width, height);
+      break;
+    }
+  }
+
+  ctx.restore();
+}
+
 function renderMacroPosterSkeleton(
   ctx: CanvasRenderingContext2D,
   plan: ArkWorldPlan,
@@ -442,10 +613,11 @@ function renderMacroPosterSkeleton(
 ): void {
   const { bounds, chorusHub, edges } = plan;
   const density = clamp(blueprintDensity, 0.2, 1.5);
+  const farArch: string = style.farArchitecture;
 
   ctx.save();
 
-  switch (style.farArchitecture) {
+  switch (farArch) {
     case "orbital-rings": {
       // RL-02: Hohmann twin-ellipse ephemeris hub + ecliptic meridian axis
       ctx.strokeStyle = hexToRgba(style.muted, 0.16 * density);
@@ -687,6 +859,115 @@ function renderMacroPosterSkeleton(
       break;
     }
 
+    case "glacier-peaks": {
+      // KJR-08: Alpine ridge contour baseline + faceted Karlan glacier prism hub
+      ctx.strokeStyle = hexToRgba(style.accent, 0.28 * density);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(bounds.minX - 500, chorusHub.y);
+      ctx.lineTo(bounds.maxX + 500, chorusHub.y);
+      ctx.stroke();
+
+      // Faceted diamond crystal + outer glacial triangle peaks
+      ctx.strokeStyle = hexToRgba(style.ink, 0.24);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(chorusHub.x, chorusHub.y - chorusHub.radius * 1.15);
+      ctx.lineTo(chorusHub.x + chorusHub.radius * 0.95, chorusHub.y + chorusHub.radius * 0.65);
+      ctx.lineTo(chorusHub.x - chorusHub.radius * 0.95, chorusHub.y + chorusHub.radius * 0.65);
+      ctx.closePath();
+      ctx.stroke();
+
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.26);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(chorusHub.x, chorusHub.y, chorusHub.radius * 0.52, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
+
+    case "clockwork-cathedral": {
+      // VIC-09: Victorian brass escapement hub + 12 Roman-hour radial ticks
+      ctx.strokeStyle = hexToRgba(style.accent, 0.24 * density);
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(chorusHub.x, bounds.minY - 500);
+      ctx.lineTo(chorusHub.x, bounds.maxY + 500);
+      ctx.moveTo(bounds.minX - 500, chorusHub.y);
+      ctx.lineTo(bounds.maxX + 500, chorusHub.y);
+      ctx.stroke();
+
+      ctx.strokeStyle = hexToRgba(style.accent, 0.34);
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(chorusHub.x, chorusHub.y, chorusHub.radius * 0.98, 0, Math.PI * 2);
+      ctx.arc(chorusHub.x, chorusHub.y, chorusHub.radius * 0.64, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.beginPath();
+      for (let i = 0; i < 12; i += 1) {
+        const a = (i / 12) * Math.PI * 2 + t60 * 0.04;
+        ctx.moveTo(
+          chorusHub.x + Math.cos(a) * chorusHub.radius * 0.64,
+          chorusHub.y + Math.sin(a) * chorusHub.radius * 0.64
+        );
+        ctx.lineTo(
+          chorusHub.x + Math.cos(a) * chorusHub.radius * 1.1,
+          chorusHub.y + Math.sin(a) * chorusHub.radius * 1.1
+        );
+      }
+      ctx.stroke();
+      break;
+    }
+
+    case "boreal-aurora": {
+      // SAM-10: Flowing geomagnetic aurora wave ribbon + carved Sami octagonal rune hub
+      ctx.strokeStyle = hexToRgba(style.accent, 0.26 * density);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let x = bounds.minX - 400; x <= bounds.maxX + 400; x += 120) {
+        const py = chorusHub.y + Math.sin(x * 0.002 + t60 * 0.25) * 85;
+        if (x === bounds.minX - 400) ctx.moveTo(x, py);
+        else ctx.lineTo(x, py);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.3);
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i += 1) {
+        const a = (i / 8) * Math.PI * 2;
+        const px = chorusHub.x + Math.cos(a) * chorusHub.radius * 0.92;
+        const py = chorusHub.y + Math.sin(a) * chorusHub.radius * 0.92;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      break;
+    }
+
+    case "arena-beams": {
+      // KZM-11: Crossing stadium spotlight axes + octagonal tournament ring
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.22 * density);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(bounds.minX - 500, bounds.minY - 500);
+      ctx.lineTo(bounds.maxX + 500, bounds.maxY + 500);
+      ctx.moveTo(bounds.minX - 500, bounds.maxY + 500);
+      ctx.lineTo(bounds.maxX + 500, bounds.minY - 500);
+      ctx.stroke();
+
+      ctx.strokeStyle = hexToRgba(style.accent, 0.36);
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(chorusHub.x, chorusHub.y, chorusHub.radius * 1.05, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = hexToRgba(style.accent2, 0.26);
+      ctx.fillRect(chorusHub.x - 14, chorusHub.y - 14, 28, 28);
+      break;
+    }
+
     case "octahedron":
     default: {
       // PRTS-01: Originium radar + cross axes
@@ -785,6 +1066,7 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
     ctx.fillRect(0, 0, width, height);
     ctx.restore();
   }
+  renderCinematicAtmosphere(ctx, width, height, style, cam, audioFrame, t60);
 
   // Plane 0: Camera-Anchored Far Architectural Space (z = +1100 * depthStrength)
   const farProj = projectPinholePlane(cam.zoom, 1100 * depthStrength);

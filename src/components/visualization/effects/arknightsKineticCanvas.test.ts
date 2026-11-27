@@ -5,6 +5,7 @@ import { ArkAudioTelemetry } from "./arknightsAudio";
 import { ARK_FLAGSHIP_PROTOTYPES, renderFlagshipPrototype } from "./arknightsFlagshipPrototypes";
 import { renderCameraAnchoredFarPlane, renderStyleMidPlane } from "./arknightsStyleArtwork";
 import {
+  computeKineticLineSegmentBounds,
   drawApertureMediaPlate,
   drawTypeAsMaskCutout,
   drawWordUnitKineticLine,
@@ -33,7 +34,7 @@ import {
   proj3D,
   projectPinholePlane,
 } from "./arknightsGraphics";
-import { computeLetterboxBarHeight } from "./arknightsHudAndPostFx";
+import { computeLetterboxBarHeight, drawCinemaLetterbox } from "./arknightsHudAndPostFx";
 import {
   ARK_STYLE_MODE_NAMES,
   ARK_THEME_NAMES,
@@ -278,10 +279,10 @@ afterEach(() => {
 
 describe("Arknights theme, typography & font epoch", () => {
   it("defines 8 dark/light-safe themes preserving legacy 0..3 exact specs + SRC-04/YAN-05/LTR-06/AEG-07 and 8:1 T1:T6 ratio", () => {
-    expect(ARK_PALETTES).toHaveLength(8);
-    expect(ARK_ART_STYLES).toHaveLength(8);
-    expect(ARK_THEME_NAMES).toHaveLength(8);
-    expect(ARK_STYLE_MODE_NAMES).toHaveLength(9);
+    expect(ARK_PALETTES).toHaveLength(12);
+    expect(ARK_ART_STYLES).toHaveLength(12);
+    expect(ARK_THEME_NAMES).toHaveLength(12);
+    expect(ARK_STYLE_MODE_NAMES).toHaveLength(13);
     expect(resolveArkPalette(0)).toMatchObject({
       code: "PRTS-01",
       isLight: false,
@@ -298,7 +299,7 @@ describe("Arknights theme, typography & font epoch", () => {
       code: "BBL-03",
       isLight: true,
       bg: "#E8E4DA",
-      accent: "#B8292F",
+      accent: "#A82026",
     });
     expect(resolveArkPalette(3)).toMatchObject({
       code: "EF-04",
@@ -1105,7 +1106,7 @@ describe("V2 Multi-Act Style Director, Dual-Clip Transitions & Polarity Safety",
 
     expect(schedule.lockedStyleId).toBeNull();
     expect(schedule.acts.length).toBeGreaterThanOrEqual(4);
-    expect(schedule.acts.length).toBeLessThanOrEqual(6);
+    expect(schedule.acts.length).toBeLessThanOrEqual(10);
 
     const flipTimes: number[] = [];
     for (let i = 1; i < schedule.acts.length; i += 1) {
@@ -1138,7 +1139,7 @@ describe("V2 Multi-Act Style Director, Dual-Clip Transitions & Polarity Safety",
       styleMode: 0,
     });
     expect(shortSchedule.acts.length).toBeGreaterThanOrEqual(2);
-    expect(shortSchedule.acts.length).toBeLessThanOrEqual(3);
+    expect(shortSchedule.acts.length).toBeLessThanOrEqual(5);
 
     // Backward compatibility: styleMode undefined + colorScheme = 2 locks Babel; styleMode = 5 locks Siracusa
     expect(resolveStyleDirectorMode(undefined, 2)).toEqual({
@@ -1307,10 +1308,11 @@ describe("V2 Four-Layer Lyrics Engine, Async Refill, CORS Cover Plate & 13 Proto
     expect(extractHeroKeyword("Through the Originium storm we seek dawn")).toBe("Originium");
 
     // 8 styles × 20 poetic entries = 160 curated entries
-    expect(ARK_STYLE_POETIC_BANK).toHaveLength(8);
-    for (const bank of ARK_STYLE_POETIC_BANK) {
-      expect(bank).toHaveLength(20);
-    }
+    expect(ARK_STYLE_POETIC_BANK).toHaveLength(12);
+    ARK_STYLE_POETIC_BANK.forEach((bank, idx) => {
+      if (idx < 8) expect(bank).toHaveLength(20);
+      else expect(bank.length).toBeGreaterThanOrEqual(12);
+    });
   });
 
   it("prioritizes useLyricsCoverStore, replaces INTERLUDE // SIGNAL BRIDGE with Refrain Echo, and fuses valid liner notes", () => {
@@ -1569,7 +1571,7 @@ describe("V3 8-Medium Official MV Craftsmanship, Flagships & Camera-Anchored Pla
       isLight: false,
       frameKind: "aegir-abyssal",
     });
-    expect(new Set(ARK_ART_STYLES.map((s) => s.frameKind)).size).toBe(8);
+    expect(new Set(ARK_ART_STYLES.map((s) => s.frameKind)).size).toBe(12);
 
     for (let styleMode = 1; styleMode <= 8; styleMode += 1) {
       const { effectCtx, recorded } = createEffectCtx({
@@ -1651,7 +1653,7 @@ describe("V3 8-Medium Official MV Craftsmanship, Flagships & Camera-Anchored Pla
     for (let t = 5; t < 150; t += 15) {
       const frame = evaluateStyleTransition(schedule, t, false);
       expect(frame.effectiveStyle.id).toBeGreaterThanOrEqual(0);
-      expect(frame.effectiveStyle.id).toBeLessThan(8);
+      expect(frame.effectiveStyle.id).toBeLessThan(12);
     }
   });
 
@@ -2083,8 +2085,8 @@ describe("V4 Visual Elevation — Distinct Media, Native Prototypes, HUD Hygiene
       new Set(["film-grain", "cotton-paper", "xuan-paper", "gilded-vellum", "caustic-etch"])
     );
 
-    expect(resolveArkArtStyle(1).fontWeightPrimary).toBe(300);
-    expect(resolveArkArtStyle(1).letterSpacingEm).toBe(0.22);
+    expect(resolveArkArtStyle(1).fontWeightPrimary).toBe(500);
+    expect(resolveArkArtStyle(1).letterSpacingEm).toBe(0.1);
     expect(resolveArkArtStyle(3).fontWeightPrimary).toBe(900);
     expect(resolveArkArtStyle(4).fontWeightPrimary).toBe(300);
     expect(resolveArkArtStyle(6).fontWeightPrimary).toBe(600);
@@ -2153,7 +2155,7 @@ describe("V4 Visual Elevation — Distinct Media, Native Prototypes, HUD Hygiene
       ["AEGIR_ABYSSAL_CHART", "KINETIC_TRACKING_RING", "TOPOGRAPHIC_INK_STELE"],
     ];
 
-    ARK_ART_STYLES.forEach((style, idx) => {
+    ARK_ART_STYLES.slice(0, 8).forEach((style, idx) => {
       const entries = Object.entries(style.prototypeWeights);
       const totalWeight = entries.reduce((sum, [, w]) => sum + w, 0);
       const nativeSet = new Set(flagshipAndNativeByStyle[idx] ?? []);
@@ -2166,12 +2168,20 @@ describe("V4 Visual Elevation — Distinct Media, Native Prototypes, HUD Hygiene
 
     expect(resolveArkArtStyle(4).prototypeWeights.POLARITY_SLAM ?? 0).toBe(0);
     expect(resolveArkArtStyle(7).prototypeWeights.LONE_TRAIL_TELEMETRY ?? 0).toBe(0);
+
+    // V5 styles (8..11): portal share stays a small accent, and at least 3 distinct prototypes
+    ARK_ART_STYLES.slice(8).forEach((style) => {
+      const entries = Object.entries(style.prototypeWeights);
+      const total = entries.reduce((sum, [, w]) => sum + w, 0);
+      expect(entries.length).toBeGreaterThanOrEqual(3);
+      expect((style.prototypeWeights.PORTAL_THROUGH_LETTER ?? 0) / total).toBeLessThanOrEqual(0.12);
+    });
   });
 
   it("renders zero internal prototype enum names on HUD and keeps LTR-06 & BBL-03 light-safe with zero setTransform calls", () => {
     const allEnumNames = ALL_ARK_PROTOTYPES as readonly string[];
 
-    for (let styleMode = 1; styleMode <= 8; styleMode += 1) {
+    for (let styleMode = 1; styleMode <= 12; styleMode += 1) {
       const { effectCtx, recorded } = createEffectCtx({
         time: 2400 + styleMode * 150,
         params: {
@@ -2202,7 +2212,7 @@ describe("V4 Visual Elevation — Distinct Media, Native Prototypes, HUD Hygiene
   });
 
   it("renders non-PCB styled traces, all 5 material texture overlays, and all 8 style-native PORTAL_THROUGH_LETTER portals cleanly", () => {
-    const traceKinds = [1, 2, 4, 5, 6, 7] as const; // RL-02 orbital-arc, BBL-03 red-ink-rule, SRC-04 noir-hairline, YAN-05 survey-elevation, LTR-06 gilded-ray, AEG-07 bathymetry-line
+    const traceKinds = [1, 2, 4, 5, 6, 7, 8, 9, 10, 11] as const; // RL-02 orbital-arc, BBL-03 red-ink-rule, SRC-04 noir-hairline, YAN-05 survey-elevation, LTR-06 gilded-ray, AEG-07 bathymetry-line
     for (const styleId of traceKinds) {
       const style = resolveArkArtStyle(styleId);
       const { ctx } = createRecordedMockCtx(1280, 720);
@@ -2249,7 +2259,7 @@ describe("V4 Visual Elevation — Distinct Media, Native Prototypes, HUD Hygiene
 
     const cache = createArkTextMeasureCache(getArkFontEpoch());
     const audio = new ArkAudioTelemetry().update(new Uint8Array(128).fill(110), 1 / 60, 2.0, true);
-    for (let styleId = 0; styleId < 8; styleId += 1) {
+    for (let styleId = 0; styleId < 12; styleId += 1) {
       const style = resolveArkArtStyle(styleId);
       const portalRec = createRecordedMockCtx(1280, 720);
       const portalNode: ArkCanvasNode = {
@@ -2297,6 +2307,230 @@ describe("V4 Visual Elevation — Distinct Media, Native Prototypes, HUD Hygiene
         })
       ).not.toThrow();
       expect(portalRec.fillTexts.some((t) => t.includes("PORTAL APERTURE"))).toBe(false);
+    }
+  });
+});
+
+describe("V5 Cinema-Grade Polish & 12-Style Official MV Upgrade", () => {
+  it("registers 12 official styles (0..11) with preserved legacy identities and 4 new V5 media", () => {
+    expect(ARK_ART_STYLES.map((s) => s.id)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(ARK_ART_STYLES.slice(0, 8).map((s) => s.code)).toEqual([
+      "PRTS-01",
+      "RL-02",
+      "BBL-03",
+      "EF-04",
+      "SRC-04",
+      "YAN-05",
+      "LTR-06",
+      "AEG-07",
+    ]);
+    expect(resolveArkArtStyle(8)).toMatchObject({
+      code: "KJR-08",
+      isLight: true,
+      frameKind: "kjerag-glacier",
+      bg: "#DCE5EE",
+    });
+    expect(resolveArkArtStyle(9)).toMatchObject({
+      code: "VIC-09",
+      isLight: false,
+      frameKind: "victoria-brass",
+    });
+    expect(resolveArkArtStyle(10)).toMatchObject({
+      code: "SAM-10",
+      isLight: false,
+      frameKind: "sami-aurora",
+    });
+    expect(resolveArkArtStyle(11)).toMatchObject({
+      code: "KZM-11",
+      isLight: false,
+      frameKind: "kazimierz-arena",
+    });
+    expect(new Set(ARK_ART_STYLES.map((s) => s.traceStyle)).size).toBe(12);
+
+    // V5 blue/paper scene typography fixes
+    expect(resolveArkArtStyle(1)).toMatchObject({ fontWeightPrimary: 500, letterSpacingEm: 0.1 });
+    expect(resolveArkArtStyle(7)).toMatchObject({ fontWeightPrimary: 500, letterSpacingEm: 0.08 });
+    expect(resolveArkArtStyle(2)).toMatchObject({
+      ink: "#191613",
+      accent: "#A82026",
+      fontWeightPrimary: 600,
+      fontItalicHero: false,
+    });
+    expect(resolveArkArtStyle(6)).toMatchObject({
+      accent: "#B57C18",
+      fontPrimaryLatin: "LATIN_MONUMENTAL",
+      fontItalicHero: false,
+    });
+  });
+
+  it("plans >= 6 unique styles on standard tracks without early repeats and respects >= 9.5s switch interval", () => {
+    const schedule = buildStyleDirectorSchedule({
+      seed: "v5-standard-track",
+      duration: 185,
+      styleMode: 0,
+    });
+    const ids = schedule.acts.map((a) => a.styleId);
+    expect(schedule.acts.length).toBeGreaterThanOrEqual(6);
+    expect(new Set(ids).size).toBeGreaterThanOrEqual(6);
+    for (let i = 1; i < schedule.acts.length; i += 1) {
+      expect(schedule.acts[i]!.styleId).not.toBe(schedule.acts[i - 1]!.styleId);
+      expect(schedule.acts[i]!.tStart - schedule.acts[i - 1]!.tStart).toBeGreaterThanOrEqual(
+        MIN_STYLE_SWITCH_INTERVAL_SEC - 1e-6
+      );
+    }
+    expect(MIN_STYLE_SWITCH_INTERVAL_SEC).toBeCloseTo(9.5, 5);
+  });
+
+  it("guarantees zero horizontal word overlap for RL-02 kinetic lines at every reveal progress", () => {
+    const { ctx } = createRecordedMockCtx(1280, 720);
+    const cache = createArkTextMeasureCache(getArkFontEpoch());
+    const rl = resolveArkArtStyle(1);
+    for (const [pA, pB, pC] of [
+      [0, 0, 0],
+      [0.25, 0.6, 0.1],
+      [0.5, 0.5, 0.5],
+      [1, 0.4, 0.9],
+      [1, 1, 1],
+    ] as const) {
+      const layout = computeKineticLineSegmentBounds(ctx, cache, rl, {
+        segments: [
+          { text: "Through the ", isHero: false, progress: pA },
+          { text: "fractured", isHero: true, progress: pB },
+          { text: " sky we trace dawn", isHero: false, progress: pC },
+        ],
+        text: "Through the fractured sky we trace dawn",
+        x: -300,
+        maxWidth: 640,
+        baseFontSize: 42,
+      });
+      expect(layout.segments).toHaveLength(3);
+      for (let i = 0; i < layout.segments.length - 1; i += 1) {
+        const cur = layout.segments[i]!;
+        const next = layout.segments[i + 1]!;
+        expect(cur.x + cur.width).toBeLessThanOrEqual(next.x + 0.01);
+      }
+      expect(layout.totalWidth).toBeLessThanOrEqual(640 + 0.5);
+    }
+  });
+
+  it("stamps ArkSectorWatermark.styleId and isolates watermarks per style in renderStyleMidPlane", () => {
+    const plan = buildArknightsWorldPlan({
+      songId: "v5-wm-iso",
+      title: "Watermark Isolation",
+      artist: "MSR",
+      album: "OST",
+      lyricsText: SAMPLE_LRC,
+      translationLyricsText: "",
+      duration: 96,
+      styleMode: 0,
+      lyricFillMode: 0,
+    });
+    expect(plan.watermarks.length).toBeGreaterThan(0);
+    for (const wm of plan.watermarks) {
+      expect(typeof wm.styleId).toBe("number");
+      expect(wm.styleId).toBeGreaterThanOrEqual(0);
+      expect(wm.styleId).toBeLessThan(12);
+    }
+
+    const cam = evaluateArknightsCamera(plan, 12, {
+      cameraEnergy: 1.0,
+      beatPulse: 0,
+      reducedMotion: false,
+    });
+    const rec = createRecordedMockCtx(1280, 720);
+    const babel = resolveArkArtStyle(2);
+    renderStyleMidPlane(
+      rec.ctx,
+      cam,
+      0.85,
+      1280,
+      720,
+      babel,
+      [
+        {
+          x: cam.x,
+          y: cam.y,
+          text: "P / TALOS-II",
+          subtext: "ENDF-LEAK",
+          section: "verse",
+          rot: 0,
+          actIndex: 0,
+          styleId: 3,
+        },
+        {
+          x: cam.x,
+          y: cam.y + 40,
+          text: "FOLIO IV",
+          subtext: "BBL-OK",
+          section: "verse",
+          rot: 0,
+          actIndex: 0,
+          styleId: 2,
+        },
+      ],
+      1.0,
+      1
+    );
+    expect(rec.fillTexts).not.toContain("P / TALOS-II");
+    expect(rec.fillTexts).not.toContain("ENDF-LEAK");
+    expect(rec.fillTexts).toContain("FOLIO IV");
+  });
+
+  it("keeps Babel TAB I/II/III index tabs out of the top-right UI zone and on the bottom-left rail", () => {
+    const babel = resolveArkArtStyle(2);
+    const rec = createRecordedMockCtx(1280, 720);
+    const barH = drawCinemaLetterbox(rec.ctx, 1280, 720, babel, 1.0, babel);
+    expect(barH).toBeGreaterThan(40);
+
+    const tabCalls = rec.fillTextCalls.filter((c) => c.text.startsWith("TAB "));
+    expect(tabCalls.length).toBeGreaterThanOrEqual(3);
+    for (const call of tabCalls) {
+      const inTopRightZone = call.x > 1280 - 260 && call.y < 78;
+      expect(inTopRightZone).toBe(false);
+      expect(call.x).toBeLessThan(260);
+      expect(call.y).toBeGreaterThan(720 - barH - 1);
+    }
+
+    // No style may draw letterbox label text inside the top-right UI clearance zone
+    for (const style of ARK_ART_STYLES) {
+      const r = createRecordedMockCtx(1280, 720);
+      drawCinemaLetterbox(r.ctx, 1280, 720, style, 1.0, style);
+      for (const call of r.fillTextCalls) {
+        expect(call.x > 1280 - 260 && call.y < 78).toBe(false);
+      }
+    }
+  });
+
+  it("renders all 12 styles with zero setTransform, no internal enum names, and light-safety for BBL-03 / LTR-06 / KJR-08", () => {
+    const lightStyleModes = [3, 7, 9]; // styleMode = styleId + 1 -> BBL-03, LTR-06, KJR-08
+    for (const styleMode of lightStyleModes) {
+      expect(resolveArkArtStyle(styleMode - 1).isLight).toBe(true);
+    }
+
+    for (let styleMode = 1; styleMode <= 12; styleMode += 1) {
+      const { effectCtx, recorded } = createEffectCtx({
+        time: 2600 + styleMode * 170,
+        params: {
+          styleMode,
+          hudDetail: 1.0,
+          motionFx: 1.5,
+          letterbox: 1.0,
+          coverArtPlate: 1,
+          blueprintDensity: 1.2,
+          grainTexture: 1.0,
+        },
+      });
+      expect(() => drawArknightsKineticCanvas(effectCtx)).not.toThrow();
+      expect(recorded.setTransformCalls).toHaveLength(0);
+      for (const text of recorded.fillTexts) {
+        for (const enumName of ALL_ARK_PROTOTYPES) {
+          expect(text).not.toContain(enumName);
+        }
+      }
+      if (lightStyleModes.includes(styleMode)) {
+        expect(recorded.compositeOps).not.toContain("screen");
+        expect(recorded.compositeOps).not.toContain("lighter");
+      }
     }
   });
 });

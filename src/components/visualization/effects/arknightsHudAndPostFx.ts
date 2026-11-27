@@ -228,30 +228,51 @@ export function applyArknightsPostFx(
     fillMaterialTextureOverlay(ctx, width, height, materialKind, materialAlpha, stepIdx, lightSafe);
   }
 
-  // 4. Bespoke Optical Finish per Style Profile + Perimeter Vignette (Strict Polarity Fuse)
+  // 4. Elevated Cinema Finish: Multi-Stop Vignette, Anamorphic Glint (dark), & Paper Patina (light)
   if (fx > 0.02) {
     ctx.save();
     ctx.globalCompositeOperation = "source-over";
-    const outerR = Math.hypot(width, height) * 0.62;
+    const outerR = Math.hypot(width, height) * 0.64;
     const grad = ctx.createRadialGradient(
       width * 0.5,
       height * 0.5,
-      outerR * 0.42,
+      outerR * 0.36,
       width * 0.5,
       height * 0.5,
       outerR
     );
     const vigColor = lightSafe ? "#2A241B" : profile.vignetteColor;
-    const vigAlpha = (lightSafe ? 0.15 : 0.42) * clamp(fx, 0, 1.2);
+    const fxStrength = clamp(fx, 0, 1.2);
+    const vigAlpha = (lightSafe ? 0.16 : 0.46) * fxStrength;
     grad.addColorStop(0, hexToRgba(vigColor, 0));
+    grad.addColorStop(0.55, hexToRgba(vigColor, vigAlpha * 0.24));
+    grad.addColorStop(0.85, hexToRgba(vigColor, vigAlpha * 0.68));
     grad.addColorStop(1, hexToRgba(vigColor, vigAlpha));
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, width, height);
 
-    const fxStrength = clamp(fx, 0, 1.2);
-    switch (style.frameKind) {
+    const frameKind: string = style.frameKind;
+
+    // Subtle climax-beat horizontal anamorphic lens glint on dark cinema styles (strictly !lightSafe)
+    if (!lightSafe && !reducedMotion && audio.beatPulse > 0.28 && fx >= 0.4) {
+      const glintAlpha = clamp((audio.beatPulse - 0.25) * 0.18 * fxStrength, 0, 0.14);
+      if (glintAlpha > 0.008) {
+        const glintY = height * 0.5 + Math.sin(camera.y * 0.003) * height * 0.08;
+        const glintGrad = ctx.createLinearGradient(0, glintY, width, glintY);
+        glintGrad.addColorStop(0, hexToRgba(palette.accent, 0));
+        glintGrad.addColorStop(0.32, hexToRgba(palette.accent2, glintAlpha * 0.65));
+        glintGrad.addColorStop(0.5, hexToRgba(palette.accent, glintAlpha));
+        glintGrad.addColorStop(0.68, hexToRgba(palette.accent2, glintAlpha * 0.65));
+        glintGrad.addColorStop(1, hexToRgba(palette.accent, 0));
+        ctx.globalCompositeOperation = "screen";
+        ctx.fillStyle = glintGrad;
+        ctx.fillRect(0, glintY - 2, width, 4);
+      }
+    }
+
+    switch (frameKind) {
       case "laterano-liturgical": {
-        // LTR-06: Light-safe warm golden sunbeam multiply/normal wash (NEVER screen/lighter!)
+        // LTR-06: Light-safe warm golden sunbeam multiply/normal wash + paper patina (NEVER screen/lighter!)
         ctx.globalCompositeOperation = lightSafe ? "multiply" : "source-over";
         const beamGrad = ctx.createLinearGradient(0, 0, width * 0.72, height * 0.85);
         beamGrad.addColorStop(0, hexToRgba("#D49B2A", 0.09 * fxStrength));
@@ -266,6 +287,19 @@ export function applyArknightsPostFx(
         ctx.closePath();
         ctx.fill();
 
+        const patina = ctx.createRadialGradient(
+          width * 0.5,
+          height * 0.5,
+          outerR * 0.52,
+          width * 0.5,
+          height * 0.5,
+          outerR
+        );
+        patina.addColorStop(0, "rgba(244, 239, 228, 0)");
+        patina.addColorStop(1, hexToRgba("#9E8258", 0.11 * fxStrength));
+        ctx.fillStyle = patina;
+        ctx.fillRect(0, 0, width, height);
+
         ctx.globalCompositeOperation = "source-over";
         const sunHalo = ctx.createRadialGradient(
           width * 0.5,
@@ -278,6 +312,25 @@ export function applyArknightsPostFx(
         sunHalo.addColorStop(0, hexToRgba("#F2C96B", 0.08 * fxStrength));
         sunHalo.addColorStop(1, hexToRgba("#F2C96B", 0));
         ctx.fillStyle = sunHalo;
+        ctx.fillRect(0, 0, width, height);
+        break;
+      }
+
+      case "kjerag-glacier": {
+        // KJR-08: Light-safe crisp alpine woodcut paper edge patina (NEVER screen/lighter!)
+        ctx.globalCompositeOperation = lightSafe ? "multiply" : "source-over";
+        const icePatina = ctx.createRadialGradient(
+          width * 0.5,
+          height * 0.5,
+          outerR * 0.5,
+          width * 0.5,
+          height * 0.5,
+          outerR
+        );
+        icePatina.addColorStop(0, "rgba(220, 229, 238, 0)");
+        icePatina.addColorStop(0.8, hexToRgba("#6B89A6", 0.07 * fxStrength));
+        icePatina.addColorStop(1, hexToRgba("#435A72", 0.14 * fxStrength));
+        ctx.fillStyle = icePatina;
         ctx.fillRect(0, 0, width, height);
         break;
       }
@@ -301,6 +354,25 @@ export function applyArknightsPostFx(
         break;
       }
 
+      case "victoria-brass": {
+        // VIC-09: Warm amber/burgundy opera footlight vignette
+        ctx.globalCompositeOperation = "source-over";
+        const footlight = ctx.createRadialGradient(
+          width * 0.5,
+          height * 0.88,
+          outerR * 0.18,
+          width * 0.5,
+          height * 0.5,
+          outerR
+        );
+        footlight.addColorStop(0, hexToRgba(palette.accent, 0.07 * fxStrength));
+        footlight.addColorStop(0.6, hexToRgba(palette.accent2, 0.045 * fxStrength));
+        footlight.addColorStop(1, hexToRgba("#0B0305", 0.22 * fxStrength));
+        ctx.fillStyle = footlight;
+        ctx.fillRect(0, 0, width, height);
+        break;
+      }
+
       case "yan-cartography": {
         // YAN-05: Zero RGB chromatic split soft ink vignette + delicate celadon center breath
         ctx.globalCompositeOperation = "source-over";
@@ -316,6 +388,18 @@ export function applyArknightsPostFx(
         inkBreath.addColorStop(1, hexToRgba("#0A0F0D", 0));
         ctx.fillStyle = inkBreath;
         ctx.fillRect(0, 0, width, height);
+        break;
+      }
+
+      case "sami-aurora": {
+        // SAM-10: Boreal emerald-to-violet atmospheric veil
+        ctx.globalCompositeOperation = !lightSafe ? "screen" : "source-over";
+        const auroraVeil = ctx.createLinearGradient(0, 0, width, height * 0.55);
+        auroraVeil.addColorStop(0, hexToRgba(palette.accent, 0.055 * fxStrength));
+        auroraVeil.addColorStop(0.6, hexToRgba(palette.accent2, 0.045 * fxStrength));
+        auroraVeil.addColorStop(1, hexToRgba(palette.bg, 0));
+        ctx.fillStyle = auroraVeil;
+        ctx.fillRect(0, 0, width, height * 0.65);
         break;
       }
 
@@ -339,18 +423,19 @@ export function applyArknightsPostFx(
       }
 
       case "babel-folio": {
-        // BBL-03: Light-safe warm archival paper edge multiply shadow
+        // BBL-03: Light-safe organic warm archival paper edge patina (NEVER screen/lighter!)
         ctx.globalCompositeOperation = "multiply";
         const edgeGrad = ctx.createRadialGradient(
           width * 0.5,
           height * 0.5,
-          outerR * 0.52,
+          outerR * 0.48,
           width * 0.5,
           height * 0.5,
           outerR
         );
         edgeGrad.addColorStop(0, "rgba(232, 228, 218, 0)");
-        edgeGrad.addColorStop(1, hexToRgba("#8C775C", 0.14 * fxStrength));
+        edgeGrad.addColorStop(0.75, hexToRgba("#A68E70", 0.07 * fxStrength));
+        edgeGrad.addColorStop(1, hexToRgba("#7E684B", 0.16 * fxStrength));
         ctx.fillStyle = edgeGrad;
         ctx.fillRect(0, 0, width, height);
         break;
@@ -369,11 +454,13 @@ export function applyArknightsPostFx(
         break;
       }
 
+      case "kazimierz-arena":
       case "prts-tactical":
       case "endfield-industrial":
       default: {
-        // Subtle CRT scanlines strictly restricted to terminal styles (`PRTS-01` / `EF-04`)
+        // Subtle CRT scanlines strictly restricted to terminal/broadcast styles (`PRTS-01` / `EF-04` / `KZM-11`)
         if (!lightSafe && profile.scanlines && fx >= 0.4) {
+          ctx.globalCompositeOperation = "source-over";
           ctx.fillStyle = "rgba(255, 255, 255, 0.015)";
           for (let y = 0; y < height; y += 4) {
             ctx.fillRect(0, y, width, 1);

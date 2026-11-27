@@ -103,12 +103,14 @@ function drawFlagshipWrappedHeadline(
   );
   const startY = computeStartY(wrapped.length);
   wrapped.forEach((line, idx) => {
+    const dx = slideOffset ? slideOffset(idx) : 0;
+    const lineMaxW = dx > 0 && align === "left" ? Math.max(160, maxWidth - dx) : maxWidth;
     drawWordUnitKineticLine(rc, style, {
       text: line.text,
       heroWord: hero,
-      x: x + (slideOffset ? slideOffset(idx) : 0),
+      x: x + dx,
       y: startY + idx * lineH,
-      maxWidth,
+      maxWidth: lineMaxW,
       baseFontSize,
       align,
       heroScale,
@@ -244,6 +246,27 @@ function renderApolloOrbitalPlate(rc: ArkPrototypeRenderContext, style: ArkArtSt
   const ay = -hh + 22;
   const acx = ax + dia * 0.5;
   const acy = ay + dia * 0.5;
+
+  // Subtle orbital astrolabe aura & vernier degree ticks
+  ctx.save();
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.22);
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(acx, acy, dia * 0.55, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = hexToRgba(palette.muted, 0.5);
+  ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
+  ctx.beginPath();
+  for (let i = 0; i < 24; i += 1) {
+    const a = (i / 24) * Math.PI * 2 + t60 * 0.05;
+    const len = i % 6 === 0 ? 10 : 5;
+    ctx.moveTo(acx + Math.cos(a) * (dia * 0.54), acy + Math.sin(a) * (dia * 0.54));
+    ctx.lineTo(acx + Math.cos(a) * (dia * 0.54 + len), acy + Math.sin(a) * (dia * 0.54 + len));
+  }
+  ctx.stroke();
+  ctx.restore();
+
   drawApertureMediaPlate(rc, style, ax, ay, dia, dia);
 
   ctx.save();
@@ -259,7 +282,7 @@ function renderApolloOrbitalPlate(rc: ArkPrototypeRenderContext, style: ArkArtSt
   ctx.stroke();
   ctx.restore();
 
-  // Wide Planetary Horizon Arc sweeping across lower field
+  // Wide Illuminated Planetary Horizon Arc sweeping across lower field
   const arcR = node.w * 0.78;
   const arcCy = hh + arcR - node.h * 0.22;
   ctx.save();
@@ -267,7 +290,13 @@ function renderApolloOrbitalPlate(rc: ArkPrototypeRenderContext, style: ArkArtSt
   ctx.rect(-hw, -hh, node.w, node.h);
   ctx.clip();
 
-  ctx.strokeStyle = hexToRgba(palette.accent, 0.55);
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.16);
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.arc(0, arcCy, arcR, Math.PI * 1.18, Math.PI * 1.82);
+  ctx.stroke();
+
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.68);
   ctx.lineWidth = ARK_LINE_WIDTHS.rule * 1.4;
   ctx.beginPath();
   ctx.arc(0, arcCy, arcR, Math.PI * 1.18, Math.PI * 1.82);
@@ -277,6 +306,17 @@ function renderApolloOrbitalPlate(rc: ArkPrototypeRenderContext, style: ArkArtSt
   ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
   ctx.beginPath();
   ctx.arc(0, arcCy, arcR - 14, Math.PI * 1.2, Math.PI * 1.8);
+  ctx.stroke();
+
+  // Horizon vernier degree ticks
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.45);
+  ctx.beginPath();
+  for (let i = 0; i <= 16; i += 1) {
+    const a = Math.PI * (1.22 + (i / 16) * 0.56);
+    const tickL = i % 4 === 0 ? 10 : 5;
+    ctx.moveTo(Math.cos(a) * arcR, arcCy + Math.sin(a) * arcR);
+    ctx.lineTo(Math.cos(a) * (arcR - tickL), arcCy + Math.sin(a) * (arcR - tickL));
+  }
   ctx.stroke();
 
   // Orbital probe gliding along planetary horizon arc
@@ -289,9 +329,17 @@ function renderApolloOrbitalPlate(rc: ArkPrototypeRenderContext, style: ArkArtSt
   ctx.fill();
   ctx.restore();
 
-  // Top-left Swiss orbital index + telemetry
+  // Safe left text column strictly bounded away from upper-right astrolabe
   const lx = -hw + 36;
-  const lw = ax - lx - 36;
+  const safeColRight = ax - 42;
+  const textMaxW = Math.max(180, safeColRight - lx);
+
+  // Translucent dark-space text scrim for cinema contrast
+  if (!palette.isLight) {
+    ctx.fillStyle = "rgba(9, 17, 30, 0.54)";
+    ctx.fillRect(lx - 18, -hh + 18, textMaxW + 30, node.h * 0.68);
+  }
+
   ctx.fillStyle = hexToRgba(palette.accent, 0.88);
   ctx.font = buildArkFont("LATIN_WIDE", ARK_TYPE_SCALE.T3 * 1.05, 700);
   ctx.textAlign = "left";
@@ -304,10 +352,10 @@ function renderApolloOrbitalPlate(rc: ArkPrototypeRenderContext, style: ArkArtSt
     `APO ${Math.round(6200 + Math.abs(node.x * 0.15))}M  ·  ΔV ${(7.4 + audio.bass * 1.8).toFixed(2)} KM/S`,
     lx + 70,
     -hh + 34,
-    lw - 70
+    Math.max(80, textMaxW - 70)
   );
 
-  // Stepped tangent-aligned ultra-light typography (RL-02 weight 300)
+  // Stepped tangent-aligned typography strictly clamped inside `safeColRight`
   const cjk = isCjkDominant(node.text);
   const font = buildArkFont(
     cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
@@ -315,7 +363,7 @@ function renderApolloOrbitalPlate(rc: ArkPrototypeRenderContext, style: ArkArtSt
     fontWeightPrimary
   );
   const lineH = ARK_TYPE_SCALE.T2 * 1.16;
-  const textMaxW = node.w * 0.66;
+  const canStagger = safeColRight - (lx + 20) >= 240;
   const { count: lineCount, startY } = drawFlagshipWrappedHeadline(
     rc,
     style,
@@ -327,17 +375,18 @@ function renderApolloOrbitalPlate(rc: ArkPrototypeRenderContext, style: ArkArtSt
     lineH,
     1.34,
     (len) => -((len - 1) * lineH) * 0.5 - 12,
-    (idx) => idx * 54
+    (idx) => (idx > 0 && canStagger ? idx * 20 : 0)
   );
 
   if (node.translation) {
+    const transShift = lineCount > 1 && canStagger ? 20 : 0;
     drawStyleNativeBilingualLockup(
       ctx,
       style,
       node.translation,
-      lx + 54,
+      lx + transShift,
       startY + lineCount * lineH + 14,
-      textMaxW,
+      Math.max(180, safeColRight - (lx + transShift)),
       "left",
       node.index
     );
@@ -363,52 +412,66 @@ function renderBabelRedactedFolio(rc: ArkPrototypeRenderContext, style: ArkArtSt
   const hero = getHeroWord(rc);
   const { fontWeightPrimary } = resolveStyleTypographyParams(style);
 
-  // -3° Under-Sheet peeking beneath top cotton folio
+  // -3° Under-Sheet with soft architectural drop shadow
   ctx.save();
   ctx.rotate(-0.052);
-  ctx.fillStyle = hexToRgba(palette.surface, 0.94);
+  ctx.fillStyle = "rgba(36, 26, 18, 0.14)";
+  ctx.fillRect(-hw + 18, -hh + 18, node.w - 24, node.h - 24);
+  ctx.fillStyle = hexToRgba(palette.surface, 0.96);
   ctx.fillRect(-hw + 12, -hh + 12, node.w - 24, node.h - 24);
-  ctx.strokeStyle = hexToRgba(palette.ink, 0.25);
+  ctx.strokeStyle = hexToRgba(palette.ink, 0.26);
   ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
   ctx.strokeRect(-hw + 12, -hh + 12, node.w - 24, node.h - 24);
   ctx.restore();
 
-  // Crisp Top Cotton Folio
-  ctx.fillStyle = hexToRgba(palette.bg, 0.96);
+  // Crisp Top Cotton Folio with dual-layer paper elevation shadow & double-hairline editorial frame
+  ctx.fillStyle = "rgba(36, 26, 18, 0.14)";
+  ctx.fillRect(-hw + 22, -hh + 22, node.w - 32, node.h - 32);
+  ctx.fillStyle = "rgba(36, 26, 18, 0.07)";
+  ctx.fillRect(-hw + 26, -hh + 26, node.w - 32, node.h - 32);
+
+  ctx.fillStyle = hexToRgba(palette.bg, 0.98);
   ctx.fillRect(-hw + 16, -hh + 16, node.w - 32, node.h - 32);
-  ctx.strokeStyle = hexToRgba(palette.ink, 0.42);
+  ctx.strokeStyle = hexToRgba(palette.ink, 0.44);
   ctx.lineWidth = ARK_LINE_WIDTHS.rule;
   ctx.strokeRect(-hw + 16, -hh + 16, node.w - 32, node.h - 32);
+  ctx.strokeStyle = hexToRgba(palette.ink, 0.2);
+  ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
+  ctx.strokeRect(-hw + 24, -hh + 24, node.w - 48, node.h - 48);
+
+  // Subtle archival crimson ribbon tab & embossed wax seal top-left
+  ctx.fillStyle = hexToRgba(palette.accent, 0.85);
+  ctx.fillRect(-hw + 24, -hh + 16, 10, 26);
 
   // Giant faint Roman folio watermark bottom-left
   ctx.fillStyle = hexToRgba(palette.ink, 0.055);
   ctx.font = buildArkFont("LATIN_EDITORIAL", 190, 700, true);
   ctx.textAlign = "left";
   ctx.textBaseline = "bottom";
-  ctx.fillText(`No.${String(node.index + 1).padStart(2, "0")}`, -hw + 28, hh - 46);
+  ctx.fillText(`No.${String(node.index + 1).padStart(2, "0")}`, -hw + 30, hh - 48);
 
   // Taped Tilted Photo Pinned Top-Right
   const plateW = node.w * 0.27;
   const plateH = node.h * 0.46;
   const plateX = hw - plateW - 38;
-  const plateY = -hh + 32;
+  const plateY = -hh + 34;
   drawApertureMediaPlate(rc, style, plateX, plateY, plateW, plateH);
 
   // Left/Center Manuscript Column
-  const lx = -hw + 42;
+  const lx = -hw + 44;
   const lw = plateX - lx - 40;
 
   ctx.fillStyle = palette.accent;
   ctx.font = buildArkFont("MONO_DATA", 11, 700);
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillText(`DECLASSIFIED // FOLIO ${String(node.index + 1).padStart(2, "0")}`, lx, -hh + 34);
+  ctx.fillText(`DECLASSIFIED // FOLIO ${String(node.index + 1).padStart(2, "0")}`, lx, -hh + 36);
 
   ctx.strokeStyle = palette.accent;
   ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
   ctx.beginPath();
-  ctx.moveTo(lx, -hh + 56);
-  ctx.lineTo(lx + lw, -hh + 56);
+  ctx.moveTo(lx, -hh + 58);
+  ctx.lineTo(lx + lw, -hh + 58);
   ctx.stroke();
 
   const cjk = isCjkDominant(node.text);
@@ -434,7 +497,7 @@ function renderBabelRedactedFolio(rc: ArkPrototypeRenderContext, style: ArkArtSt
   // Redaction progress bar right above footnote
   const barP = smoothstep(0, 0.72, rev);
   ctx.fillStyle = palette.ink;
-  ctx.fillRect(lx, hh - 90, lw * (1 - barP) * 0.55, 7);
+  ctx.fillRect(lx, hh - 92, lw * (1 - barP) * 0.55, 7);
 
   // Footnote Bilingual Note at Bottom (with Babel [NOTE] top hairline)
   if (node.translation) {
@@ -443,8 +506,8 @@ function renderBabelRedactedFolio(rc: ArkPrototypeRenderContext, style: ArkArtSt
       style,
       node.translation,
       lx,
-      hh - 46,
-      node.w - 88,
+      hh - 48,
+      node.w - 92,
       "left",
       node.index
     );
@@ -525,7 +588,7 @@ function renderEndfieldCadMonolith(rc: ArkPrototypeRenderContext, style: ArkArtS
   const slabH = hh - slabY - 18;
   drawChamferRect(ctx, bannerX, slabY, bannerW, slabH, {
     chamfers: [0, 28, 0, 0],
-    fill: "#111316",
+    fill: palette.isLight ? palette.surface : "#111316",
     stroke: palette.accent,
     lineWidth: 2.2,
   });
@@ -844,28 +907,34 @@ function renderLateranoRoseAltar(rc: ArkPrototypeRenderContext, style: ArkArtSty
   const hero = getHeroWord(rc);
   const { fontWeightPrimary } = resolveStyleTypographyParams(style);
 
-  // Symmetrical Left & Right Narrow Stained-Glass Lancet Wing Strips
+  // Soft architectural lancet wing shadows + twin stained-glass wing strips
   const wingW = clamp(node.w * 0.135, 120, 210);
   const wingH = node.h - 48;
+  ctx.fillStyle = "rgba(36, 26, 18, 0.1)";
+  ctx.fillRect(-hw + 25, -hh + 29, wingW, wingH);
+  ctx.fillRect(hw - 15 - wingW, -hh + 29, wingW, wingH);
   drawApertureMediaPlate(rc, style, -hw + 20, -hh + 24, wingW, wingH);
   drawApertureMediaPlate(rc, style, hw - 20 - wingW, -hh + 24, wingW, wingH);
 
-  // Tall Central Lancet Arch framing centered nave
+  // Tall Central Lancet Arch with subtle recessed parchment depth & gilded double tracery
   const naveW = Math.max(360, node.w - wingW * 2 - 84);
   const naveHw = naveW * 0.5;
   const archSpringY = -hh + naveW * 0.24;
   ctx.save();
-  ctx.strokeStyle = hexToRgba(palette.accent, 0.72);
-  ctx.lineWidth = ARK_LINE_WIDTHS.rule * 1.4;
   ctx.beginPath();
   ctx.moveTo(-naveHw, hh - 24);
   ctx.lineTo(-naveHw, archSpringY);
   ctx.quadraticCurveTo(-naveHw, -hh + 22, 0, -hh + 16);
   ctx.quadraticCurveTo(naveHw, -hh + 22, naveHw, archSpringY);
   ctx.lineTo(naveHw, hh - 24);
+  ctx.closePath();
+  ctx.fillStyle = palette.isLight ? "rgba(255, 252, 245, 0.52)" : hexToRgba(palette.surface, 0.54);
+  ctx.fill();
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.78);
+  ctx.lineWidth = ARK_LINE_WIDTHS.rule * 1.4;
   ctx.stroke();
 
-  ctx.strokeStyle = hexToRgba(palette.accent2, 0.42);
+  ctx.strokeStyle = hexToRgba(palette.accent2, 0.44);
   ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
   ctx.beginPath();
   ctx.moveTo(-naveHw + 10, hh - 30);
@@ -877,7 +946,7 @@ function renderLateranoRoseAltar(rc: ArkPrototypeRenderContext, style: ArkArtSty
 
   // Centered Rose Aureole Halo behind liturgy
   const ringR = Math.min(naveHw * 0.54, node.h * 0.36) * (1 + audio.subBass * 0.04);
-  ctx.strokeStyle = hexToRgba(palette.accent, 0.28);
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.3);
   ctx.lineWidth = ARK_LINE_WIDTHS.rule;
   ctx.beginPath();
   ctx.arc(0, -10, ringR, 0, Math.PI * 2);
@@ -896,7 +965,7 @@ function renderLateranoRoseAltar(rc: ArkPrototypeRenderContext, style: ArkArtSty
 
   // Centered Rubricated Liturgical Header
   ctx.fillStyle = palette.accent2;
-  ctx.font = buildArkFont("LATIN_EDITORIAL", 14, 700, true);
+  ctx.font = buildArkFont(style.fontPrimaryLatin, 14, 700, false);
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   ctx.fillText(`CANTICLE · ${node.codeTag}`, 0, -hh + 44, naveW - 40);
@@ -969,22 +1038,29 @@ function renderAegirAbyssalChart(rc: ArkPrototypeRenderContext, style: ArkArtSty
   const pcy = py + dia * 0.5;
   drawApertureMediaPlate(rc, style, px, py, dia, dia);
 
-  // Sweeping Bioluminescent Sonar Fan radiating across the bathymetry chart
-  const fanR = node.w * 0.88;
-  const fanAngle = -0.06 + Math.sin(t60 * 0.65) * 0.14;
+  // Volumetric Bioluminescent Sonar Cone radiating across the bathymetry chart
+  const fanR = node.w * 0.9;
+  const fanAngle = -0.04 + Math.sin(t60 * 0.65) * 0.14;
   ctx.save();
   ctx.beginPath();
   ctx.rect(-hw, -hh, node.w, node.h);
   ctx.clip();
 
-  ctx.fillStyle = hexToRgba(palette.accent, 0.085);
+  ctx.fillStyle = hexToRgba(palette.accent, 0.06);
   ctx.beginPath();
   ctx.moveTo(pcx, pcy);
-  ctx.arc(pcx, pcy, fanR, fanAngle - 0.22, fanAngle + 0.22);
+  ctx.arc(pcx, pcy, fanR, fanAngle - 0.28, fanAngle + 0.28);
   ctx.closePath();
   ctx.fill();
 
-  ctx.strokeStyle = hexToRgba(palette.accent, 0.26);
+  ctx.fillStyle = hexToRgba(palette.accent, 0.085);
+  ctx.beginPath();
+  ctx.moveTo(pcx, pcy);
+  ctx.arc(pcx, pcy, fanR, fanAngle - 0.14, fanAngle + 0.14);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.28);
   ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
   for (let ring = 1; ring <= 4; ring += 1) {
     ctx.beginPath();
@@ -1005,16 +1081,26 @@ function renderAegirAbyssalChart(rc: ArkPrototypeRenderContext, style: ArkArtSty
     node.w - dia - 80
   );
 
-  // Wide Chart Headline illuminated by sonar sweep
+  const floorBaseY = hh - 24;
+  const safeTopY = -hh + 48;
+  const safeBotY = floorBaseY - 64;
+
+  // Deep-trench translucent scrim behind right text column (keeps contrast crisp over sonar)
   const rx = px + dia + 44;
   const rw = hw - rx - 28;
+  if (!palette.isLight) {
+    ctx.fillStyle = "rgba(5, 13, 20, 0.56)";
+    ctx.fillRect(rx - 14, safeTopY - 6, rw + 20, Math.max(80, safeBotY - safeTopY + 12));
+  }
+
+  // Wide Chart Headline clamped strictly inside [safeTopY, safeBotY]
   const cjk = isCjkDominant(node.text);
   const font = buildArkFont(
     cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
-    ARK_TYPE_SCALE.T2 * 0.88,
+    ARK_TYPE_SCALE.T2 * 0.86,
     fontWeightPrimary
   );
-  const lineH = ARK_TYPE_SCALE.T2 * 1.18;
+  const lineH = ARK_TYPE_SCALE.T2 * 1.14;
   const { count: lineCount, startY: textY } = drawFlagshipWrappedHeadline(
     rc,
     style,
@@ -1022,27 +1108,27 @@ function renderAegirAbyssalChart(rc: ArkPrototypeRenderContext, style: ArkArtSty
     hero,
     rx,
     rw,
-    ARK_TYPE_SCALE.T2 * 0.88,
+    ARK_TYPE_SCALE.T2 * 0.86,
     lineH,
-    1.38,
-    (len) => -((len - 1) * lineH) * 0.5 - 12
+    1.34,
+    (len) => clamp(-((len - 1) * lineH) * 0.5 - 16, safeTopY + 26, safeBotY - len * lineH - 28)
   );
 
   if (node.translation) {
+    const transY = clamp(textY + lineCount * lineH + 14, safeTopY + 56, safeBotY - 8);
     drawStyleNativeBilingualLockup(
       ctx,
       style,
       node.translation,
       rx,
-      textY + lineCount * lineH + 16,
+      transY,
       rw,
       "left",
       node.index
     );
   }
 
-  // Dynamic Trench Floor Bathymetric Profile spanning bottom
-  const floorBaseY = hh - 24;
+  // Dynamic Trench Floor Bathymetric Profile spanning bottom with glowing depth contours
   const wave = audio.synthWave;
   const samples = 48;
   ctx.save();
@@ -1059,10 +1145,14 @@ function renderAegirAbyssalChart(rc: ArkPrototypeRenderContext, style: ArkArtSty
   }
   ctx.lineTo(hw - 24, floorBaseY);
   ctx.closePath();
-  ctx.fillStyle = hexToRgba(palette.accent, 0.11);
+  ctx.fillStyle = hexToRgba(palette.accent, 0.12);
   ctx.fill();
 
-  ctx.strokeStyle = hexToRgba(palette.accent, 0.72);
+  // Glowing outer contour aura + crisp bathymetry ridge
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.28);
+  ctx.lineWidth = 4.0;
+  ctx.stroke();
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.82);
   ctx.lineWidth = ARK_LINE_WIDTHS.rule * 1.3;
   ctx.stroke();
   ctx.restore();
