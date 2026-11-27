@@ -15,7 +15,10 @@ import { COLLAGE_SCENE_NAMES } from "@/components/visualization/effects/kiroSunn
 import { HOLO_SCENE_NAMES } from "@/components/visualization/effects/kiroHoloLyricMV";
 import { CHROME_SCENE_NAMES } from "@/components/visualization/effects/kiroChromeTribal";
 import { CINEMA_SCENE_NAMES } from "@/components/visualization/effects/kiroCinemaShowcase";
-import { ARK_THEME_NAMES } from "@/components/visualization/effects/arknightsKineticCanvas";
+import {
+  ARK_STYLE_MODE_NAMES,
+  ARK_THEME_NAMES,
+} from "@/components/visualization/effects/arknightsKineticCanvas";
 
 interface VisualizationSettingsPanelProps {
   isOpen: boolean;
@@ -1427,21 +1430,63 @@ export function VisualizationSettingsPanel({ isOpen, onClose }: VisualizationSet
               effectSettings.arknightsKineticCanvas && (
                 <div className="space-y-4">
                   <div className="space-y-2">
-                    <label className="text-sm text-white/80">泰拉视觉主题</label>
+                    <label className="text-sm text-white/80">MV 导演画风模式 (6 大画风)</label>
+                    <button
+                      onClick={() =>
+                        updateEffectSettings("arknightsKineticCanvas", { styleMode: 0 })
+                      }
+                      className={`w-full py-2 px-3 rounded-lg text-xs font-medium transition-all ${
+                        Math.round(effectSettings.arknightsKineticCanvas.styleMode ?? 0) === 0
+                          ? "bg-amber-400/25 text-amber-200 border border-amber-400/45"
+                          : "bg-white/5 text-white/60 border border-transparent hover:bg-white/10"
+                      }`}
+                    >
+                      {ARK_STYLE_MODE_NAMES[0]}
+                    </button>
                     <div className="grid grid-cols-2 gap-2">
                       {ARK_THEME_NAMES.map((label, v) => (
                         <button
                           key={v}
                           onClick={() =>
-                            updateEffectSettings("arknightsKineticCanvas", { colorScheme: v })
+                            updateEffectSettings("arknightsKineticCanvas", {
+                              styleMode: v + 1,
+                              colorScheme: v,
+                            })
                           }
                           className={`py-1.5 px-2 rounded-lg text-xs font-medium transition-all truncate ${
-                            Math.round(effectSettings.arknightsKineticCanvas.colorScheme ?? 0) === v
+                            Math.round(effectSettings.arknightsKineticCanvas.styleMode ?? 0) ===
+                            v + 1
                               ? "bg-amber-400/25 text-amber-200 border border-amber-400/45"
                               : "bg-white/5 text-white/55 border border-transparent hover:bg-white/10"
                           }`}
                         >
                           {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-sm text-white/80">歌词与无歌词文案模式</label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { v: 0, label: "自动诗意" },
+                        { v: 1, label: "极简器乐" },
+                        { v: 2, label: "强制诗意" },
+                      ].map((m) => (
+                        <button
+                          key={m.v}
+                          onClick={() =>
+                            updateEffectSettings("arknightsKineticCanvas", { lyricFillMode: m.v })
+                          }
+                          className={`py-1.5 rounded-lg text-[11px] font-medium transition-all ${
+                            Math.round(effectSettings.arknightsKineticCanvas.lyricFillMode ?? 0) ===
+                            m.v
+                              ? "bg-amber-400/25 text-amber-200 border border-amber-400/45"
+                              : "bg-white/5 text-white/55 border border-transparent hover:bg-white/10"
+                          }`}
+                        >
+                          {m.label}
                         </button>
                       ))}
                     </div>
@@ -1472,6 +1517,39 @@ export function VisualizationSettingsPanel({ isOpen, onClose }: VisualizationSet
                     </div>
                   </div>
 
+                  <SettingSlider
+                    label="2.39:1 宽银幕电影黑边"
+                    value={effectSettings.arknightsKineticCanvas.letterbox ?? 0.65}
+                    min={0.0}
+                    max={1.0}
+                    step={0.05}
+                    onChange={(v) =>
+                      updateEffectSettings("arknightsKineticCanvas", { letterbox: v })
+                    }
+                    onTrackUsage={() => reportUsage("visualizer_config")}
+                  />
+                  <SettingSlider
+                    label="风格化专辑封面图版"
+                    value={effectSettings.arknightsKineticCanvas.coverArtPlate ?? 1.0}
+                    min={0.0}
+                    max={1.0}
+                    step={1.0}
+                    onChange={(v) =>
+                      updateEffectSettings("arknightsKineticCanvas", { coverArtPlate: v })
+                    }
+                    onTrackUsage={() => reportUsage("visualizer_config")}
+                  />
+                  <SettingSlider
+                    label="胶片颗粒与棉纸材质质感"
+                    value={effectSettings.arknightsKineticCanvas.grainTexture ?? 0.85}
+                    min={0.0}
+                    max={1.5}
+                    step={0.05}
+                    onChange={(v) =>
+                      updateEffectSettings("arknightsKineticCanvas", { grainTexture: v })
+                    }
+                    onTrackUsage={() => reportUsage("visualizer_config")}
+                  />
                   <SettingSlider
                     label="AE 拉镜力度与摆幅"
                     value={effectSettings.arknightsKineticCanvas.cameraEnergy ?? 1.0}
@@ -1517,7 +1595,7 @@ export function VisualizationSettingsPanel({ isOpen, onClose }: VisualizationSet
                     onTrackUsage={() => reportUsage("visualizer_config")}
                   />
                   <SettingSlider
-                    label="PRTS 取景器与小地图细节"
+                    label="取景器 HUD 与轨迹小地图"
                     value={effectSettings.arknightsKineticCanvas.hudDetail ?? 1.0}
                     min={0.0}
                     max={1.5}

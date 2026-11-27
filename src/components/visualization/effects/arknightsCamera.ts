@@ -50,6 +50,26 @@ export interface ArkCameraState {
 }
 
 export const PRE_LOCK_LEAD_SEC = 0.24;
+/** Psychoacoustic visual anticipation lead (~0.24s) so AE camera lock-on hits vocal onset dead-on. */
+export const CAMERA_VISUAL_LEAD_SEC = 0.24;
+
+/**
+ * Compute shifted evaluation time fusing `useLyricSettingsStore.lyricOffset` and psychoacoustic
+ * visual lead (`visualLeadSec`), clamped safely within `[0, duration]`.
+ * Note: positive `lyricOffset` delays lyrics, so effective lyric timeline time is `musicTime - lyricOffset`.
+ */
+export function computeCameraEvalTime(
+  musicTime: number,
+  lyricOffset = 0,
+  visualLeadSec = CAMERA_VISUAL_LEAD_SEC,
+  duration = Number.POSITIVE_INFINITY
+): number {
+  const safeT = Number.isFinite(musicTime) ? musicTime : 0;
+  const safeOff = Number.isFinite(lyricOffset) ? clamp(lyricOffset, -10, 10) : 0;
+  const safeLead = Number.isFinite(visualLeadSec) ? clamp(visualLeadSec, 0, 0.35) : 0;
+  const shifted = Math.max(0, safeT - safeOff + safeLead);
+  return Number.isFinite(duration) && duration > 0 ? Math.min(duration, shifted) : shifted;
+}
 
 // ---------------------------------------------------------------------------
 // 1D Cubic-Bezier Solver (Newton-Raphson + Bisection Fallback)
@@ -199,6 +219,7 @@ export function findActiveNodeIndex(nodes: readonly ArkCanvasNode[], musicTime: 
 export interface ArkCameraEvalOptions {
   cameraEnergy: number;
   beatPulse: number;
+  subBass?: number;
   reducedMotion: boolean;
 }
 
@@ -383,15 +404,46 @@ export function evaluateArknightsCamera(
   let { x, y, logZoom, rotation } = base;
   const { startX, startY, endX, endY, transDur, rawElapsed, rawU, speedCurve, transKind } = base;
 
-  // Anti-stiffness Dwell micro-drift + subtle beat breathing with smooth C¹ exit taper before node.tEnd
-  // so every node transition leaves from exact zero drift (zero snap/teleport on boundary crossing!)
-  const dwellElapsed = Math.max(0, rawElapsed - transDur * 0.72);
-  const enterTaper = smoothstep(0, 0.42, dwellElapsed);
+  // Independent damped mechanical arrival micro-overshoot (1.5%–3% AE brake snap feel).
+  // Strictly zero at rawU <= 0.62 and strictly tapered to zero before target.tEnd -> 100% C⁰ continuous!
   const nodeSpan = Math.max(0.25, target.tEnd - target.tStart);
   const taperOutSec = Math.min(0.28, nodeSpan * 0.28);
   const exitTaper = isLastNode
     ? 1
     : 1 - smoothstep(target.tEnd - taperOutSec, target.tEnd, musicTime);
+
+  if (
+    !reduced &&
+    !target.isShortLine &&
+    activeIdx > 0 &&
+    rawElapsed > transDur * 0.62 &&
+    exitTaper > 0.0001
+  ) {
+    const settleElapsed = rawElapsed - transDur * 0.62;
+    const settleWindow = Math.min(
+      0.46,
+      Math.max(0.18, nodeSpan - transDur * 0.62 - taperOutSec * 0.5)
+    );
+    if (settleWindow > 0.08 && settleElapsed < settleWindow) {
+      const sU = clamp(settleElapsed / settleWindow, 0, 1);
+      // Smoothly rises from 0, rings 1 damped half-cycle (1.5%–2.6% overshoot), returns cleanly to 0
+      const env = Math.sin(Math.PI * sU) * Math.exp(-sU * 3.2) * exitTaper;
+      const dxTravel = endX - startX;
+      const dyTravel = endY - startY;
+      const travelMag = Math.hypot(dxTravel, dyTravel);
+      if (travelMag > 40) {
+        const overshootPx = Math.min(36, travelMag * 0.022) * clamp(energy, 0.5, 1.35) * env;
+        x += (dxTravel / travelMag) * overshootPx;
+        y += (dyTravel / travelMag) * overshootPx;
+      }
+      logZoom += 0.018 * clamp(energy, 0.5, 1.35) * env;
+    }
+  }
+
+  // Anti-stiffness Dwell micro-drift + subtle beat/subBass breathing with smooth C¹ exit taper before node.tEnd
+  // so every node transition leaves from exact zero drift (zero snap/teleport on boundary crossing!)
+  const dwellElapsed = Math.max(0, rawElapsed - transDur * 0.72);
+  const enterTaper = smoothstep(0, 0.42, dwellElapsed);
   const dwellEnvelope = enterTaper * exitTaper;
 
   if (dwellEnvelope > 0.0001 && !reduced) {
@@ -403,8 +455,9 @@ export function evaluateArknightsCamera(
     // Gentle cinematic slow creep-in during dwell (tapers cleanly back before next whip)
     const dwellFrac = clamp(dwellElapsed / Math.max(0.5, nodeSpan), 0, 1);
     logZoom += dwellFrac * 0.055 * dwellEnvelope * clampedEnergy;
-    // Subtle beat micro-punch (strictly bounded to avoid dizzy pumping)
-    logZoom += options.beatPulse * 0.028 * dwellEnvelope * clampedEnergy;
+    // Subtle beat + subBass micro-punch (strictly bounded to avoid dizzy pumping)
+    const subBoost = clamp(options.subBass ?? 0, 0, 1) * 0.014;
+    logZoom += (options.beatPulse * 0.026 + subBoost) * dwellEnvelope * clampedEnergy;
     rotation += Math.sin(phase * 0.6) * 0.008 * dwellEnvelope * clampedEnergy;
   }
 

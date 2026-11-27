@@ -3,18 +3,33 @@ import type { Song } from "@/types/song";
 import type { EffectContext } from "./types";
 import { ArkAudioTelemetry } from "./arknightsAudio";
 import {
+  CAMERA_VISUAL_LEAD_SEC,
+  computeCameraEvalTime,
   evaluateArknightsCamera,
   evaluateCubicBezier,
   PRE_LOCK_LEAD_SEC,
   resolveNodeLifecycle,
 } from "./arknightsCamera";
+import { ArknightsCoverPlateCache, resolveCoverSourceUrl } from "./arknightsCoverPlate";
 import {
   ARK_NEAR_CLIP_DIST,
   buildWeldedTracePoints,
   proj3D,
   projectPinholePlane,
 } from "./arknightsGraphics";
-import { drawArknightsKineticCanvas, ARK_THEME_NAMES } from "./arknightsKineticCanvas";
+import { computeLetterboxBarHeight } from "./arknightsHudAndPostFx";
+import {
+  ARK_STYLE_MODE_NAMES,
+  ARK_THEME_NAMES,
+  drawArknightsKineticCanvas,
+} from "./arknightsKineticCanvas";
+import {
+  ARK_STYLE_POETIC_BANK,
+  distributePlainTextLyrics,
+  extractHeroKeyword,
+  parseEnhancedLrc,
+  resolveArknightsLyrics,
+} from "./arknightsLyricsEngine";
 import {
   ALL_ARK_PROTOTYPES,
   buildArknightsWorldPlan,
@@ -33,14 +48,30 @@ import {
   resolvePortalLetterRenderState,
 } from "./arknightsPrototypes";
 import {
+  buildStyleDirectorSchedule,
+  evaluateStyleTransition,
+  MAX_POLARITY_FLIPS_PER_MIN,
+  MIN_STYLE_SWITCH_INTERVAL_SEC,
+  resolveStyleDirectorMode,
+  selectStyleCutTransition,
+  W3_MAX_FLASH_SEC,
+} from "./arknightsStyleDirector";
+import {
+  ARK_ART_STYLES,
   ARK_PALETTES,
   ARK_TYPE_SCALE,
   bumpArkFontEpochForTest,
+  canUseContinuousColorTransition,
   decodeArkStreamText,
   getArkFontEpoch,
+  interpolateSamePolarityPalette,
   quantizeStepTime,
+  resolveArkArtStyle,
   resolveArkPalette,
 } from "./arknightsTheme";
+import { useLyricsCoverStore } from "@/store/lyricsCoverStore";
+import { useLyricSettingsStore } from "@/store/lyricSettingsStore";
+import { useLinerNotesStore } from "@/store/linerNotesStore";
 import { useVisualizationStore } from "@/store/visualizationStore";
 import { executeTool } from "@/services/aiAgentTools";
 
@@ -86,6 +117,7 @@ interface RecordedCtxOps {
   fillRects: Array<[number, number, number, number]>;
   fillTexts: string[];
   fillTextCalls: Array<{ text: string; x: number; y: number }>;
+  clipCalls: Array<unknown[]>;
   setTransformCalls: Array<unknown[]>;
 }
 
@@ -95,6 +127,7 @@ function createRecordedMockCtx(width = 1280, height = 720): RecordedCtxOps {
   const fillRects: Array<[number, number, number, number]> = [];
   const fillTexts: string[] = [];
   const fillTextCalls: Array<{ text: string; x: number; y: number }> = [];
+  const clipCalls: Array<unknown[]> = [];
   const setTransformCalls: Array<unknown[]> = [];
   const props = new Map<PropertyKey, unknown>();
 
@@ -108,6 +141,9 @@ function createRecordedMockCtx(width = 1280, height = 720): RecordedCtxOps {
       createRadialGradient: () => ({ addColorStop: vi.fn() }),
       createLinearGradient: () => ({ addColorStop: vi.fn() }),
       createPattern: () => null,
+      clip: vi.fn((...args: unknown[]) => {
+        clipCalls.push(args);
+      }),
       setTransform: vi.fn((...args: unknown[]) => {
         setTransformCalls.push(args);
       }),
@@ -144,6 +180,7 @@ function createRecordedMockCtx(width = 1280, height = 720): RecordedCtxOps {
     fillRects,
     fillTexts,
     fillTextCalls,
+    clipCalls,
     setTransformCalls,
   };
 }
@@ -214,6 +251,9 @@ beforeEach(() => {
     "matchMedia",
     vi.fn(() => ({ matches: false }))
   );
+  useLyricsCoverStore.getState().clearAll();
+  useLyricSettingsStore.getState().setLyricOffset(0);
+  useLinerNotesStore.getState().clearCache();
 });
 
 afterEach(() => {
@@ -221,24 +261,50 @@ afterEach(() => {
 });
 
 describe("Arknights theme, typography & font epoch", () => {
-  it("defines 4 dark/light-safe themes with exact palette specifications and 8:1 T1:T6 ratio", () => {
-    expect(ARK_PALETTES).toHaveLength(4);
-    expect(ARK_THEME_NAMES).toHaveLength(4);
+  it("defines 6 dark/light-safe themes preserving legacy 0..3 exact specs + SRC-04/YAN-05 and 8:1 T1:T6 ratio", () => {
+    expect(ARK_PALETTES).toHaveLength(6);
+    expect(ARK_ART_STYLES).toHaveLength(6);
+    expect(ARK_THEME_NAMES).toHaveLength(6);
+    expect(ARK_STYLE_MODE_NAMES).toHaveLength(7);
     expect(resolveArkPalette(0)).toMatchObject({
+      code: "PRTS-01",
       isLight: false,
       bg: "#111315",
       accent: "#F1C644",
     });
     expect(resolveArkPalette(1)).toMatchObject({
+      code: "RL-02",
       isLight: false,
       bg: "#09111E",
       accent: "#38B6FF",
     });
-    expect(resolveArkPalette(2)).toMatchObject({ isLight: true, bg: "#E8E4DA", accent: "#B8292F" });
+    expect(resolveArkPalette(2)).toMatchObject({
+      code: "BBL-03",
+      isLight: true,
+      bg: "#E8E4DA",
+      accent: "#B8292F",
+    });
     expect(resolveArkPalette(3)).toMatchObject({
+      code: "EF-04",
       isLight: false,
       bg: "#15171A",
       accent: "#FFE600",
+    });
+    expect(resolveArkPalette(4)).toMatchObject({
+      code: "SRC-04",
+      isLight: false,
+      bg: "#09090B",
+      ink: "#FAF9F6",
+      accent: "#E02424",
+      muted: "#A3A3A3",
+    });
+    expect(resolveArkPalette(5)).toMatchObject({
+      code: "YAN-05",
+      isLight: false,
+      bg: "#151B18",
+      ink: "#EFECE4",
+      accent: "#C93B2B",
+      accent2: "#67B79E",
     });
     expect(ARK_TYPE_SCALE.T1 / ARK_TYPE_SCALE.T6).toBe(8);
   });
@@ -377,7 +443,7 @@ describe("Two-layer deterministic world planner & OBB anti-overlap", () => {
     }
   });
 
-  it("builds a full 12–18 node acoustic survey map for instrumental tracks", () => {
+  it("builds a rich 16–38 node official MV poetic storyboard for instrumental tracks", () => {
     const plan = buildArknightsWorldPlan({
       songId: "inst-track",
       title: "Operation Pyrite",
@@ -389,8 +455,8 @@ describe("Two-layer deterministic world planner & OBB anti-overlap", () => {
     });
 
     expect(plan.instrumental).toBe(true);
-    expect(plan.nodes.length).toBeGreaterThanOrEqual(12);
-    expect(plan.nodes.length).toBeLessThanOrEqual(18);
+    expect(plan.nodes.length).toBeGreaterThanOrEqual(16);
+    expect(plan.nodes.length).toBeLessThanOrEqual(38);
     expect(plan.nodes[0]!.section).toBe("intro");
     expect(plan.nodes[plan.nodes.length - 1]!.section).toBe("outro");
   });
@@ -526,7 +592,8 @@ describe("AE camera rig, 4-stage lifecycle, portal threshold & polarity flash", 
     expect(isPolarityFlashActive(slamNode, 20.01, 10, true)).toBe(false);
   });
 
-  it("renders all 8 prototypes across active & macro LOD (<0.35 zoom) without throwing", () => {
+  it("renders all 13 prototypes across active & macro LOD (<0.35 zoom) without throwing", () => {
+    expect(ALL_ARK_PROTOTYPES).toHaveLength(13);
     const { ctx } = createRecordedMockCtx(1280, 720);
     const audio = new ArkAudioTelemetry().update(new Uint8Array(128).fill(120), 1 / 60, 1.5, true);
     const cache = createArkTextMeasureCache(getArkFontEpoch());
@@ -537,12 +604,15 @@ describe("AE camera rig, 4-stage lifecycle, portal threshold & polarity flash", 
         id: `proto-${prototype}`,
         index: 0,
         seed: 12345,
+        actIndex: 0,
+        styleId: 0,
         section: "chorus",
         prototype,
         tStart: 10,
         tEnd: 15,
         tRevealEnd: 12.5,
         text: "穿过源石风暴寻找黎明",
+        heroKeyword: "源石风暴",
         translation: "Seek the dawn",
         codeTag: "PRTS-001 // CHORUS",
         subLabel: "TEST",
@@ -650,37 +720,40 @@ describe("End-to-end drawArknightsKineticCanvas, dark/light safety & store/AI wi
     expect(recorded.compositeOps).not.toContain("lighter");
   });
 
-  it("handles standby (no song), tiny viewport, and all 4 themes cleanly", () => {
+  it("handles standby (no song), tiny viewport, and all 6 themes cleanly", () => {
     mockAudioState.currentSong = null;
     mockAudioState.isPlaying = false;
     mockAudioState.currentTime = 0;
 
-    for (let scheme = 0; scheme < 4; scheme += 1) {
+    for (let scheme = 0; scheme < 6; scheme += 1) {
       const { effectCtx } = createEffectCtx({
         width: 320,
         height: 240,
-        params: { colorScheme: scheme },
+        params: { colorScheme: scheme, styleMode: scheme + 1 },
       });
       expect(() => drawArknightsKineticCanvas(effectCtx)).not.toThrow();
     }
   });
 
-  it("registers 7 params, 2 presets in visualizationStore and AI agent aliases", async () => {
+  it("registers 12 params, 5 presets in visualizationStore and V2 AI agent aliases", async () => {
     const store = useVisualizationStore.getState();
     const params = store.effectSettings.arknightsKineticCanvas;
     expect(params).toBeDefined();
-    expect(Object.keys(params)).toHaveLength(7);
+    expect(Object.keys(params)).toHaveLength(12);
+    expect(params.styleMode).toBe(0);
+    expect(params.lyricFillMode).toBe(0);
+    expect(params.letterbox).toBe(0.65);
+    expect(params.coverArtPlate).toBe(1);
+    expect(params.grainTexture).toBe(0.85);
 
     const arkPresets = store.presets.filter((p) => p.effect === "arknightsKineticCanvas");
-    expect(arkPresets).toHaveLength(2);
+    expect(arkPresets).toHaveLength(5);
 
-    const res1 = await executeTool("switch_visualizer", { effect: "泰拉无限画布" });
-    expect(res1.success).toBe(true);
-    expect(useVisualizationStore.getState().currentEffect).toBe("arknightsKineticCanvas");
-
-    const res2 = await executeTool("switch_visualizer", { effect: "明日方舟鹰角拉镜" });
-    expect(res2.success).toBe(true);
-    expect(useVisualizationStore.getState().currentEffect).toBe("arknightsKineticCanvas");
+    for (const alias of ["泰拉无限画布", "明日方舟鹰角拉镜", "叙拉古", "怀黍离", "多幕导演"]) {
+      const res = await executeTool("switch_visualizer", { effect: alias });
+      expect(res.success).toBe(true);
+      expect(useVisualizationStore.getState().currentEffect).toBe("arknightsKineticCanvas");
+    }
   });
 
   it("projects 60fps continuous music time between 250ms store ticks and invalidates cache on font load", () => {
@@ -826,12 +899,15 @@ describe("End-to-end drawArknightsKineticCanvas, dark/light safety & store/AI wi
       id: "az-test",
       index: 3,
       seed: 99,
+      actIndex: 0,
+      styleId: 1,
       section: "verse",
       prototype: "LONE_TRAIL_TELEMETRY",
       tStart: 0,
       tEnd: 5,
       tRevealEnd: 2,
       text: "轨道遥测信号",
+      heroKeyword: "轨道遥测",
       translation: null,
       codeTag: "PRTS-004 // VERSE",
       subLabel: "VERSE",
@@ -935,5 +1011,511 @@ describe("End-to-end drawArknightsKineticCanvas, dark/light safety & store/AI wi
     expect(wideMapHeader).toBeDefined();
     expect(wideMapHeader!.y).toBeGreaterThan(500);
     expect(wideMapHeader!.y).toBeLessThan(720);
+  });
+});
+
+describe("V2 Multi-Act Style Director, Dual-Clip Transitions & Polarity Safety", () => {
+  it("enforces same-polarity restriction for W4 continuous color morph and refuses dark<->light mush", () => {
+    const prts = resolveArkArtStyle(0); // dark
+    const siracusa = resolveArkArtStyle(4); // dark
+    const babel = resolveArkArtStyle(2); // light
+
+    expect(canUseContinuousColorTransition(prts, siracusa)).toBe(true);
+    expect(canUseContinuousColorTransition(prts, babel)).toBe(false);
+    expect(canUseContinuousColorTransition(babel, siracusa)).toBe(false);
+
+    const midSame = interpolateSamePolarityPalette(prts, siracusa, 0.5);
+    expect(midSame.bg).not.toBe(prts.bg);
+    expect(midSame.bg).not.toBe(siracusa.bg);
+    expect(midSame.isLight).toBe(false);
+
+    // Cross-polarity calls snap cleanly instead of creating muddy grey
+    expect(interpolateSamePolarityPalette(prts, babel, 0.25).bg).toBe(prts.bg);
+    expect(interpolateSamePolarityPalette(prts, babel, 0.75).bg).toBe(babel.bg);
+
+    // selectStyleCutTransition NEVER chooses W4 across polarity across 100 seeds
+    for (let seed = 0; seed < 100; seed += 1) {
+      const cutA = selectStyleCutTransition(prts, babel, {
+        seed,
+        section: "chorus",
+        prevWasPortal: false,
+        tCut: 30,
+        lastW3Time: -99,
+      });
+      expect(cutA.kind).not.toBe("W4");
+      if (cutA.kind === "W3") {
+        expect(cutA.duration).toBeLessThanOrEqual(W3_MAX_FLASH_SEC + 1e-6);
+      }
+      const cutB = selectStyleCutTransition(babel, siracusa, {
+        seed,
+        section: "verse",
+        prevWasPortal: false,
+        tCut: 45,
+        lastW3Time: -99,
+      });
+      expect(cutB.kind).not.toBe("W4");
+      expect(cutB.kind).not.toBe("W3"); // W3 only on chorus!
+    }
+  });
+
+  it("plans 4–6 acts on standard tracks, 2–3 on short tracks, enforces >=12s interval, <=2 polarity flips/min, and skips <0.75s lines", () => {
+    const cues = Array.from({ length: 60 }, (_, i) => {
+      const tStart = i * 3.0;
+      const isRapid = i >= 6 && i <= 9;
+      return {
+        index: i,
+        tStart,
+        tEnd: tStart + (isRapid ? 0.5 : 3.0),
+        section: i % 10 === 0 ? "chorus" : "verse",
+        isShortLine: isRapid,
+      };
+    });
+
+    const schedule = buildStyleDirectorSchedule({
+      seed: "mv-director-long-track",
+      duration: 185,
+      cues,
+      emotion: { x: 0.4, y: 0.7 },
+      styleMode: 0,
+    });
+
+    expect(schedule.lockedStyleId).toBeNull();
+    expect(schedule.acts.length).toBeGreaterThanOrEqual(4);
+    expect(schedule.acts.length).toBeLessThanOrEqual(6);
+
+    const flipTimes: number[] = [];
+    for (let i = 1; i < schedule.acts.length; i += 1) {
+      const prev = schedule.acts[i - 1]!;
+      const cur = schedule.acts[i]!;
+      expect(cur.tStart - prev.tStart).toBeGreaterThanOrEqual(MIN_STYLE_SWITCH_INTERVAL_SEC - 1e-6);
+      const cue = cues[cur.cueNodeIndex];
+      if (cue) {
+        expect(cue.isShortLine).toBe(false);
+        expect(cue.tEnd - cue.tStart).toBeGreaterThanOrEqual(0.75);
+      }
+      const fromStyle = resolveArkArtStyle(prev.styleId);
+      const toStyle = resolveArkArtStyle(cur.styleId);
+      if (fromStyle.isLight !== toStyle.isLight) {
+        flipTimes.push(cur.tStart);
+        expect(cur.transitionIn).not.toBe("W4");
+      }
+    }
+
+    // Verify <= 2 polarity flips within any 60s sliding window
+    for (let i = 0; i < flipTimes.length; i += 1) {
+      const inWindow = flipTimes.filter((ft) => ft >= flipTimes[i]! && ft < flipTimes[i]! + 60);
+      expect(inWindow.length).toBeLessThanOrEqual(MAX_POLARITY_FLIPS_PER_MIN);
+    }
+
+    // Short track (<65s) collapses to 2–3 acts
+    const shortSchedule = buildStyleDirectorSchedule({
+      seed: "short-track",
+      duration: 50,
+      styleMode: 0,
+    });
+    expect(shortSchedule.acts.length).toBeGreaterThanOrEqual(2);
+    expect(shortSchedule.acts.length).toBeLessThanOrEqual(3);
+
+    // Backward compatibility: styleMode undefined + colorScheme = 2 locks Babel; styleMode = 5 locks Siracusa
+    expect(resolveStyleDirectorMode(undefined, 2)).toEqual({
+      isAutoDirector: false,
+      lockedStyleId: 2,
+    });
+    expect(resolveStyleDirectorMode(0, 2)).toEqual({
+      isAutoDirector: true,
+      lockedStyleId: null,
+    });
+    expect(resolveStyleDirectorMode(5, 0)).toEqual({
+      isAutoDirector: false,
+      lockedStyleId: 4,
+    });
+  });
+
+  it("enforces Post-FX polarity fuse (zero screen/lighter) during dark<->light W1/W2 dual-clip cuts", () => {
+    const crossSchedule = {
+      scriptId: 0,
+      scriptName: "TEST-CROSS",
+      lockedStyleId: null,
+      acts: [
+        {
+          actIndex: 0,
+          styleId: 0, // PRTS dark
+          tStart: 0,
+          tEnd: 15,
+          transitionIn: "none" as const,
+          transitionDuration: 0,
+          cueNodeIndex: 0,
+        },
+        {
+          actIndex: 1,
+          styleId: 2, // Babel light
+          tStart: 15,
+          tEnd: 35,
+          transitionIn: "W1" as const,
+          transitionDuration: 0.6,
+          cueNodeIndex: 2,
+        },
+        {
+          actIndex: 2,
+          styleId: 4, // Siracusa dark
+          tStart: 35,
+          tEnd: 60,
+          transitionIn: "W2" as const,
+          transitionDuration: 0.56,
+          cueNodeIndex: 5,
+        },
+      ],
+    };
+
+    const w1Mid = evaluateStyleTransition(crossSchedule, 15.25, false);
+    expect(w1Mid.isTransitioning).toBe(true);
+    expect(w1Mid.transitionKind).toBe("W1");
+    expect(w1Mid.isCrossPolarity).toBe(true);
+    expect(w1Mid.forceLightSafePostFx).toBe(true);
+
+    const w2Mid = evaluateStyleTransition(crossSchedule, 35.25, false);
+    expect(w2Mid.isTransitioning).toBe(true);
+    expect(w2Mid.transitionKind).toBe("W2");
+    expect(w2Mid.forceLightSafePostFx).toBe(true);
+
+    // End-to-end auto-director rendering across BOTH dark->light and light->dark Babel act boundaries
+    mockAudioState.currentSong = {
+      id: "cross-polarity-e2e",
+      title: "Babel Cut Test",
+      artist: "MSR",
+      album: "Babel",
+      source: "local",
+      duration: 120,
+      lyrics: "",
+    };
+    mockAudioState.duration = 120;
+    const plan = buildArknightsWorldPlan({
+      songId: "cross-polarity-e2e",
+      title: "Babel Cut Test",
+      artist: "MSR",
+      album: "Babel",
+      lyricsText: "",
+      translationLyricsText: "",
+      duration: 120,
+      styleMode: 0,
+    });
+
+    const lightCutActs = plan.styleSchedule.acts.filter((a, idx) => {
+      if (idx === 0) return false;
+      const prev = plan.styleSchedule.acts[idx - 1]!;
+      return resolveArkArtStyle(prev.styleId).isLight || resolveArkArtStyle(a.styleId).isLight;
+    });
+    expect(lightCutActs.length).toBeGreaterThan(0);
+
+    for (const lightCutAct of lightCutActs) {
+      const { effectCtx, recorded } = createEffectCtx({
+        params: {
+          styleMode: 0,
+          motionFx: 1.5,
+          cameraEnergy: 1.5,
+          letterbox: 0.65,
+        },
+        time: 5000,
+      });
+      mockAudioState.currentTime = lightCutAct.tStart + lightCutAct.transitionDuration * 0.45;
+      drawArknightsKineticCanvas(effectCtx);
+      expect(recorded.compositeOps).not.toContain("screen");
+      expect(recorded.compositeOps).not.toContain("lighter");
+      expect(recorded.setTransformCalls).toHaveLength(0);
+    }
+  });
+});
+
+describe("V2 Four-Layer Lyrics Engine, Async Refill, CORS Cover Plate & 13 Prototypes", () => {
+  it("parses [m:ss.xx], [mm:ss:xx], [offset:±ms], <word> karaoke tags, same-timestamp bilingual splits, and plain-text lyrics", () => {
+    const enhancedLrc = [
+      "[offset:+500]",
+      "[0:05.50]<0:05.50>源石<0:06.20>风暴<0:07.00>降临",
+      "[00:05.50]Originium storm descends",
+      "[00:12:40]穿越巴别塔的灰烬",
+      "[00:12:40]Across the ashes of Babel",
+    ].join("\n");
+
+    const parsed = parseEnhancedLrc(enhancedLrc);
+    expect(parsed).toHaveLength(2);
+    // [offset:+500] shifts timestamps 0.5s earlier -> 5.5 - 0.5 = 5.0
+    expect(parsed[0]!.start).toBeCloseTo(5.0, 3);
+    expect(parsed[0]!.text).toBe("源石风暴降临");
+    expect(parsed[0]!.translation).toBe("Originium storm descends");
+    expect(parsed[0]!.text).not.toContain(" / ");
+    // [00:12:40] -> 12.40 - 0.50 = 11.90
+    expect(parsed[1]!.start).toBeCloseTo(11.9, 3);
+    expect(parsed[1]!.text).toBe("穿越巴别塔的灰烬");
+    expect(parsed[1]!.translation).toBe("Across the ashes of Babel");
+
+    // Inline <mm:ss.xx> karaoke word units resolved cleanly
+    const resolved = resolveArknightsLyrics({
+      songId: "lrc-variants",
+      title: "Variants",
+      artist: "MSR",
+      album: "",
+      duration: 60,
+      lyricsText: enhancedLrc,
+    });
+    expect(resolved.hasRealLyrics).toBe(true);
+    expect(resolved.lines[0]!.wordUnits.length).toBeGreaterThanOrEqual(3);
+    expect(resolved.lines[0]!.wordUnits[0]!.text).toBe("源石");
+
+    // Un-timestamped plain text filters metadata and distributes weighted across duration
+    const plain = [
+      "作词：塞壬唱片",
+      "作曲：塞壬唱片",
+      "黑夜尽头亮起金色坐标",
+      "我们穿过源石风暴寻找黎明",
+      "终末的档案在此刻封存",
+    ].join("\n");
+    const distributed = distributePlainTextLyrics(plain, 90);
+    expect(distributed).toHaveLength(3);
+    expect(distributed[0]!.text).toBe("黑夜尽头亮起金色坐标");
+    expect(distributed[0]!.start).toBeLessThan(distributed[1]!.start);
+    expect(distributed[1]!.start).toBeLessThan(distributed[2]!.start);
+    expect(distributed[2]!.start).toBeLessThan(90);
+
+    // Deterministic hero keyword extractor
+    const cjkHero = extractHeroKeyword("在灰暗的天幕之下启动神经连接");
+    expect(cjkHero.length).toBeGreaterThanOrEqual(2);
+    expect(cjkHero.length).toBeLessThanOrEqual(4);
+    expect(extractHeroKeyword("Through the Originium storm we seek dawn")).toBe("Originium");
+
+    // 6 styles × 20 poetic entries = 120 curated entries
+    expect(ARK_STYLE_POETIC_BANK).toHaveLength(6);
+    for (const bank of ARK_STYLE_POETIC_BANK) {
+      expect(bank).toHaveLength(20);
+    }
+  });
+
+  it("prioritizes useLyricsCoverStore, replaces INTERLUDE // SIGNAL BRIDGE with Refrain Echo, and fuses valid liner notes", () => {
+    const planWithGap = buildArknightsWorldPlan({
+      songId: "refrain-interlude",
+      title: "Refrain Song",
+      artist: "MSR",
+      album: "",
+      lyricsText: SAMPLE_LRC,
+      translationLyricsText: SAMPLE_TRANS_LRC,
+      duration: 72,
+    });
+
+    const interludes = planWithGap.nodes.filter((n) => n.section === "interlude");
+    expect(interludes.length).toBeGreaterThan(0);
+    for (const node of interludes) {
+      expect(node.text).not.toBe("INTERLUDE // SIGNAL BRIDGE");
+    }
+
+    // Store lyric overrides embedded song lyrics and respects lastModified
+    useLyricsCoverStore.getState().saveLyric({
+      id: "store-song",
+      songId: "store-song",
+      title: "Custom",
+      artist: "MSR",
+      isLRC: true,
+      source: "manual",
+      lastModified: 1001,
+      lines: [
+        {
+          id: "1",
+          time: 3.0,
+          text: "来自歌词编辑器的自定义诗句",
+          translation: "Custom editor line",
+        },
+        { id: "2", time: 8.0, text: "第二行实时回填歌词" },
+      ],
+    });
+    const storedRes = resolveArknightsLyrics({
+      songId: "store-song",
+      title: "Custom",
+      artist: "MSR",
+      album: "",
+      duration: 45,
+      storedLyric: useLyricsCoverStore.getState().loadLyric("store-song"),
+      lyricsText: "",
+    });
+    expect(storedRes.sourceKind).toBe("store-lrc");
+    expect(storedRes.lines[0]!.text).toBe("来自歌词编辑器的自定义诗句");
+    expect(storedRes.lines[0]!.translation).toBe("Custom editor line");
+
+    // Valid liner note fused into poetic MV mode, while old repetitive fallback is rejected
+    const poeticWithValidNote = buildArknightsWorldPlan({
+      songId: "liner-valid",
+      title: "Nocturne",
+      artist: "MSR",
+      album: "",
+      lyricsText: "",
+      translationLyricsText: "",
+      duration: 120,
+      cachedLinerNote: "雨夜霓虹斜切过石板街角，低频像晚钟般回荡。",
+    });
+    expect(poeticWithValidNote.nodes.some((n) => n.text.includes("雨夜霓虹斜切过石板街角"))).toBe(
+      true
+    );
+
+    const poeticWithOldFallback = buildArknightsWorldPlan({
+      songId: "liner-old",
+      title: "Nocturne",
+      artist: "MSR",
+      album: "",
+      lyricsText: "",
+      translationLyricsText: "",
+      duration: 120,
+      cachedLinerNote: "沉入深海三千米，幽蓝潮汐将一切喧嚣悄然吞没。",
+    });
+    expect(poeticWithOldFallback.nodes.some((n) => n.text.includes("沉入深海三千米"))).toBe(false);
+  });
+
+  it("handles seamless async lyrics refill on the same songId without throwing or resetting timecode, and honors lyricOffset", () => {
+    mockAudioState.currentSong = {
+      id: "async-refill-song",
+      title: "Async Track",
+      artist: "MSR",
+      album: "Test",
+      source: "local",
+      duration: 90,
+      lyrics: "",
+    };
+    mockAudioState.isPlaying = true;
+    mockAudioState.currentTime = 17.5;
+
+    const { effectCtx, recorded } = createEffectCtx({ time: 1000, params: { styleMode: 0 } });
+    drawArknightsKineticCanvas(effectCtx);
+    expect(recorded.fillTexts.some((t) => t.includes("OFFICIAL MV POETIC SCRIPT"))).toBe(true);
+
+    // Async lyrics arrive mid-playback for the SAME songId
+    mockAudioState.currentSong = {
+      ...mockAudioState.currentSong,
+      lyrics: SAMPLE_LRC,
+      translationLyrics: SAMPLE_TRANS_LRC,
+    };
+    recorded.fillTexts.length = 0;
+    recorded.clipCalls.length = 0;
+    effectCtx.time = 1016.67;
+    drawArknightsKineticCanvas(effectCtx);
+    expect(recorded.fillTexts.some((t) => t.includes("KINETIC LYRIC CANVAS"))).toBe(true);
+    // Seamless W1 cut triggered via dual-clip (evenodd + inner)
+    expect(recorded.clipCalls.some((args) => args[0] === "evenodd")).toBe(true);
+
+    // lyricOffset shifts camera evaluation time accurately
+    const tNormal = computeCameraEvalTime(20.0, 0, CAMERA_VISUAL_LEAD_SEC, 90);
+    const tDelayed = computeCameraEvalTime(20.0, 1.5, CAMERA_VISUAL_LEAD_SEC, 90);
+    expect(tNormal - tDelayed).toBeCloseTo(1.5, 4);
+  });
+
+  it("blocks CORS-tainted cover art via 1x1 probe and skips /default-cover.svg safely", () => {
+    expect(resolveCoverSourceUrl("data:image/png;base64,abc", "https://example.com/a.jpg")).toBe(
+      "data:image/png;base64,abc"
+    );
+    expect(resolveCoverSourceUrl(null, "/default-cover.svg")).toBeNull();
+    expect(resolveCoverSourceUrl(null, "https://cdn.example.com/cover.jpg")).toBe(
+      "https://cdn.example.com/cover.jpg"
+    );
+
+    // Simulate a CORS-tainted canvas where getImageData throws SecurityError
+    const origCreateElement = document.createElement.bind(document);
+    const spy = vi.spyOn(document, "createElement").mockImplementation(((tag: string) => {
+      if (tag === "canvas") {
+        return {
+          width: 1,
+          height: 1,
+          getContext: () => ({
+            drawImage: vi.fn(),
+            getImageData: () => {
+              throw new DOMException("Tainted canvas", "SecurityError");
+            },
+          }),
+        } as unknown as HTMLCanvasElement;
+      }
+      return origCreateElement(tag);
+    }) as typeof document.createElement);
+
+    try {
+      const cache = new ArknightsCoverPlateCache();
+      const fakeImg = { naturalWidth: 300, naturalHeight: 300 } as HTMLImageElement;
+      const status = cache.registerImageForTest("https://tainted.example.com/cover.jpg", fakeImg);
+      expect(status).toBe("tainted");
+      expect(
+        cache.getStylizedPlate("https://tainted.example.com/cover.jpg", resolveArkArtStyle(4))
+      ).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("eliminates cross-style PRTS/泰拉 leaks in YAN/SRC/BBL styles and keeps HUD inside 2.39:1 letterbox safe area", () => {
+    const yanStyle = resolveArkArtStyle(5);
+    const { ctx, fillTexts } = createRecordedMockCtx(1280, 720);
+    const audio = new ArkAudioTelemetry().update(new Uint8Array(128).fill(130), 1 / 60, 2.0, true);
+    const cache = createArkTextMeasureCache(getArkFontEpoch());
+
+    for (const proto of [
+      "VERTICAL_STELE",
+      "PRTS_DECODE_STREAM",
+      "TOPOGRAPHIC_INK_STELE",
+    ] as const) {
+      const node: ArkCanvasNode = {
+        id: `yan-${proto}`,
+        index: 1,
+        seed: 77,
+        actIndex: 0,
+        styleId: 5,
+        section: "verse",
+        prototype: proto,
+        tStart: 2,
+        tEnd: 7,
+        tRevealEnd: 5,
+        text: "万顷嘉禾随风起伏",
+        heroKeyword: "嘉禾",
+        translation: "Ten thousand acres sway",
+        codeTag: "YANS-002 // VERSE",
+        subLabel: "YANS-SOWS",
+        x: 0,
+        y: 0,
+        w: 960,
+        h: 640,
+        rot: 0,
+        targetZoom: 1,
+        transitionIn: "T1",
+        transitionDuration: 0.5,
+        isShortLine: false,
+      };
+      renderArknightsNode({
+        ctx,
+        node,
+        lifecycle: resolveNodeLifecycle(node, 8.0), // post-departure triggers archival seal too
+        palette: yanStyle,
+        style: yanStyle,
+        audio,
+        t60: 8.0,
+        t12: 8.0,
+        camZoom: 1,
+        worldToScreenScale: 0.7,
+        measureCache: cache,
+        reducedMotion: false,
+        polarityFlashAllowed: false,
+      });
+    }
+
+    expect(fillTexts.some((t) => t.includes("PRTS"))).toBe(false);
+    expect(fillTexts.some((t) => t === "泰拉")).toBe(false);
+    expect(fillTexts.some((t) => t === "大炎")).toBe(true);
+
+    // 2.39:1 letterbox safe-area HUD coordinate check (letterbox = 1.0 on 1280x720)
+    const barH = computeLetterboxBarHeight(1280, 720, 1.0);
+    expect(barH).toBeGreaterThan(40);
+    expect(barH).toBeLessThanOrEqual(Math.round(720 * 0.14));
+
+    const lb = createEffectCtx({
+      width: 1280,
+      height: 720,
+      time: 2200,
+      params: { styleMode: 5, letterbox: 1.0, hudDetail: 1.0 },
+    });
+    drawArknightsKineticCanvas(lb.effectCtx);
+    const mapHeader = lb.recorded.fillTextCalls.find((c) => c.text === "MAP // TRAJECTORY");
+    expect(mapHeader).toBeDefined();
+    expect(mapHeader!.y).toBeGreaterThan(barH);
+    expect(mapHeader!.y).toBeLessThan(720 - barH);
   });
 });

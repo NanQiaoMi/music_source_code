@@ -1,9 +1,16 @@
 /**
- * Arknights / Hypergryph Kinetic Infinite Canvas — Theme, Typography, Grid & Deterministic Utilities.
+ * Arknights / Hypergryph Kinetic Infinite Canvas V2 — Theme, 6 Official Art Style Specs,
+ * Typography, Swiss 12-Column Grid & Deterministic Utilities.
  *
- * Implements 4 dark/light-safe industrial palettes (PRTS, Lone Trail, Babel, Endfield),
- * 1920x1080 12-column Swiss grid metrics (U = 8u), T0–T6 type scale (T1:T6 = 8:1),
- * 5 specialized font stacks, and a `document.fonts` epoch invalidation hook.
+ * Implements 6 dark/light-safe official palettes:
+ *   0 = PRTS-01 (Rhodes Island Tactical Terminal, dark)
+ *   1 = RL-02   (Rhine Lab Lone Trail, dark)
+ *   2 = BBL-03  (Babel Archival Cotton Paper, light)
+ *   3 = EF-04   (Endfield Talos-II Industrial, dark)
+ *   4 = SRC-04  (Il Siracusano Neo-Noir Haute Couture, dark)
+ *   5 = YAN-05  (Here a People Sows / Yan Oriental Cartography, dark)
+ *
+ * Legacy indices 0..3 preserve exact V1 hex values for full backward compatibility.
  */
 
 export interface ArkPalette {
@@ -19,6 +26,53 @@ export interface ArkPalette {
   accent: string;
   accent2: string;
   danger: string;
+}
+
+export type ArkMaterialKind =
+  | "crt-grain"
+  | "orbital-dust"
+  | "cotton-paper"
+  | "industrial-matte"
+  | "noir-halftone"
+  | "xuan-topo";
+
+export type ArkFarArchitectureKind =
+  | "octahedron"
+  | "orbital-rings"
+  | "redacted-archive"
+  | "holo-grid"
+  | "noir-curtain"
+  | "topo-contours";
+
+export type ArkTraceStyleKind =
+  | "pcb-welded"
+  | "orbital-arc"
+  | "red-ink-rule"
+  | "hazard-bus"
+  | "noir-hairline"
+  | "survey-elevation";
+
+export type ArkHudMode = "tactical" | "editorial";
+
+export interface ArkArtStyleSpec extends ArkPalette {
+  shortName: string;
+  actTitle: string;
+  actSubtitle: string;
+  material: ArkMaterialKind;
+  grainAlpha: number;
+  fontPrimaryCjk: ArkFontRole;
+  fontPrimaryLatin: ArkFontRole;
+  fontSecondary: ArkFontRole;
+  fontItalicHero: boolean;
+  farArchitecture: ArkFarArchitectureKind;
+  traceStyle: ArkTraceStyleKind;
+  hudMode: ArkHudMode;
+  sealGlyph: string;
+  codePrefix: string;
+  archivedLabel: string;
+  lockingLabel: string;
+  /** Weighted prototype affinities (prototype key -> weight multiplier). */
+  prototypeWeights: Readonly<Record<string, number>>;
 }
 
 export const ARK_PALETTES: readonly ArkPalette[] = [
@@ -78,9 +132,222 @@ export const ARK_PALETTES: readonly ArkPalette[] = [
     accent2: "#23B7BA",
     danger: "#FF4D2E",
   },
+  {
+    id: 4,
+    code: "SRC-04",
+    name: "叙拉古 SIRACUSA 新黑色高定",
+    tag: "IL SIRACUSANO // NEO-NOIR EDITION",
+    isLight: false,
+    bg: "#09090B",
+    surface: "#141418",
+    ink: "#FAF9F6",
+    muted: "#A3A3A3",
+    accent: "#E02424",
+    accent2: "#D8B979",
+    danger: "#FF3B30",
+  },
+  {
+    id: 5,
+    code: "YAN-05",
+    name: "怀黍离 YAN 大炎东方测绘",
+    tag: "YAN CARTOGRAPHY // DAHUANG SURVEY",
+    isLight: false,
+    bg: "#151B18",
+    surface: "#1E2722",
+    ink: "#EFECE4",
+    muted: "#8E9B92",
+    accent: "#C93B2B",
+    accent2: "#67B79E",
+    danger: "#D9A54C",
+  },
 ] as const;
 
 export const ARK_THEME_NAMES: readonly string[] = ARK_PALETTES.map((p) => p.name);
+
+export const ARK_STYLE_MODE_NAMES: readonly string[] = ["官方多幕导演 (AUTO)", ...ARK_THEME_NAMES];
+
+export const ARK_FONTS = {
+  CJK_SERIF: '"Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", serif',
+  CJK_SANS: '"Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif',
+  LATIN_COND: '"Barlow Condensed", "Oswald", "DIN Condensed", "Arial Narrow", sans-serif',
+  LATIN_WIDE: '"Syne", "Space Grotesk", "Montserrat", sans-serif',
+  MONO_DATA: '"JetBrains Mono", "Space Mono", ui-monospace, "Cascadia Mono", Consolas, monospace',
+} as const;
+
+export type ArkFontRole = keyof typeof ARK_FONTS;
+
+export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
+  {
+    ...ARK_PALETTES[0]!,
+    shortName: "PRTS",
+    actTitle: "RHODES ISLAND",
+    actSubtitle: "TACTICAL NEURAL TERMINAL",
+    material: "crt-grain",
+    grainAlpha: 0.055,
+    fontPrimaryCjk: "CJK_SANS",
+    fontPrimaryLatin: "LATIN_COND",
+    fontSecondary: "MONO_DATA",
+    fontItalicHero: true,
+    farArchitecture: "octahedron",
+    traceStyle: "pcb-welded",
+    hudMode: "tactical",
+    sealGlyph: "罗德",
+    codePrefix: "PRTS",
+    archivedLabel: "LOGGED // SEAL",
+    lockingLabel: "LOCKING",
+    prototypeWeights: {
+      PRTS_DOSSIER: 1.5,
+      PRTS_DECODE_STREAM: 1.4,
+      CONSTRUCTIVIST_SLASH: 1.6,
+      MONUMENTAL_MASK_REVEAL: 1.4,
+      MSR_SYNESTHESIA_WAVE: 1.3,
+      PORTAL_THROUGH_LETTER: 1.2,
+      POLARITY_SLAM: 1.2,
+      SPLIT_EDITORIAL_SPREAD: 1.0,
+      KINETIC_TRACKING_RING: 1.1,
+    },
+  },
+  {
+    ...ARK_PALETTES[1]!,
+    shortName: "LONE TRAIL",
+    actTitle: "LONE TRAIL",
+    actSubtitle: "TRIMOUNT ORBITAL TELEMETRY",
+    material: "orbital-dust",
+    grainAlpha: 0.045,
+    fontPrimaryCjk: "CJK_SERIF",
+    fontPrimaryLatin: "LATIN_WIDE",
+    fontSecondary: "MONO_DATA",
+    fontItalicHero: false,
+    farArchitecture: "orbital-rings",
+    traceStyle: "orbital-arc",
+    hudMode: "tactical",
+    sealGlyph: "莱茵",
+    codePrefix: "RLAB",
+    archivedLabel: "ORBIT // RECORDED",
+    lockingLabel: "TRACKING",
+    prototypeWeights: {
+      LONE_TRAIL_TELEMETRY: 1.7,
+      KINETIC_TRACKING_RING: 1.8,
+      MONUMENTAL_MASK_REVEAL: 1.5,
+      SPLIT_EDITORIAL_SPREAD: 1.3,
+      PORTAL_THROUGH_LETTER: 1.3,
+      SWISS_STAIRCASE: 1.1,
+      MSR_SYNESTHESIA_WAVE: 1.0,
+    },
+  },
+  {
+    ...ARK_PALETTES[2]!,
+    shortName: "BABEL",
+    actTitle: "BABEL ARCHIVE",
+    actSubtitle: "KAZDEL COTTON MANUSCRIPT",
+    material: "cotton-paper",
+    grainAlpha: 0.09,
+    fontPrimaryCjk: "CJK_SERIF",
+    fontPrimaryLatin: "LATIN_COND",
+    fontSecondary: "MONO_DATA",
+    fontItalicHero: true,
+    farArchitecture: "redacted-archive",
+    traceStyle: "red-ink-rule",
+    hudMode: "editorial",
+    sealGlyph: "巴别",
+    codePrefix: "BBL",
+    archivedLabel: "FILE // ARCHIVED",
+    lockingLabel: "INDEXING",
+    prototypeWeights: {
+      SPLIT_EDITORIAL_SPREAD: 1.8,
+      TOPOGRAPHIC_INK_STELE: 1.7,
+      SWISS_STAIRCASE: 1.5,
+      MONUMENTAL_MASK_REVEAL: 1.4,
+      CONSTRUCTIVIST_SLASH: 1.3,
+      VERTICAL_STELE: 1.2,
+      PORTAL_THROUGH_LETTER: 1.1,
+    },
+  },
+  {
+    ...ARK_PALETTES[3]!,
+    shortName: "ENDFIELD",
+    actTitle: "ENDFIELD IND.",
+    actSubtitle: "TALOS-II PROTOCOL GRID",
+    material: "industrial-matte",
+    grainAlpha: 0.06,
+    fontPrimaryCjk: "CJK_SANS",
+    fontPrimaryLatin: "LATIN_COND",
+    fontSecondary: "MONO_DATA",
+    fontItalicHero: true,
+    farArchitecture: "holo-grid",
+    traceStyle: "hazard-bus",
+    hudMode: "tactical",
+    sealGlyph: "终末",
+    codePrefix: "ENDF",
+    archivedLabel: "BUS // COMMITTED",
+    lockingLabel: "SYNCING",
+    prototypeWeights: {
+      CONSTRUCTIVIST_SLASH: 1.8,
+      POLARITY_SLAM: 1.6,
+      MSR_SYNESTHESIA_WAVE: 1.5,
+      MONUMENTAL_MASK_REVEAL: 1.4,
+      PRTS_DECODE_STREAM: 1.2,
+      KINETIC_TRACKING_RING: 1.3,
+      PORTAL_THROUGH_LETTER: 1.3,
+    },
+  },
+  {
+    ...ARK_PALETTES[4]!,
+    shortName: "SIRACUSA",
+    actTitle: "IL SIRACUSANO",
+    actSubtitle: "NEO-NOIR CINEMA MONOGRAPH",
+    material: "noir-halftone",
+    grainAlpha: 0.085,
+    fontPrimaryCjk: "CJK_SERIF",
+    fontPrimaryLatin: "LATIN_COND",
+    fontSecondary: "MONO_DATA",
+    fontItalicHero: true,
+    farArchitecture: "noir-curtain",
+    traceStyle: "noir-hairline",
+    hudMode: "editorial",
+    sealGlyph: "叙拉",
+    codePrefix: "SYRC",
+    archivedLabel: "SCENE // CLOSED",
+    lockingLabel: "FOCUSING",
+    prototypeWeights: {
+      CONSTRUCTIVIST_SLASH: 1.9,
+      SPLIT_EDITORIAL_SPREAD: 1.8,
+      MONUMENTAL_MASK_REVEAL: 1.7,
+      SWISS_STAIRCASE: 1.4,
+      POLARITY_SLAM: 1.3,
+      PORTAL_THROUGH_LETTER: 1.2,
+      KINETIC_TRACKING_RING: 1.1,
+    },
+  },
+  {
+    ...ARK_PALETTES[5]!,
+    shortName: "YAN",
+    actTitle: "HERE A PEOPLE SOWS",
+    actSubtitle: "DAHUANG TOPOGRAPHIC SURVEY",
+    material: "xuan-topo",
+    grainAlpha: 0.075,
+    fontPrimaryCjk: "CJK_SERIF",
+    fontPrimaryLatin: "LATIN_WIDE",
+    fontSecondary: "MONO_DATA",
+    fontItalicHero: false,
+    farArchitecture: "topo-contours",
+    traceStyle: "survey-elevation",
+    hudMode: "editorial",
+    sealGlyph: "大炎",
+    codePrefix: "YANS",
+    archivedLabel: "卷宗 // 钤印",
+    lockingLabel: "勘测",
+    prototypeWeights: {
+      TOPOGRAPHIC_INK_STELE: 2.2,
+      SPLIT_EDITORIAL_SPREAD: 1.7,
+      MONUMENTAL_MASK_REVEAL: 1.5,
+      KINETIC_TRACKING_RING: 1.4,
+      VERTICAL_STELE: 1.3,
+      SWISS_STAIRCASE: 1.1,
+      PORTAL_THROUGH_LETTER: 1.1,
+    },
+  },
+] as const;
 
 export function resolveArkPalette(colorScheme: number): ArkPalette {
   const index = clamp(
@@ -89,6 +356,66 @@ export function resolveArkPalette(colorScheme: number): ArkPalette {
     ARK_PALETTES.length - 1
   );
   return ARK_PALETTES[index] ?? ARK_PALETTES[0]!;
+}
+
+export function resolveArkArtStyle(styleId: number): ArkArtStyleSpec {
+  const index = clamp(
+    Math.round(Number.isFinite(styleId) ? styleId : 0),
+    0,
+    ARK_ART_STYLES.length - 1
+  );
+  return ARK_ART_STYLES[index] ?? ARK_ART_STYLES[0]!;
+}
+
+/**
+ * Strict polarity gate for continuous color transitions (W4):
+ * Only styles sharing the exact same luminance polarity (`isLight`) may continuously morph.
+ */
+export function canUseContinuousColorTransition(a: ArkPalette, b: ArkPalette): boolean {
+  return a.isLight === b.isLight;
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  const toHex = (v: number) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, "0");
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`.toUpperCase();
+}
+
+function lerpHex(hexA: string, hexB: string, t: number): string {
+  const [ar, ag, ab] = parseHexRgb(hexA);
+  const [br, bg, bb] = parseHexRgb(hexB);
+  return rgbToHex(lerp(ar, br, t), lerp(ag, bg, t), lerp(ab, bb, t));
+}
+
+/**
+ * Continuous RGB palette interpolation strictly restricted to same-polarity pairs (`a.isLight === b.isLight`).
+ * If cross-polarity palettes are ever passed, safely snaps at `t = 0.5` instead of producing muddy grey frames.
+ */
+export function interpolateSamePolarityPalette(
+  a: ArkPalette,
+  b: ArkPalette,
+  t: number
+): ArkPalette {
+  const tc = clamp(Number.isFinite(t) ? t : 0, 0, 1);
+  if (tc <= 0.001) return a;
+  if (tc >= 0.999) return b;
+  if (!canUseContinuousColorTransition(a, b)) {
+    return tc < 0.5 ? a : b;
+  }
+  const target = tc < 0.5 ? a : b;
+  return {
+    id: target.id,
+    code: target.code,
+    name: target.name,
+    tag: target.tag,
+    isLight: a.isLight,
+    bg: lerpHex(a.bg, b.bg, tc),
+    surface: lerpHex(a.surface, b.surface, tc),
+    ink: lerpHex(a.ink, b.ink, tc),
+    muted: lerpHex(a.muted, b.muted, tc),
+    accent: lerpHex(a.accent, b.accent, tc),
+    accent2: lerpHex(a.accent2, b.accent2, tc),
+    danger: lerpHex(a.danger, b.danger, tc),
+  };
 }
 
 /** Reference virtual canvas (1920x1080), Swiss 12-column grid, base unit U = 8u. */
@@ -115,23 +442,15 @@ export const ARK_TYPE_SCALE = {
 
 export type ArkTypeTier = keyof typeof ARK_TYPE_SCALE;
 
-export const ARK_FONTS = {
-  CJK_SERIF: '"Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", serif',
-  CJK_SANS: '"Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif',
-  LATIN_COND: '"Barlow Condensed", "Oswald", "DIN Condensed", "Arial Narrow", sans-serif',
-  LATIN_WIDE: '"Syne", "Space Grotesk", "Montserrat", sans-serif',
-  MONO_DATA: '"JetBrains Mono", "Space Mono", ui-monospace, "Cascadia Mono", Consolas, monospace',
-} as const;
-
-export type ArkFontRole = keyof typeof ARK_FONTS;
-
 export function buildArkFont(
   role: ArkFontRole,
   sizePx: number,
-  weight: number | string = 700
+  weight: number | string = 700,
+  italic = false
 ): string {
   const safeSize = Math.max(6, Math.round(sizePx * 10) / 10);
-  return `${weight} ${safeSize}px ${ARK_FONTS[role]}`;
+  const stylePrefix = italic ? "italic " : "";
+  return `${stylePrefix}${weight} ${safeSize}px ${ARK_FONTS[role]}`;
 }
 
 /**
@@ -270,8 +589,8 @@ export function isCjkDominant(text: string): boolean {
   return visible > 0 && cjk / visible >= 0.35;
 }
 
-/** Arknights PRTS cipher alphabet for 12fps terminal decode stream. */
-export const ARK_DECODE_ASCII = "0123456789ABCDEF//-_[]<>#*=+::PRTS";
+/** Arknights cipher alphabet for 12fps terminal decode stream. */
+export const ARK_DECODE_ASCII = "0123456789ABCDEF//-_[]<>#*=+::DATA";
 export const ARK_DECODE_CJK = "源石泰拉罗德神经终端协议解析封锁信号坐标";
 
 export function decodeArkStreamText(

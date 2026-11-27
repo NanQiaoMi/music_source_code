@@ -1,19 +1,26 @@
 /**
- * 「泰拉无限画布」— Arknights / Hypergryph Kinetic Infinite Canvas (Canvas 2D).
+ * 「泰拉无限画布 V2 · 官方 MV 导演版」— Arknights / Hypergryph Kinetic Infinite Canvas (Canvas 2D).
  *
- * Full-fidelity replication of Hypergryph / Arknights graphic design & AE infinite-canvas
- * camera cinematography:
- * - 4 dark/light-safe industrial palettes (PRTS, Lone Trail, Babel paper-white, Endfield)
- * - 2.5D Pinhole 4-plane projection (`f = 900`, near clip `zL - Zc > 90`, shared `-cam.rotation`)
- * - Permanent infinite architectural poster with datum axes, Chorus Originium Hub, T0 sector
- *   watermarks, OBB anti-overlap nodes, and 0°/90°/45° welded routing traces (G9)
- * - 8 Arknights typography prototypes + `< 0.35` macro LOD + 12fps local micro-boil / 60fps camera
- * - `advanceLyricPlaybackClock` 60fps continuous `projectedMusicTime` & instance-level `dt`-normalized audio
- * - Dark/light-safe optical Post-FX & Screen-Space PRTS Viewfinder HUD with Real-Time Minimap
+ * Full-fidelity Official MV Replication:
+ * - Pillar 1: 6 Official Art Styles (PRTS-01 / RL-02 / BBL-03 / EF-04 / SRC-04 / YAN-05) +
+ *             Multi-Act Official MV Director (`styleMode = 0` auto, `1..6` lock) +
+ *             Real-Time 60fps Native-DPR Dual-Clip Transitions (W1 Rhombus / W2 45° Shutter /
+ *             W3 <=33ms Optical Negative Cut / W4 Same-Polarity Continuous Morph) + Post-FX Polarity Fuse
+ * - Pillar 2: Four-Layer Zero-Drop Lyrics Engine (`lyricsCoverStore` + `song.lyrics` + enhanced LRC
+ *             `[m:ss.xx]`/`[mm:ss:xx]`/`[offset]`/`<word>`/bilingual split + plain-text distribution) +
+ *             Seamless async lyric refill preserving playback clock + 4.8s–7.2s/shot poetic MV bank
+ * - Pillar 3: 13 Borderless & Tactical Typography Prototypes + CORS-Safe Stylized Cover Art Plates +
+ *             Pre-baked 256×256 Film Grain & Cotton Paper Look Dev + Active Snare/SubBass/High Audio
+ * - Pillar 4: Psychoacoustic Anticipation Camera (`lyricOffset` + 0.24s lead + C⁰ damped settle) +
+ *             Act Island Poster Layout + Dynamic 2.39:1 Cinema Letterbox + Safe-Area Dual-Persona HUD
  */
 
 import type { EffectContext } from "./types";
 import { useAudioStore } from "@/store/audioStore";
+import { useEmotionStore } from "@/store/emotionStore";
+import { useLinerNotesStore } from "@/store/linerNotesStore";
+import { useLyricsCoverStore } from "@/store/lyricsCoverStore";
+import { useLyricSettingsStore } from "@/store/lyricSettingsStore";
 import { usePlayerStore } from "@/store/playerStore";
 import { useVisualizationStore } from "@/store/visualizationStore";
 import {
@@ -21,23 +28,31 @@ import {
   createLyricPlaybackClock,
   type LyricPlaybackClockState,
 } from "./lyricPlaybackClock";
-import { ArkAudioTelemetry } from "./arknightsAudio";
+import { ArkAudioTelemetry, type ArkAudioFrame } from "./arknightsAudio";
 import {
+  CAMERA_VISUAL_LEAD_SEC,
+  computeCameraEvalTime,
   evaluateArknightsCamera,
   resolveNodeLifecycle,
   type ArkCameraState,
 } from "./arknightsCamera";
+import { ArknightsCoverPlateCache, resolveCoverSourceUrl } from "./arknightsCoverPlate";
 import {
   drawAdaptiveBlueprintGrid,
-  drawOriginiumOctahedron3D,
   drawOriginiumRhombus,
   drawRegistrationCross,
-  drawWeldedTrace,
+  drawStyleFarArchitecture,
+  drawStyledTrace,
   projectPinholePlane,
+  strokeW1LaserSeam,
+  strokeW2ShutterEdges,
+  traceW1RhombusAperturePath,
+  traceW2DiagonalCurtainPath,
 } from "./arknightsGraphics";
 import {
   applyArknightsPostFx,
   createArkPostFxBuffers,
+  drawCinemaLetterbox,
   drawPrtsViewfinderHud,
   type ArkPostFxBuffers,
 } from "./arknightsHudAndPostFx";
@@ -50,10 +65,16 @@ import {
   type ArkTextMeasureCache,
 } from "./arknightsPrototypes";
 import {
+  evaluateStyleTransition,
+  type ArkEmotionHint,
+  type ArkStyleTransitionKind,
+} from "./arknightsStyleDirector";
+import {
   ARK_GRID,
+  ARK_STYLE_MODE_NAMES,
   ARK_THEME_NAMES,
   ARK_TYPE_SCALE,
-  type ArkPalette,
+  type ArkArtStyleSpec,
   buildArkFont,
   clamp,
   getArkFontEpoch,
@@ -61,13 +82,17 @@ import {
   hashString,
   hexToRgba,
   quantizeStepTime,
-  resolveArkPalette,
 } from "./arknightsTheme";
 
-export { ARK_THEME_NAMES };
+export { ARK_STYLE_MODE_NAMES, ARK_THEME_NAMES };
 
 export interface ArknightsCanvasSettings {
   colorScheme: number;
+  styleMode: number | undefined;
+  lyricFillMode: number;
+  letterbox: number;
+  coverArtPlate: number;
+  grainTexture: number;
   cameraEnergy: number;
   parallaxDepth: number;
   blueprintDensity: number;
@@ -76,15 +101,27 @@ export interface ArknightsCanvasSettings {
   boilFps: number;
 }
 
+interface SeamlessRefillCutState {
+  fromStyleId: number;
+  toStyleId: number;
+  elapsedSec: number;
+  durationSec: number;
+  kind: ArkStyleTransitionKind;
+}
+
 interface ArknightsRuntimeState {
   clock: LyricPlaybackClockState;
   audio: ArkAudioTelemetry;
   postFxBuffers: ArkPostFxBuffers;
   measureCache: ArkTextMeasureCache;
+  coverPlates: ArknightsCoverPlateCache;
+  songIdentity: string | null;
   songKey: string | null;
   plan: ArkWorldPlan | null;
   lastFrameTimeMs: number;
   ambientTimeSec: number;
+  lastActiveStyleId: number;
+  refillCut: SeamlessRefillCutState | null;
   /** Precomputed polarity-flash allow-list indices respecting >=1.5s cooldown. */
   allowedPolarityNodeIndices: Set<number>;
 }
@@ -117,8 +154,19 @@ function readNum(
 
 function resolveSettings(params: EffectContext["params"]): ArknightsCanvasSettings {
   const src = params as Partial<Record<string, number>> | undefined;
+  const rawStyleMode = src?.styleMode;
+  const styleMode =
+    rawStyleMode !== undefined && Number.isFinite(Number(rawStyleMode))
+      ? clamp(Math.round(Number(rawStyleMode)), 0, 6)
+      : undefined;
+
   return {
-    colorScheme: readNum(src, "colorScheme", 0, 0, 3),
+    colorScheme: readNum(src, "colorScheme", 0, 0, 5),
+    styleMode,
+    lyricFillMode: Math.round(readNum(src, "lyricFillMode", 0, 0, 2)),
+    letterbox: readNum(src, "letterbox", 0.65, 0.0, 1.0),
+    coverArtPlate: readNum(src, "coverArtPlate", 1.0, 0.0, 1.0),
+    grainTexture: readNum(src, "grainTexture", 0.85, 0.0, 1.5),
     cameraEnergy: readNum(src, "cameraEnergy", 1.0, 0.3, 1.8),
     parallaxDepth: readNum(src, "parallaxDepth", 1.0, 0.0, 1.8),
     blueprintDensity: readNum(src, "blueprintDensity", 1.0, 0.2, 1.8),
@@ -136,10 +184,14 @@ function getRuntimeState(ctx: CanvasRenderingContext2D): ArknightsRuntimeState {
     audio: new ArkAudioTelemetry(),
     postFxBuffers: createArkPostFxBuffers(),
     measureCache: createArkTextMeasureCache(getArkFontEpoch()),
+    coverPlates: new ArknightsCoverPlateCache(),
+    songIdentity: null,
     songKey: null,
     plan: null,
     lastFrameTimeMs: 0,
     ambientTimeSec: 0,
+    lastActiveStyleId: 0,
+    refillCut: null,
     allowedPolarityNodeIndices: new Set(),
   };
   runtimeCache.set(ctx, created);
@@ -174,7 +226,6 @@ function computeAllowedPolarityNodes(plan: ArkWorldPlan): Set<number> {
 
 /**
  * Apply shared 2.5D pinhole plane transform onto `ctx`.
- * All 4 planes share `-cam.rotation`, inertial skew (scaled by parallax), and center origin.
  */
 function applyPlaneTransform(
   ctx: CanvasRenderingContext2D,
@@ -199,61 +250,8 @@ function applyPlaneTransform(
 }
 
 // ---------------------------------------------------------------------------
-// Depth Plane Renderers (Far -> Mid -> Main -> Foreground)
+// Depth Plane & Full-Style Scene Renderers (Reusable for Dual-Clip W1/W2 Cuts!)
 // ---------------------------------------------------------------------------
-
-function renderFarPlane(
-  ctx: CanvasRenderingContext2D,
-  plan: ArkWorldPlan,
-  palette: ArkPalette,
-  t60: number,
-  beatPulse: number,
-  clipAlpha: number
-): void {
-  ctx.save();
-  ctx.globalAlpha = clipAlpha;
-
-  // Deep orbital arcs centered on poster
-  const { centerX, centerY, width: bw, height: bh } = plan.bounds;
-  const maxR = Math.max(bw, bh) * 0.55;
-  ctx.strokeStyle = hexToRgba(palette.muted, palette.isLight ? 0.14 : 0.11);
-  ctx.lineWidth = 1.6;
-  ctx.setLineDash([18, 14]);
-  ctx.beginPath();
-  ctx.arc(centerX, centerY, maxR * 0.55, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(centerX, centerY, maxR * 0.9, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // 3D wireframe Originium octahedrons (`proj3D`) distributed across the far architectural field
-  const crystalAnchors = [
-    { x: plan.chorusHub.x, y: plan.chorusHub.y, r: 420, speed: 0.24 },
-    { x: centerX - bw * 0.32, y: centerY - bh * 0.24, r: 280, speed: -0.19 },
-    { x: centerX + bw * 0.34, y: centerY + bh * 0.22, r: 310, speed: 0.17 },
-  ];
-
-  const wireColor = hexToRgba(palette.muted, palette.isLight ? 0.38 : 0.28);
-  const accentColor = hexToRgba(palette.accent2, palette.isLight ? 0.42 : 0.34);
-
-  crystalAnchors.forEach((c, idx) => {
-    drawOriginiumOctahedron3D(
-      ctx,
-      c.x,
-      c.y,
-      c.r * (1 + beatPulse * 0.05),
-      t60 * c.speed + idx * 0.8,
-      t60 * (c.speed * 1.4) + idx * 1.3,
-      idx * 0.5,
-      wireColor,
-      accentColor,
-      0.85
-    );
-  });
-
-  ctx.restore();
-}
 
 function renderMidPlane(
   ctx: CanvasRenderingContext2D,
@@ -262,14 +260,13 @@ function renderMidPlane(
   effectiveScale: number,
   width: number,
   height: number,
-  palette: ArkPalette,
+  style: ArkArtStyleSpec,
   blueprintDensity: number,
   clipAlpha: number
 ): void {
   ctx.save();
   ctx.globalAlpha = clipAlpha;
 
-  // Multi-Octave adaptive zero-moiré blueprint grid
   drawAdaptiveBlueprintGrid(
     ctx,
     cam.x,
@@ -277,21 +274,21 @@ function renderMidPlane(
     effectiveScale,
     width,
     height,
-    palette,
-    blueprintDensity
+    style,
+    blueprintDensity * (style.hudMode === "editorial" ? 0.72 : 1.0)
   );
 
   // Giant T0 architectural sector watermarks anchored in the mid-ground
-  ctx.font = buildArkFont("LATIN_COND", ARK_TYPE_SCALE.T0, 800);
+  ctx.font = buildArkFont("LATIN_COND", ARK_TYPE_SCALE.T0, 800, style.fontItalicHero);
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   for (const wm of plan.watermarks) {
-    ctx.fillStyle = hexToRgba(palette.ink, palette.isLight ? 0.055 : 0.042);
+    ctx.fillStyle = hexToRgba(style.ink, style.isLight ? 0.055 : 0.04);
     ctx.fillText(wm.text, wm.x, wm.y);
-    ctx.fillStyle = hexToRgba(palette.muted, palette.isLight ? 0.2 : 0.15);
+    ctx.fillStyle = hexToRgba(style.muted, style.isLight ? 0.2 : 0.14);
     ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T4, 600);
     ctx.fillText(wm.subtext, wm.x + 8, wm.y + ARK_TYPE_SCALE.T0 * 0.94);
-    ctx.font = buildArkFont("LATIN_COND", ARK_TYPE_SCALE.T0, 800);
+    ctx.font = buildArkFont("LATIN_COND", ARK_TYPE_SCALE.T0, 800, style.fontItalicHero);
   }
 
   ctx.restore();
@@ -300,20 +297,19 @@ function renderMidPlane(
 function renderMacroPosterSkeleton(
   ctx: CanvasRenderingContext2D,
   plan: ArkWorldPlan,
-  palette: ArkPalette,
+  style: ArkArtStyleSpec,
   musicTime: number,
   t60: number,
   blueprintDensity: number
 ): void {
   const { bounds, chorusHub, edges } = plan;
 
-  // 1. Primary world datum axes (x = 0, y = 0) & perimeter border
   ctx.save();
   ctx.strokeStyle = hexToRgba(
-    palette.muted,
-    (palette.isLight ? 0.28 : 0.22) * clamp(blueprintDensity, 0.2, 1.5)
+    style.muted,
+    (style.isLight ? 0.24 : 0.18) * clamp(blueprintDensity, 0.2, 1.5)
   );
-  ctx.lineWidth = 1.6;
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.moveTo(bounds.minX - 600, 0);
   ctx.lineTo(bounds.maxX + 600, 0);
@@ -321,40 +317,28 @@ function renderMacroPosterSkeleton(
   ctx.lineTo(0, bounds.maxY + 600);
   ctx.stroke();
 
-  // Origin datum crosshair
-  drawRegistrationCross(ctx, 0, 0, 38, 10, hexToRgba(palette.accent, 0.7), 2);
+  drawRegistrationCross(ctx, 0, 0, 38, 10, hexToRgba(style.accent, 0.7), 2);
 
-  // 2. Chorus Hub giant Originium Rhombus + concentric radar arcs
   drawOriginiumRhombus(ctx, chorusHub.x, chorusHub.y, chorusHub.radius, {
-    stroke: hexToRgba(palette.accent, palette.isLight ? 0.34 : 0.24),
-    innerStroke: hexToRgba(palette.accent2, palette.isLight ? 0.26 : 0.18),
-    lineWidth: 2.2,
+    stroke: hexToRgba(style.accent, style.isLight ? 0.32 : 0.22),
+    innerStroke: hexToRgba(style.accent2, style.isLight ? 0.24 : 0.16),
+    lineWidth: 2.0,
     hollowCore: true,
     radarSweepRad: t60 * 0.32,
   });
 
-  ctx.strokeStyle = hexToRgba(palette.muted, palette.isLight ? 0.22 : 0.16);
-  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = hexToRgba(style.muted, style.isLight ? 0.2 : 0.14);
+  ctx.lineWidth = 1.3;
   ctx.setLineDash([12, 10]);
   ctx.beginPath();
   ctx.arc(chorusHub.x, chorusHub.y, chorusHub.radius * 1.38, 0, Math.PI * 2);
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // 3. Global G9 0°/90°/45° Welded Traces physically soldered onto z = 0
   for (const edge of edges) {
     const isLit = musicTime >= edge.tActivate - 0.24;
     const pulseP = clamp((musicTime - (edge.tActivate - 0.24)) / 0.55, 0, 1);
-    drawWeldedTrace(ctx, edge.points, {
-      stroke: isLit
-        ? hexToRgba(palette.ink, palette.isLight ? 0.45 : 0.38)
-        : hexToRgba(palette.muted, palette.isLight ? 0.24 : 0.18),
-      lineWidth: isLit ? 2.2 : 1.4,
-      nodeRadius: isLit ? 4.5 : 3,
-      pulseProgress: pulseP > 0 && pulseP < 1 ? pulseP : undefined,
-      pulseColor: palette.accent,
-      dashed: !isLit,
-    });
+    drawStyledTrace(ctx, edge.points, style, isLit, pulseP > 0 && pulseP < 1 ? pulseP : undefined);
   }
 
   ctx.restore();
@@ -363,16 +347,15 @@ function renderMacroPosterSkeleton(
 function renderForegroundPlane(
   ctx: CanvasRenderingContext2D,
   cam: ArkCameraState,
-  palette: ArkPalette,
+  style: ArkArtStyleSpec,
   t60: number,
   clipAlpha: number,
   reducedMotion: boolean
 ): void {
   if (reducedMotion || clipAlpha <= 0.02) return;
   ctx.save();
-  ctx.globalAlpha = clipAlpha * 0.42;
+  ctx.globalAlpha = clipAlpha * 0.38;
 
-  // Deterministic tiled foreground lens slices & tactical dust zipping across the foreground plane
   const cell = 640;
   const cxIdx = Math.floor(cam.x / cell);
   const cyIdx = Math.floor(cam.y / cell);
@@ -386,11 +369,11 @@ function renderForegroundPlane(
 
       if (h1 > 0.62) {
         drawOriginiumRhombus(ctx, px, py, 8 + h2 * 14, {
-          stroke: h2 > 0.5 ? palette.accent : palette.muted,
+          stroke: h2 > 0.5 ? style.accent : style.muted,
           lineWidth: 1.2,
         });
       } else {
-        drawRegistrationCross(ctx, px, py, 9, 3, palette.muted, 1.1);
+        drawRegistrationCross(ctx, px, py, 9, 3, style.muted, 1.1);
       }
     }
   }
@@ -398,141 +381,72 @@ function renderForegroundPlane(
   ctx.restore();
 }
 
-// ---------------------------------------------------------------------------
-// Main Effect Entry Point
-// ---------------------------------------------------------------------------
+interface WorldSceneRenderParams {
+  ctx: CanvasRenderingContext2D;
+  width: number;
+  height: number;
+  plan: ArkWorldPlan;
+  style: ArkArtStyleSpec;
+  cam: ArkCameraState;
+  audioFrame: ArkAudioFrame;
+  lyricMusicTime: number;
+  t60: number;
+  t12: number;
+  settings: ArknightsCanvasSettings;
+  worldBaseScale: number;
+  depthStrength: number;
+  reducedMotion: boolean;
+  measureCache: ArkTextMeasureCache;
+  allowedPolarityNodeIndices: Set<number>;
+  coverPlate: HTMLCanvasElement | null;
+  skipBackgroundFill?: boolean;
+}
 
-export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
-  const { ctx, width, height, data, time, musicTime: fallbackMusicTime, params } = effectCtx;
-  if (!ctx || width <= 0 || height <= 0) return;
-
-  const settings = resolveSettings(params);
-  const palette = resolveArkPalette(settings.colorScheme);
-  const reducedMotion = getReducedMotion();
-
-  // FIRST LINE: Opaque full-screen background fill completely overriding VisualizationView L502's 0.15 black smear!
-  ctx.save();
-  ctx.globalCompositeOperation = "source-over";
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = palette.bg;
-  ctx.fillRect(0, 0, width, height);
-  ctx.restore();
-
-  const state = getRuntimeState(ctx);
-  const frameTimeMs = Number.isFinite(time) ? time : 0;
-  const dtSec =
-    state.lastFrameTimeMs > 0
-      ? clamp((frameTimeMs - state.lastFrameTimeMs) / 1000, 0.001, 0.12)
-      : 1 / 60;
-  state.lastFrameTimeMs = frameTimeMs;
-  state.ambientTimeSec += dtSec;
-
-  // Read live store state (song metadata, lyrics, playback clock, reactToMusic)
-  const audioStore = useAudioStore.getState();
-  const playerStore = usePlayerStore.getState();
-  const vizStore = useVisualizationStore.getState();
-
-  const currentSong = audioStore.currentSong ?? playerStore.currentSong ?? null;
-  const isPlaying = Boolean(audioStore.isPlaying ?? playerStore.isPlaying ?? false);
-  const playbackRate = Number(
-    (audioStore as unknown as { playbackRate?: number }).playbackRate ??
-      (playerStore as unknown as { playbackRate?: number }).playbackRate ??
-      1
-  );
-  const reportedMusicTime = Number.isFinite(audioStore.currentTime)
-    ? audioStore.currentTime
-    : Number.isFinite(fallbackMusicTime)
-      ? fallbackMusicTime
-      : 0;
-  const duration = resolveDuration(
-    currentSong?.duration,
-    audioStore.duration,
-    playerStore.duration
-  );
-
-  const lyricsText = currentSong?.lyrics ?? "";
-  const translationLyricsText = currentSong?.translationLyrics ?? "";
-  const songTitle = currentSong?.title ?? "TERRA INFINITE CANVAS";
-  const songArtist = currentSong?.artist ?? "RHODES ISLAND // PRTS";
-  const songAlbum = currentSong?.album ?? "";
-  const songKey = [
-    currentSong?.id ?? "standby",
-    songTitle,
-    songArtist,
-    Math.round(duration),
-    lyricsText.length,
-    hashString(lyricsText),
-    translationLyricsText.length,
-    hashString(translationLyricsText),
-  ].join("|");
-
-  // Rebuild world plan deterministically only when song/lyrics/duration change
-  if (state.songKey !== songKey || !state.plan) {
-    state.songKey = songKey;
-    state.clock = createLyricPlaybackClock();
-    state.audio.reset();
-    state.plan = buildArknightsWorldPlan({
-      songId: currentSong?.id ?? null,
-      title: songTitle,
-      artist: songArtist,
-      album: songAlbum,
-      lyricsText,
-      translationLyricsText,
-      duration,
-    });
-    state.allowedPolarityNodeIndices = computeAllowedPolarityNodes(state.plan);
-    state.measureCache = createArkTextMeasureCache(getArkFontEpoch());
-  }
-
-  // Auto-invalidate text measurement cache when Google Fonts finish loading
-  const currentFontEpoch = getArkFontEpoch();
-  if (state.measureCache.fontEpoch !== currentFontEpoch) {
-    state.measureCache = createArkTextMeasureCache(currentFontEpoch);
-  }
-
-  // Advance 60fps continuous projectedMusicTime (avoids 250ms store jump!)
-  const tick = advanceLyricPlaybackClock(state.clock, {
-    reportedMusicTime,
-    frameTimeMs,
-    isPlaying,
-    playbackRate,
-    duration,
-  });
-  state.clock = tick.state;
-  const plan = state.plan;
-  // In pure standby (no song loaded), gently patrol the infinite acoustic survey poster so preview is alive
-  const effectiveMusicTime =
-    !currentSong && !isPlaying && !reducedMotion
-      ? (state.ambientTimeSec * 0.85) % Math.max(1, plan.duration)
-      : tick.musicTime;
-
-  // Update instance-level dt-normalized audio telemetry
-  const reactToMusic = vizStore?.reactToMusic ?? true;
-  const audioFrame = state.audio.update(data, dtSec, state.ambientTimeSec, reactToMusic);
-
-  const t60 = isPlaying ? effectiveMusicTime : state.ambientTimeSec;
-  const t12 = quantizeStepTime(t60, settings.boilFps);
-
-  // Evaluate deterministic AE camera rig
-  const cam = evaluateArknightsCamera(plan, effectiveMusicTime, {
-    cameraEnergy: settings.cameraEnergy,
-    beatPulse: audioFrame.beatPulse,
+function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
+  const {
+    ctx,
+    width,
+    height,
+    plan,
+    style,
+    cam,
+    audioFrame,
+    lyricMusicTime,
+    t60,
+    t12,
+    settings,
+    worldBaseScale,
+    depthStrength,
     reducedMotion,
-  });
+    measureCache,
+    allowedPolarityNodeIndices,
+    coverPlate,
+  } = p;
 
-  const worldBaseScale = Math.min(width / ARK_GRID.refWidth, height / ARK_GRID.refHeight);
-  const depthStrength = reducedMotion ? 0 : settings.parallaxDepth;
+  if (!p.skipBackgroundFill) {
+    ctx.save();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = style.bg;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
 
-  // -------------------------------------------------------------------------
-  // 4-Plane True 2.5D Pinhole Rendering (Far -> Mid -> Main -> Foreground)
-  // -------------------------------------------------------------------------
-
-  // Plane 0: Far Background (z = +1100 * depthStrength)
+  // Plane 0: Far Style-Specific Architectural Space (z = +1100 * depthStrength)
   const farProj = projectPinholePlane(cam.zoom, 1100 * depthStrength);
   if (farProj) {
     ctx.save();
     applyPlaneTransform(ctx, width, height, worldBaseScale, cam, farProj.scale, 0.25);
-    renderFarPlane(ctx, plan, palette, t60, audioFrame.beatPulse, farProj.clipAlpha);
+    drawStyleFarArchitecture(
+      ctx,
+      style,
+      plan.bounds,
+      plan.chorusHub,
+      t60,
+      audioFrame.subBass,
+      audioFrame.beatPulse,
+      farProj.clipAlpha
+    );
     ctx.restore();
   }
 
@@ -556,14 +470,14 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
       midEffScale,
       width,
       height,
-      palette,
+      style,
       settings.blueprintDensity,
       midProj.clipAlpha
     );
     ctx.restore();
   }
 
-  // Plane 2: Main Infinite Poster Plane (z = 0 — physically welded traces + all visible nodes)
+  // Plane 2: Main Infinite Poster Plane (z = 0 — traces + all 13 visible prototypes)
   const mainProj = projectPinholePlane(cam.zoom, 0);
   if (mainProj) {
     ctx.save();
@@ -577,106 +491,455 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
       1.0
     );
 
-    renderMacroPosterSkeleton(
-      ctx,
-      plan,
-      palette,
-      effectiveMusicTime,
-      t60,
-      settings.blueprintDensity
-    );
+    renderMacroPosterSkeleton(ctx, plan, style, lyricMusicTime, t60, settings.blueprintDensity);
 
-    // Frustum culling radius in world space (generous margin for rotated nodes & T6 eagle-eye)
     const cullRadius = (Math.hypot(width, height) * 0.65) / Math.max(0.05, mainEffScale);
+    const coverEnabled = settings.coverArtPlate > 0.05;
 
-    // Draw inactive nodes first, active node last on top
     for (const node of plan.nodes) {
       if (node.index === cam.activeNodeIndex) continue;
       const dist = Math.hypot(node.x - cam.x, node.y - cam.y);
       if (dist > cullRadius + Math.max(node.w, node.h) * 0.85) continue;
 
-      const lifecycle = resolveNodeLifecycle(node, effectiveMusicTime);
+      const lifecycle = resolveNodeLifecycle(node, lyricMusicTime);
       renderArknightsNode({
         ctx,
         node,
         lifecycle,
-        palette,
+        palette: style,
+        style,
         audio: audioFrame,
         t60,
         t12,
+        musicTime: lyricMusicTime,
         boilFps: settings.boilFps,
         camZoom: cam.zoom,
         worldToScreenScale: mainEffScale,
-        measureCache: state.measureCache,
+        measureCache,
         reducedMotion,
         polarityFlashAllowed: false,
+        coverPlate,
+        coverArtPlateEnabled: coverEnabled,
       });
     }
 
     const activeNode = cam.activeNodeIndex >= 0 ? plan.nodes[cam.activeNodeIndex] : undefined;
     if (activeNode) {
-      const lifecycle = resolveNodeLifecycle(activeNode, effectiveMusicTime);
+      const lifecycle = resolveNodeLifecycle(activeNode, lyricMusicTime);
       const polarityFlashAllowed =
         activeNode.prototype === "POLARITY_SLAM" &&
-        state.allowedPolarityNodeIndices.has(activeNode.index) &&
-        isPolarityFlashActive(activeNode, effectiveMusicTime, -Infinity, reducedMotion);
+        allowedPolarityNodeIndices.has(activeNode.index) &&
+        isPolarityFlashActive(activeNode, lyricMusicTime, -Infinity, reducedMotion);
 
       renderArknightsNode({
         ctx,
         node: activeNode,
         lifecycle,
-        palette,
+        palette: style,
+        style,
         audio: audioFrame,
         t60,
         t12,
+        musicTime: lyricMusicTime,
         boilFps: settings.boilFps,
         camZoom: cam.zoom,
         worldToScreenScale: mainEffScale,
-        measureCache: state.measureCache,
+        measureCache,
         reducedMotion,
         polarityFlashAllowed,
+        coverPlate,
+        coverArtPlateEnabled: coverEnabled,
       });
     }
 
     ctx.restore();
   }
 
-  // Plane 3: Foreground Parallax Slices (z = -240 * depthStrength, auto near-clipped if zL - Zc <= 90)
+  // Plane 3: Foreground Parallax Slices (z = -240 * depthStrength)
   if (depthStrength > 0.05) {
     const fgProj = projectPinholePlane(cam.zoom, -240 * depthStrength);
     if (fgProj) {
       ctx.save();
       applyPlaneTransform(ctx, width, height, worldBaseScale, cam, fgProj.scale, 1.25);
-      renderForegroundPlane(ctx, cam, palette, t60, fgProj.clipAlpha, reducedMotion);
+      renderForegroundPlane(ctx, cam, style, t60, fgProj.clipAlpha, reducedMotion);
       ctx.restore();
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// Main Effect Entry Point
+// ---------------------------------------------------------------------------
+
+export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
+  const { ctx, width, height, data, time, musicTime: fallbackMusicTime, params } = effectCtx;
+  if (!ctx || width <= 0 || height <= 0) return;
+
+  const settings = resolveSettings(params);
+  const reducedMotion = getReducedMotion();
+  const state = getRuntimeState(ctx);
+
+  const frameTimeMs = Number.isFinite(time) ? time : 0;
+  const dtSec =
+    state.lastFrameTimeMs > 0
+      ? clamp((frameTimeMs - state.lastFrameTimeMs) / 1000, 0.001, 0.12)
+      : 1 / 60;
+  state.lastFrameTimeMs = frameTimeMs;
+  state.ambientTimeSec += dtSec;
+
+  // Read live store state across audio, player, lyricsCover, lyricSettings, emotion, linerNotes, viz
+  const audioStore = useAudioStore.getState();
+  const playerStore = usePlayerStore.getState();
+  const vizStore = useVisualizationStore.getState();
+  const lyricsCoverStore = useLyricsCoverStore.getState();
+  const lyricSettingsStore = useLyricSettingsStore.getState();
+  const emotionStore = useEmotionStore.getState();
+  const linerNotesStore = useLinerNotesStore.getState();
+
+  const currentSong = audioStore.currentSong ?? playerStore.currentSong ?? null;
+  const isPlaying = Boolean(audioStore.isPlaying ?? playerStore.isPlaying ?? false);
+  const playbackRate = Number(
+    (audioStore as unknown as { playbackRate?: number }).playbackRate ??
+      (playerStore as unknown as { playbackRate?: number }).playbackRate ??
+      1
+  );
+  const reportedMusicTime = Number.isFinite(audioStore.currentTime)
+    ? audioStore.currentTime
+    : Number.isFinite(fallbackMusicTime)
+      ? fallbackMusicTime
+      : 0;
+  const duration = resolveDuration(
+    currentSong?.duration,
+    audioStore.duration,
+    playerStore.duration
+  );
+
+  const songId = currentSong?.id ?? null;
+  const songTitle = currentSong?.title ?? "TERRA INFINITE CANVAS";
+  const songArtist = currentSong?.artist ?? "RHODES ISLAND // PRTS";
+  const songAlbum = currentSong?.album ?? "";
+  const lyricsText = currentSong?.lyrics ?? "";
+  const translationLyricsText = currentSong?.translationLyrics ?? "";
+  const transliterationLyricsText = currentSong?.transliterationLyrics ?? "";
+
+  const storedLyric = songId ? lyricsCoverStore.loadLyric(songId) : null;
+  const storedCover = songId ? lyricsCoverStore.loadCover(songId) : null;
+  const lyricOffset = Number.isFinite(lyricSettingsStore.lyricOffset)
+    ? lyricSettingsStore.lyricOffset
+    : 0;
+
+  const emotionRaw =
+    (songId ? emotionStore.emotionMap?.[songId] : null) ??
+    emotionStore.realtimeCoordinates ??
+    emotionStore.globalEmotion ??
+    null;
+  const emotion: ArkEmotionHint | null =
+    emotionRaw && Number.isFinite(emotionRaw.x) && Number.isFinite(emotionRaw.y)
+      ? { x: emotionRaw.x, y: emotionRaw.y }
+      : null;
+
+  const linerKey = `${songArtist || "未知"}-${songTitle || "未知"}`;
+  const cachedLinerNote =
+    (songId ? linerNotesStore.notes?.[songId] : undefined) ??
+    linerNotesStore.notes?.[linerKey] ??
+    null;
+
+  const songIdentity = `${songId ?? "standby"}|${songTitle}|${songArtist}`;
+  const songKey = [
+    songIdentity,
+    Math.round(duration),
+    storedLyric?.lastModified ?? 0,
+    storedLyric?.lines?.length ?? 0,
+    lyricsText.length,
+    hashString(lyricsText),
+    translationLyricsText.length,
+    hashString(translationLyricsText),
+    transliterationLyricsText.length,
+    settings.lyricFillMode,
+    settings.styleMode ?? `legacy:${Math.round(settings.colorScheme)}`,
+    cachedLinerNote ? hashString(cachedLinerNote) : 0,
+    emotion ? `${Math.round(emotion.x * 10)}:${Math.round(emotion.y * 10)}` : "ne",
+  ].join("|");
+
+  // Rebuild world plan deterministically when song, async lyrics, or style mode change
+  if (state.songKey !== songKey || !state.plan) {
+    const isSameSongAsyncRefill = state.songIdentity === songIdentity && state.plan !== null;
+    const prevWasInstrumental = state.plan?.instrumental ?? false;
+
+    state.songIdentity = songIdentity;
+    state.songKey = songKey;
+
+    if (!isSameSongAsyncRefill) {
+      // Truly new track -> reset playback clock & audio telemetry
+      state.clock = createLyricPlaybackClock();
+      state.audio.reset();
+      state.refillCut = null;
+    }
+
+    state.plan = buildArknightsWorldPlan({
+      songId,
+      title: songTitle,
+      artist: songArtist,
+      album: songAlbum,
+      lyricsText,
+      translationLyricsText,
+      transliterationLyricsText,
+      storedLyric,
+      lyricFillMode: settings.lyricFillMode,
+      cachedLinerNote,
+      emotion,
+      styleMode: settings.styleMode,
+      colorScheme: settings.colorScheme,
+      duration,
+    });
+    state.allowedPolarityNodeIndices = computeAllowedPolarityNodes(state.plan);
+    state.measureCache = createArkTextMeasureCache(getArkFontEpoch());
+
+    // Seamless async lyrics refill: trigger a crisp W1 cut into the real-lyrics world without resetting clock!
+    if (isSameSongAsyncRefill && prevWasInstrumental && !state.plan.instrumental) {
+      state.refillCut = {
+        fromStyleId: state.lastActiveStyleId,
+        toStyleId: state.plan.styleSchedule.acts[0]?.styleId ?? state.lastActiveStyleId,
+        elapsedSec: 0,
+        durationSec: 0.54,
+        kind: "W1",
+      };
+    }
+  }
+
+  // Advance active seamless refill cut timer if running
+  if (state.refillCut) {
+    state.refillCut.elapsedSec += dtSec;
+    if (state.refillCut.elapsedSec >= state.refillCut.durationSec) {
+      state.refillCut = null;
+    }
+  }
+
+  // Auto-invalidate text measurement cache when Google Fonts finish loading
+  const currentFontEpoch = getArkFontEpoch();
+  if (state.measureCache.fontEpoch !== currentFontEpoch) {
+    state.measureCache = createArkTextMeasureCache(currentFontEpoch);
+  }
+
+  // Advance 60fps continuous projectedMusicTime
+  const tick = advanceLyricPlaybackClock(state.clock, {
+    reportedMusicTime,
+    frameTimeMs,
+    isPlaying,
+    playbackRate,
+    duration,
+  });
+  state.clock = tick.state;
+  const plan = state.plan;
+
+  const effectiveMusicTime =
+    !currentSong && !isPlaying && !reducedMotion
+      ? (state.ambientTimeSec * 0.85) % Math.max(1, plan.duration)
+      : tick.musicTime;
+
+  // Apply lyricOffset to lyric reveal timeline, plus psychoacoustic visual lead for AE camera lock-on
+  const lyricMusicTime = clamp(effectiveMusicTime - lyricOffset, 0, plan.duration);
+  const cameraEvalTime = computeCameraEvalTime(
+    effectiveMusicTime,
+    lyricOffset,
+    reducedMotion ? 0 : CAMERA_VISUAL_LEAD_SEC,
+    plan.duration
+  );
+
+  // Evaluate active art style & real-time cut state (W1 / W2 / W3 / W4)
+  const styleFrame = evaluateStyleTransition(
+    plan.styleSchedule,
+    lyricMusicTime,
+    reducedMotion,
+    state.refillCut
+  );
+  state.lastActiveStyleId = styleFrame.toStyle.id;
+
+  // FIRST OPERATION: Opaque full-screen background fill completely overriding VisualizationView L502's 0.15 black smear!
+  const firstFillStyle =
+    styleFrame.isTransitioning &&
+    (styleFrame.transitionKind === "W1" || styleFrame.transitionKind === "W2")
+      ? styleFrame.fromStyle.bg
+      : styleFrame.effectivePalette.bg;
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = firstFillStyle;
+  ctx.fillRect(0, 0, width, height);
+  ctx.restore();
+
+  // Update instance-level dt-normalized audio telemetry
+  const reactToMusic = vizStore?.reactToMusic ?? true;
+  const audioFrame = state.audio.update(data, dtSec, state.ambientTimeSec, reactToMusic);
+
+  const t60 = isPlaying ? effectiveMusicTime : state.ambientTimeSec;
+  const t12 = quantizeStepTime(t60, settings.boilFps);
+  const stepIdx = Math.floor(t12 * Math.max(1, settings.boilFps || 12));
+
+  // Evaluate deterministic AE camera rig (with anticipation lead + C⁰ damped arrival settle)
+  const cam = evaluateArknightsCamera(plan, cameraEvalTime, {
+    cameraEnergy: settings.cameraEnergy,
+    beatPulse: audioFrame.beatPulse,
+    subBass: audioFrame.subBass,
+    reducedMotion,
+  });
+
+  const worldBaseScale = Math.min(width / ARK_GRID.refWidth, height / ARK_GRID.refHeight);
+  const depthStrength = reducedMotion ? 0 : settings.parallaxDepth;
+
+  // Resolve CORS-safe stylized cover plate URL
+  const coverSourceUrl =
+    settings.coverArtPlate > 0.05
+      ? resolveCoverSourceUrl(storedCover?.imageData, currentSong?.cover)
+      : null;
+
+  const baseRenderParams = {
+    ctx,
+    width,
+    height,
+    plan,
+    cam,
+    audioFrame,
+    lyricMusicTime,
+    t60,
+    t12,
+    settings,
+    worldBaseScale,
+    depthStrength,
+    reducedMotion,
+    measureCache: state.measureCache,
+    allowedPolarityNodeIndices: state.allowedPolarityNodeIndices,
+  };
 
   // -------------------------------------------------------------------------
-  // Dark/Light-Safe Optical Post-FX & Screen-Space PRTS Viewfinder HUD
+  // Real-Time 60fps Native-DPR World Rendering + Dual-Clip Style Transitions
+  // -------------------------------------------------------------------------
+  if (styleFrame.isTransitioning && styleFrame.transitionKind === "W1") {
+    // W1: Originium Rhombus Aperture Expand (Outer evenodd = old style, Inner = new style + 3px laser seam)
+    const fromCover = state.coverPlates.getStylizedPlate(coverSourceUrl, styleFrame.fromStyle);
+    const toCover = state.coverPlates.getStylizedPlate(coverSourceUrl, styleFrame.toStyle);
+
+    ctx.save();
+    traceW1RhombusAperturePath(ctx, width, height, styleFrame.transitionProgress, true);
+    ctx.clip("evenodd");
+    renderWorldSceneForStyle({
+      ...baseRenderParams,
+      style: styleFrame.fromStyle,
+      coverPlate: fromCover,
+      skipBackgroundFill: true,
+    });
+    ctx.restore();
+
+    ctx.save();
+    traceW1RhombusAperturePath(ctx, width, height, styleFrame.transitionProgress, false);
+    ctx.clip();
+    renderWorldSceneForStyle({
+      ...baseRenderParams,
+      style: styleFrame.toStyle,
+      coverPlate: toCover,
+      skipBackgroundFill: false,
+    });
+    ctx.restore();
+
+    strokeW1LaserSeam(
+      ctx,
+      width,
+      height,
+      styleFrame.transitionProgress,
+      styleFrame.toStyle.accent,
+      styleFrame.toStyle.ink
+    );
+  } else if (styleFrame.isTransitioning && styleFrame.transitionKind === "W2") {
+    // W2: 45° Industrial Diagonal Shutter Curtain (4 staggered diagonal strips, native DPR dual-clip)
+    const fromCover = state.coverPlates.getStylizedPlate(coverSourceUrl, styleFrame.fromStyle);
+    const toCover = state.coverPlates.getStylizedPlate(coverSourceUrl, styleFrame.toStyle);
+
+    renderWorldSceneForStyle({
+      ...baseRenderParams,
+      style: styleFrame.fromStyle,
+      coverPlate: fromCover,
+      skipBackgroundFill: true,
+    });
+
+    ctx.save();
+    traceW2DiagonalCurtainPath(ctx, width, height, styleFrame.transitionProgress);
+    ctx.clip();
+    renderWorldSceneForStyle({
+      ...baseRenderParams,
+      style: styleFrame.toStyle,
+      coverPlate: toCover,
+      skipBackgroundFill: false,
+    });
+    ctx.restore();
+
+    strokeW2ShutterEdges(
+      ctx,
+      width,
+      height,
+      styleFrame.transitionProgress,
+      styleFrame.toStyle.accent
+    );
+  } else {
+    // Settled, W3 flash-cut, or W4 same-polarity continuous color morph
+    const activeCover = state.coverPlates.getStylizedPlate(
+      coverSourceUrl,
+      styleFrame.effectiveStyle
+    );
+    renderWorldSceneForStyle({
+      ...baseRenderParams,
+      style: styleFrame.effectiveStyle,
+      coverPlate: activeCover,
+      skipBackgroundFill: true,
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Polarity-Fused Optical Post-FX + Look-Dev Grain + 2.39:1 Letterbox + HUD
   // -------------------------------------------------------------------------
   applyArknightsPostFx(
     ctx,
     width,
     height,
-    palette,
+    styleFrame.effectivePalette,
     cam,
     audioFrame,
     settings.motionFx,
     reducedMotion,
-    state.postFxBuffers
+    state.postFxBuffers,
+    {
+      forceLightSafe: styleFrame.forceLightSafePostFx,
+      grainTexture: settings.grainTexture,
+      style: styleFrame.effectiveStyle,
+      stepIdx,
+      w3FlashAlpha: styleFrame.w3FlashAlpha,
+    }
   );
+
+  drawCinemaLetterbox(ctx, width, height, styleFrame.effectivePalette, settings.letterbox);
 
   drawPrtsViewfinderHud(
     ctx,
     width,
     height,
-    palette,
+    styleFrame.effectivePalette,
     plan,
     cam,
     audioFrame,
     effectiveMusicTime,
     settings.hudDetail,
-    isPlaying
+    isPlaying,
+    {
+      style: styleFrame.effectiveStyle,
+      letterbox: settings.letterbox,
+      actSlate:
+        styleFrame.actSlateAlpha > 0.02
+          ? {
+              actNumber: styleFrame.activeAct.actIndex + 1,
+              totalActs: plan.styleSchedule.acts.length,
+              style: styleFrame.toStyle,
+              alpha: styleFrame.actSlateAlpha,
+            }
+          : null,
+    }
   );
 }
