@@ -24,7 +24,7 @@ import {
   smoothstep,
 } from "./arknightsTheme";
 
-export type ArkStyleTransitionKind = "none" | "W1" | "W2" | "W3" | "W4";
+export type ArkStyleTransitionKind = "none" | "W1" | "W2" | "W3" | "W4" | "W5" | "W6" | "W7" | "W8";
 
 export interface ArkActCueCandidate {
   index: number;
@@ -97,37 +97,49 @@ export const ARK_MV_SCRIPTS: readonly ArkMvScriptDef[] = [
     id: 0,
     name: "RHODES CHRONICLE",
     quadrantAffinity: "Q1",
-    styles: [0, 1, 2, 3, 0], // PRTS -> Lone Trail -> Babel -> Endfield -> PRTS
+    styles: [0, 1, 2, 3, 6, 0], // PRTS -> Lone Trail -> Babel -> Endfield -> Laterano -> PRTS
   },
   {
     id: 1,
     name: "SIRACUSA NOIR",
     quadrantAffinity: "Q2",
-    styles: [4, 2, 4, 0, 3], // Siracusa -> Babel -> Siracusa -> PRTS -> Endfield
+    styles: [4, 2, 4, 7, 3], // Siracusa -> Babel -> Siracusa -> Aegir -> Endfield
   },
   {
     id: 2,
     name: "DAHUANG SCROLL",
     quadrantAffinity: "Q4",
-    styles: [5, 2, 5, 1, 5], // Yan -> Babel -> Yan -> Lone Trail -> Yan
+    styles: [5, 6, 5, 1, 5], // Yan -> Laterano -> Yan -> Lone Trail -> Yan
   },
   {
     id: 3,
     name: "TRIMOUNT ORBIT",
     quadrantAffinity: "Q1",
-    styles: [1, 0, 3, 2, 1], // Lone Trail -> PRTS -> Endfield -> Babel -> Lone Trail
+    styles: [1, 0, 3, 6, 1], // Lone Trail -> PRTS -> Endfield -> Laterano -> Lone Trail
   },
   {
     id: 4,
     name: "TALOS OVERDRIVE",
     quadrantAffinity: "Q2",
-    styles: [3, 0, 4, 2, 3, 0], // Endfield -> PRTS -> Siracusa -> Babel -> Endfield -> PRTS
+    styles: [3, 0, 4, 2, 7, 3], // Endfield -> PRTS -> Siracusa -> Babel -> Aegir -> Endfield
   },
   {
     id: 5,
     name: "KAZDEL ARCHIVE",
     quadrantAffinity: "Q3",
     styles: [2, 0, 5, 4, 2], // Babel -> PRTS -> Yan -> Siracusa -> Babel
+  },
+  {
+    id: 6,
+    name: "LATERANO HYMN",
+    quadrantAffinity: "Q4",
+    styles: [6, 1, 4, 6, 0], // Laterano -> Lone Trail -> Siracusa -> Laterano -> PRTS
+  },
+  {
+    id: 7,
+    name: "ABYSSAL DESCENT",
+    quadrantAffinity: "Q3",
+    styles: [7, 1, 2, 7, 5], // Aegir -> Lone Trail -> Babel -> Aegir -> Yan
   },
 ] as const;
 
@@ -181,10 +193,47 @@ function selectMvScript(seed: string, emotion?: ArkEmotionHint | null): ArkMvScr
 }
 
 /**
+ * Map target style ID to its bespoke signature real-time dual-clip transition:
+ * - PRTS-01 (0) / LTR-06 (6) -> W1 Originium / Rose Aperture Expand
+ * - EF-04 (3)                -> W2 45° Industrial Diagonal Shutter Curtain
+ * - RL-02 (1) / AEG-07 (7)   -> W5 Circular Optical / Sonar Iris Aperture
+ * - BBL-03 (2)               -> W6 Archival Page Slide + Redaction Wipe
+ * - SRC-04 (4)               -> W7 8-Blade 45° Venetian Cinema Shutter + Film Gate
+ * - YAN-05 (5)               -> W8 Oriental Ink Scroll Unroll + Cinnabar Rule
+ */
+function signatureCutForTarget(
+  toStyleId: number,
+  seed: number
+): {
+  kind: ArkStyleTransitionKind;
+  duration: number;
+} {
+  const jitter = (seed % 10) * 0.012;
+  switch (toStyleId) {
+    case 1:
+    case 7:
+      return { kind: "W5", duration: 0.56 + jitter };
+    case 2:
+      return { kind: "W6", duration: 0.58 + jitter };
+    case 3:
+      return { kind: "W2", duration: 0.48 + jitter };
+    case 4:
+      return { kind: "W7", duration: 0.54 + jitter };
+    case 5:
+      return { kind: "W8", duration: 0.62 + jitter };
+    case 0:
+    case 6:
+    default:
+      return { kind: "W1", duration: 0.54 + jitter };
+  }
+}
+
+/**
  * Choose a safe style cut transition between `fromStyle` and `toStyle`.
  * Enforces:
  * - W4 is STRICTLY forbidden when `fromStyle.isLight !== toStyle.isLight`
  * - W3 is ONLY allowed on cross-polarity chorus climaxes with >= 1.5s cooldown
+ * - Each style prefers its own signature transition (W1 / W2 / W5 / W6 / W7 / W8)
  */
 export function selectStyleCutTransition(
   fromStyle: ArkArtStyleSpec,
@@ -210,25 +259,19 @@ export function selectStyleCutTransition(
     if (
       isChorus &&
       options.tCut - options.lastW3Time >= W3_COOLDOWN_SEC &&
-      options.seed % 3 === 0
+      options.seed % 4 === 0
     ) {
       return { kind: "W3", duration: W3_MAX_FLASH_SEC };
     }
-    const useW1 = options.seed % 2 === 0;
-    return useW1
-      ? { kind: "W1", duration: 0.56 + (options.seed % 12) * 0.01 }
-      : { kind: "W2", duration: 0.48 + (options.seed % 14) * 0.01 };
+    return signatureCutForTarget(toStyle.id, options.seed);
   }
 
-  // Same polarity: mix W4 continuous morph, W1 rhombus aperture, and W2 diagonal shutter
-  const roll = options.seed % 5;
-  if (roll === 0 || roll === 1) {
-    return { kind: "W4", duration: 0.92 + (options.seed % 22) * 0.01 };
+  // Same polarity: 70% signature dual-clip medium transition, 30% W4 smooth continuous morph
+  const roll = options.seed % 10;
+  if (roll <= 2) {
+    return { kind: "W4", duration: 0.92 + (options.seed % 18) * 0.01 };
   }
-  if (roll === 2 || roll === 3) {
-    return { kind: "W2", duration: 0.48 + (options.seed % 12) * 0.01 };
-  }
-  return { kind: "W1", duration: 0.54 + (options.seed % 12) * 0.01 };
+  return signatureCutForTarget(toStyle.id, options.seed);
 }
 
 /**

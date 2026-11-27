@@ -1203,7 +1203,7 @@ export function VisualizationSettingsPanel({ isOpen, onClose }: VisualizationSet
               effectSettings.arknightsKineticCanvas && (
                 <div className="space-y-4">
                   <div className="space-y-2">
-                    <label className="text-sm text-white/80">MV 导演画风模式 (6 大画风)</label>
+                    <label className="text-sm text-white/80">MV 导演画风模式 (8 大视觉媒介)</label>
                     <button
                       onClick={() =>
                         updateEffectSettings("arknightsKineticCanvas", { styleMode: 0 })

@@ -58,7 +58,15 @@ export type ArkNodePrototype =
   | "MONUMENTAL_MASK_REVEAL"
   | "SPLIT_EDITORIAL_SPREAD"
   | "TOPOGRAPHIC_INK_STELE"
-  | "KINETIC_TRACKING_RING";
+  | "KINETIC_TRACKING_RING"
+  | "PRTS_TACTICAL_VIEWPORT"
+  | "APOLLO_ORBITAL_PLATE"
+  | "BABEL_REDACTED_FOLIO"
+  | "ENDFIELD_CAD_MONOLITH"
+  | "NOIR_CONTACT_SHEET"
+  | "YAN_CARTOGRAPHY_SCROLL"
+  | "LATERANO_ROSE_ALTAR"
+  | "AEGIR_ABYSSAL_CHART";
 
 export type ArkTransitionKind = "T1" | "T2" | "T3" | "T4" | "T5" | "T6";
 
@@ -169,6 +177,14 @@ export const ALL_ARK_PROTOTYPES: readonly ArkNodePrototype[] = [
   "SPLIT_EDITORIAL_SPREAD",
   "TOPOGRAPHIC_INK_STELE",
   "KINETIC_TRACKING_RING",
+  "PRTS_TACTICAL_VIEWPORT",
+  "APOLLO_ORBITAL_PLATE",
+  "BABEL_REDACTED_FOLIO",
+  "ENDFIELD_CAD_MONOLITH",
+  "NOIR_CONTACT_SHEET",
+  "YAN_CARTOGRAPHY_SCROLL",
+  "LATERANO_ROSE_ALTAR",
+  "AEGIR_ABYSSAL_CHART",
 ];
 
 // ---------------------------------------------------------------------------
@@ -393,12 +409,28 @@ interface DraftNode {
 
 const SECTION_PROTOTYPE_POOL: Record<ArkSectionKind, readonly ArkNodePrototype[]> = {
   intro: [
+    "PRTS_TACTICAL_VIEWPORT",
+    "APOLLO_ORBITAL_PLATE",
+    "BABEL_REDACTED_FOLIO",
+    "ENDFIELD_CAD_MONOLITH",
+    "NOIR_CONTACT_SHEET",
+    "YAN_CARTOGRAPHY_SCROLL",
+    "LATERANO_ROSE_ALTAR",
+    "AEGIR_ABYSSAL_CHART",
     "SPLIT_EDITORIAL_SPREAD",
     "MONUMENTAL_MASK_REVEAL",
     "PRTS_DOSSIER",
     "LONE_TRAIL_TELEMETRY",
   ],
   verse: [
+    "PRTS_TACTICAL_VIEWPORT",
+    "APOLLO_ORBITAL_PLATE",
+    "BABEL_REDACTED_FOLIO",
+    "ENDFIELD_CAD_MONOLITH",
+    "NOIR_CONTACT_SHEET",
+    "YAN_CARTOGRAPHY_SCROLL",
+    "LATERANO_ROSE_ALTAR",
+    "AEGIR_ABYSSAL_CHART",
     "CONSTRUCTIVIST_SLASH",
     "MONUMENTAL_MASK_REVEAL",
     "SPLIT_EDITORIAL_SPREAD",
@@ -411,6 +443,14 @@ const SECTION_PROTOTYPE_POOL: Record<ArkSectionKind, readonly ArkNodePrototype[]
     "VERTICAL_STELE",
   ],
   "pre-chorus": [
+    "PRTS_TACTICAL_VIEWPORT",
+    "APOLLO_ORBITAL_PLATE",
+    "BABEL_REDACTED_FOLIO",
+    "ENDFIELD_CAD_MONOLITH",
+    "NOIR_CONTACT_SHEET",
+    "YAN_CARTOGRAPHY_SCROLL",
+    "LATERANO_ROSE_ALTAR",
+    "AEGIR_ABYSSAL_CHART",
     "CONSTRUCTIVIST_SLASH",
     "KINETIC_TRACKING_RING",
     "MONUMENTAL_MASK_REVEAL",
@@ -420,6 +460,14 @@ const SECTION_PROTOTYPE_POOL: Record<ArkSectionKind, readonly ArkNodePrototype[]
     "VERTICAL_STELE",
   ],
   chorus: [
+    "PRTS_TACTICAL_VIEWPORT",
+    "APOLLO_ORBITAL_PLATE",
+    "BABEL_REDACTED_FOLIO",
+    "ENDFIELD_CAD_MONOLITH",
+    "NOIR_CONTACT_SHEET",
+    "YAN_CARTOGRAPHY_SCROLL",
+    "LATERANO_ROSE_ALTAR",
+    "AEGIR_ABYSSAL_CHART",
     "CONSTRUCTIVIST_SLASH",
     "MONUMENTAL_MASK_REVEAL",
     "PORTAL_THROUGH_LETTER",
@@ -431,6 +479,14 @@ const SECTION_PROTOTYPE_POOL: Record<ArkSectionKind, readonly ArkNodePrototype[]
     "TOPOGRAPHIC_INK_STELE",
   ],
   bridge: [
+    "PRTS_TACTICAL_VIEWPORT",
+    "APOLLO_ORBITAL_PLATE",
+    "BABEL_REDACTED_FOLIO",
+    "ENDFIELD_CAD_MONOLITH",
+    "NOIR_CONTACT_SHEET",
+    "YAN_CARTOGRAPHY_SCROLL",
+    "LATERANO_ROSE_ALTAR",
+    "AEGIR_ABYSSAL_CHART",
     "SPLIT_EDITORIAL_SPREAD",
     "TOPOGRAPHIC_INK_STELE",
     "LONE_TRAIL_TELEMETRY",
@@ -439,6 +495,14 @@ const SECTION_PROTOTYPE_POOL: Record<ArkSectionKind, readonly ArkNodePrototype[]
     "VERTICAL_STELE",
   ],
   interlude: [
+    "PRTS_TACTICAL_VIEWPORT",
+    "APOLLO_ORBITAL_PLATE",
+    "BABEL_REDACTED_FOLIO",
+    "ENDFIELD_CAD_MONOLITH",
+    "NOIR_CONTACT_SHEET",
+    "YAN_CARTOGRAPHY_SCROLL",
+    "LATERANO_ROSE_ALTAR",
+    "AEGIR_ABYSSAL_CHART",
     "SPLIT_EDITORIAL_SPREAD",
     "KINETIC_TRACKING_RING",
     "MONUMENTAL_MASK_REVEAL",
@@ -447,6 +511,14 @@ const SECTION_PROTOTYPE_POOL: Record<ArkSectionKind, readonly ArkNodePrototype[]
   ],
   instrumental: ALL_ARK_PROTOTYPES,
   outro: [
+    "PRTS_TACTICAL_VIEWPORT",
+    "APOLLO_ORBITAL_PLATE",
+    "BABEL_REDACTED_FOLIO",
+    "ENDFIELD_CAD_MONOLITH",
+    "NOIR_CONTACT_SHEET",
+    "YAN_CARTOGRAPHY_SCROLL",
+    "LATERANO_ROSE_ALTAR",
+    "AEGIR_ABYSSAL_CHART",
     "SPLIT_EDITORIAL_SPREAD",
     "MONUMENTAL_MASK_REVEAL",
     "TOPOGRAPHIC_INK_STELE",
@@ -486,9 +558,19 @@ function prototypeDimensions(
       return { w: 760, h: clamp(680 + len * 12, 680, 900), zoom: 0.94 };
     case "KINETIC_TRACKING_RING":
       return { w: 1140, h: 580, zoom: 1.0 };
+    case "PRTS_TACTICAL_VIEWPORT":
+    case "APOLLO_ORBITAL_PLATE":
+    case "BABEL_REDACTED_FOLIO":
+    case "ENDFIELD_CAD_MONOLITH":
+    case "NOIR_CONTACT_SHEET":
+    case "YAN_CARTOGRAPHY_SCROLL":
+    case "LATERANO_ROSE_ALTAR":
+    case "AEGIR_ABYSSAL_CHART":
+      return { w: clamp(1240 + len * 8, 1240, 1380), h: 580, zoom: 0.95 };
   }
 }
 
+/** Strict whitelist selector (`?? 0` fallback prevents cross-medium style leaks). */
 function selectWeightedPrototype(
   candidates: readonly ArkNodePrototype[],
   styleId: number,
@@ -497,11 +579,20 @@ function selectWeightedPrototype(
   const style = resolveArkArtStyle(styleId);
   let totalWeight = 0;
   const weights = candidates.map((p) => {
-    const w = style.prototypeWeights[p] ?? 0.9;
+    const w = style.prototypeWeights[p] ?? 0;
     totalWeight += w;
     return w;
   });
-  if (totalWeight <= 0) return candidates[seed % candidates.length]!;
+  if (totalWeight <= 0) {
+    // Pick strictly from style's own whitelisted prototypes rather than leaking foreign ones
+    const whitelisted = Object.entries(style.prototypeWeights)
+      .filter(([, w]) => w > 0)
+      .map(([k]) => k as ArkNodePrototype);
+    if (whitelisted.length > 0) {
+      return whitelisted[seed % whitelisted.length]!;
+    }
+    return candidates[seed % candidates.length]!;
+  }
   let r = ((seed >>> 0) / 4294967296) * totalWeight;
   for (let i = 0; i < candidates.length; i += 1) {
     r -= weights[i]!;
@@ -693,14 +784,24 @@ export function buildArknightsWorldPlan(input: ArkPlanInput): ArkWorldPlan {
         resolveStyleIdAtTime: prelimStyleAt,
       });
 
-  // 4. Build final cue-aligned Multi-Act Style Schedule (never cuts on <0.75s short lines!)
-  const cueCandidates: ArkActCueCandidate[] = drafts.map((d, idx) => ({
-    index: idx,
-    tStart: d.tStart,
-    tEnd: d.tEnd,
-    section: d.section,
-    isShortLine: d.tEnd - d.tStart < 0.75,
-  }));
+  // 4. Build final cue-aligned Multi-Act Style Schedule & wire Portal-to-New-Style transitions!
+  const cueCandidates: ArkActCueCandidate[] = drafts.map((d, idx) => {
+    const prevDraft = idx > 0 ? drafts[idx - 1] : null;
+    const prevEligiblePortal =
+      idx >= 2 &&
+      idx < drafts.length - 1 &&
+      d.tEnd - d.tStart >= 1.2 &&
+      Boolean(prevDraft && prevDraft.tEnd - prevDraft.tStart >= 1.4) &&
+      (d.section === "chorus" || d.section === "bridge" || d.section === "pre-chorus");
+    return {
+      index: idx,
+      tStart: d.tStart,
+      tEnd: d.tEnd,
+      section: d.section,
+      isShortLine: d.tEnd - d.tStart < 0.75,
+      prevWasPortal: prevEligiblePortal,
+    };
+  });
 
   const styleSchedule = buildStyleDirectorSchedule({
     seed,
@@ -710,6 +811,24 @@ export function buildArknightsWorldPlan(input: ArkPlanInput): ArkWorldPlan {
     styleMode: input.styleMode,
     colorScheme: input.colorScheme,
   });
+
+  // Pre-mark portal nodes that lead directly into a W1 style act cut
+  const forcedPortalPredecessors = new Set<number>();
+  for (const act of styleSchedule.acts) {
+    if (act.actIndex > 0 && act.transitionIn === "W1" && act.cueNodeIndex >= 2) {
+      const predIdx = act.cueNodeIndex - 1;
+      const predDraft = drafts[predIdx];
+      const curDraft = drafts[act.cueNodeIndex];
+      if (
+        predDraft &&
+        curDraft &&
+        predDraft.tEnd - predDraft.tStart >= 1.1 &&
+        curDraft.tEnd - curDraft.tStart >= 0.75
+      ) {
+        forcedPortalPredecessors.add(predIdx);
+      }
+    }
+  }
 
   // 5. Place nodes in Act Island clusters with OBB/SAT anti-overlap guarantee
   const nodes: ArkCanvasNode[] = [];
@@ -775,7 +894,9 @@ export function buildArknightsWorldPlan(input: ArkPlanInput): ArkWorldPlan {
       return true;
     });
     const candidates = filteredPool.length > 0 ? filteredPool : pool;
-    const prototype = selectWeightedPrototype(candidates, act.styleId, nodeSeed);
+    const prototype = forcedPortalPredecessors.has(i)
+      ? "PORTAL_THROUGH_LETTER"
+      : selectWeightedPrototype(candidates, act.styleId, nodeSeed);
     prevPrototype = prototype;
 
     // 5b. Choose AE camera transition & enforce anti-vertigo hard limits

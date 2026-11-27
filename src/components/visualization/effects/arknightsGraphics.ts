@@ -981,7 +981,39 @@ function getOrCreateFilmGrainTile(isLight: boolean): HTMLCanvasElement | null {
   if (!tctx || typeof tctx.fillRect !== "function") return null;
 
   tctx.clearRect(0, 0, size, size);
-  // Sparse organic micro-grain dots (fast to bake once, zero ImageData dependency in jsdom)
+  // Continuous 35mm Gaussian micro-grain via ImageData when supported (with jsdom fillRect fallback)
+  if (typeof tctx.createImageData === "function" && typeof tctx.putImageData === "function") {
+    try {
+      const imgData = tctx.createImageData(size, size);
+      const data = imgData.data;
+      for (let idx = 0; idx < size * size; idx += 1) {
+        const u1 = Math.max(0.0001, hash2D(idx * 13 + 5, isLight ? 71 : 17));
+        const u2 = hash2D(idx * 29 + 11, isLight ? 97 : 31);
+        const gauss = Math.sqrt(-2 * Math.log(u1)) * Math.cos(Math.PI * 2 * u2);
+        const norm = clamp(gauss * 0.34, -1, 1);
+        const p = idx * 4;
+        if (isLight) {
+          data[p] = 42;
+          data[p + 1] = 36;
+          data[p + 2] = 27;
+          data[p + 3] = Math.round(clamp(Math.abs(norm) * 105, 0, 115));
+        } else {
+          const bright = norm >= 0;
+          data[p] = bright ? 255 : 0;
+          data[p + 1] = bright ? 255 : 0;
+          data[p + 2] = bright ? 255 : 0;
+          data[p + 3] = Math.round(clamp(Math.abs(norm) * 95, 0, 110));
+        }
+      }
+      tctx.putImageData(imgData, 0, 0);
+      if (isLight) filmGrainLightTile = canvas;
+      else filmGrainDarkTile = canvas;
+      return canvas;
+    } catch {
+      // Fall through to fillRect grain fallback
+    }
+  }
+
   for (let i = 0; i < 2400; i += 1) {
     const x = Math.floor(hash2D(i * 19 + 3, isLight ? 71 : 13) * size);
     const y = Math.floor(hash2D(i * 31 + 7, isLight ? 97 : 29) * size);
@@ -1355,6 +1387,20 @@ export function drawStyledTrace(
       dashed = true;
       pulseColor = style.accent;
       break;
+    case "gilded-ray":
+      stroke = isLit ? hexToRgba(style.accent, 0.52) : hexToRgba(style.muted, 0.22);
+      lineWidth = isLit ? 1.5 : 0.9;
+      nodeRadius = isLit ? 3.5 : 0;
+      dashed = false;
+      pulseColor = style.accent2;
+      break;
+    case "bathymetry-line":
+      stroke = isLit ? hexToRgba(style.accent, 0.44) : hexToRgba(style.muted, 0.18);
+      lineWidth = isLit ? 1.4 : 0.95;
+      nodeRadius = isLit ? 2.8 : 1.5;
+      dashed = true;
+      pulseColor = style.accent2;
+      break;
     case "pcb-welded":
     default:
       break;
@@ -1483,6 +1529,233 @@ export function strokeW2ShutterEdges(
     ctx.moveTo(xEdge, height);
     ctx.lineTo(xEdge + height, 0);
   }
+  ctx.stroke();
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
+// W5–W8 Bespoke Signature Real-Time Dual-Clip Transition Path Builders
+// ---------------------------------------------------------------------------
+
+/** W5: Circular Optical / Sonar Iris Aperture (RL-02 Lone Trail & AEG-07 Aegir). */
+export function traceW5IrisAperturePath(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  progress: number,
+  includeOuterRectForEvenOdd = false
+): void {
+  const eased = smoothstep(0, 1, clamp(progress, 0, 1));
+  const maxR = Math.hypot(width * 0.5, height * 0.5) + 16;
+  const r = Math.max(0.5, eased * maxR);
+  ctx.beginPath();
+  if (includeOuterRectForEvenOdd) {
+    ctx.rect(0, 0, width, height);
+  }
+  ctx.arc(width * 0.5, height * 0.5, r, 0, Math.PI * 2);
+}
+
+export function strokeW5IrisRing(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  progress: number,
+  accentColor: string,
+  accent2Color: string
+): void {
+  if (progress <= 0.01 || progress >= 0.99) return;
+  const eased = smoothstep(0, 1, clamp(progress, 0, 1));
+  const maxR = Math.hypot(width * 0.5, height * 0.5) + 16;
+  const r = Math.max(2, eased * maxR);
+  const cx = width * 0.5;
+  const cy = height * 0.5;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Rotating orbital degree ticks along iris rim
+  const spin = progress * Math.PI * 0.6;
+  ctx.strokeStyle = hexToRgba(accent2Color, 0.72);
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  for (let i = 0; i < 24; i += 1) {
+    const a = spin + (i / 24) * Math.PI * 2;
+    const len = i % 3 === 0 ? 16 : 7;
+    ctx.moveTo(cx + Math.cos(a) * (r - len), cy + Math.sin(a) * (r - len));
+    ctx.lineTo(cx + Math.cos(a) * (r + 4), cy + Math.sin(a) * (r + 4));
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** W6: Archival Page Slide + Redaction Sweep (BBL-03 Babel Cotton Folio). */
+export function traceW6ArchiveSlidePath(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  progress: number,
+  includeOuterRectForEvenOdd = false
+): void {
+  const eased = smoothstep(0, 1, clamp(progress, 0, 1));
+  const splitX = width * eased;
+  ctx.beginPath();
+  if (includeOuterRectForEvenOdd) {
+    ctx.rect(splitX, 0, Math.max(0, width - splitX), height);
+  } else {
+    ctx.rect(0, 0, splitX, height);
+  }
+}
+
+export function strokeW6RedactionSeam(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  progress: number,
+  inkColor: string,
+  accentColor: string
+): void {
+  if (progress <= 0.01 || progress >= 0.99) return;
+  const eased = smoothstep(0, 1, clamp(progress, 0, 1));
+  const splitX = width * eased;
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  // Redaction bar leading edge + crimson folio index line
+  ctx.fillStyle = inkColor;
+  ctx.fillRect(splitX - 18, 0, 18, height);
+  ctx.fillStyle = accentColor;
+  ctx.fillRect(splitX, 0, 3, height);
+  ctx.restore();
+}
+
+/** W7: 8-Blade 45° Venetian Cinema Shutter Curtain (SRC-04 Siracusa Noir). */
+export function traceW7VenetianBladesPath(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  progress: number
+): void {
+  const bands = 8;
+  const diagSpan = width + height;
+  const bandW = diagSpan / bands;
+  ctx.beginPath();
+  for (let i = 0; i < bands; i += 1) {
+    const stagger = (i % 2 === 0 ? i : bands - 1 - i) * 0.045;
+    const localP = smoothstep(stagger, Math.min(1, stagger + 0.62), clamp(progress, 0, 1));
+    if (localP <= 0.002) continue;
+    const x0 = -height + i * bandW;
+    const curW = (bandW + 2) * localP;
+    ctx.moveTo(x0, height);
+    ctx.lineTo(x0 + curW, height);
+    ctx.lineTo(x0 + curW + height, 0);
+    ctx.lineTo(x0 + height, 0);
+    ctx.closePath();
+  }
+}
+
+export function strokeW7VenetianEdges(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  progress: number,
+  accentColor: string
+): void {
+  if (progress <= 0.01 || progress >= 0.99) return;
+  const bands = 8;
+  const diagSpan = width + height;
+  const bandW = diagSpan / bands;
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.strokeStyle = hexToRgba(accentColor, 0.85);
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  for (let i = 0; i < bands; i += 1) {
+    const stagger = (i % 2 === 0 ? i : bands - 1 - i) * 0.045;
+    const localP = smoothstep(stagger, Math.min(1, stagger + 0.62), clamp(progress, 0, 1));
+    if (localP <= 0.01 || localP >= 0.99) continue;
+    const xEdge = -height + i * bandW + bandW * localP;
+    ctx.moveTo(xEdge, height);
+    ctx.lineTo(xEdge + height, 0);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** W8: Oriental Ink Scroll Unroll with Organic Brush Edge (YAN-05 Yan Cartography). */
+export function traceW8ScrollUnrollPath(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  progress: number,
+  includeOuterRectForEvenOdd = false
+): void {
+  const eased = smoothstep(0, 1, clamp(progress, 0, 1));
+  const halfSpan = width * 0.5 * eased;
+  const cx = width * 0.5;
+  const steps = 16;
+
+  ctx.beginPath();
+  if (includeOuterRectForEvenOdd) {
+    ctx.rect(0, 0, width, height);
+  }
+  // Right ragged ink edge (top -> bottom)
+  for (let i = 0; i <= steps; i += 1) {
+    const py = (i / steps) * height;
+    const wave =
+      progress > 0.02 && progress < 0.98
+        ? Math.sin(i * 1.45 + progress * 4) * 14 + Math.cos(i * 2.7) * 7
+        : 0;
+    const px = clamp(cx + halfSpan + wave, 0, width);
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  // Left ragged ink edge (bottom -> top)
+  for (let i = steps; i >= 0; i -= 1) {
+    const py = (i / steps) * height;
+    const wave =
+      progress > 0.02 && progress < 0.98
+        ? Math.sin(i * 1.65 - progress * 4) * 14 + Math.cos(i * 2.3) * 7
+        : 0;
+    const px = clamp(cx - halfSpan - wave, 0, width);
+    ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
+
+export function strokeW8ScrollRule(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  progress: number,
+  accentColor: string,
+  accent2Color: string
+): void {
+  if (progress <= 0.01 || progress >= 0.99) return;
+  const eased = smoothstep(0, 1, clamp(progress, 0, 1));
+  const halfSpan = width * 0.5 * eased;
+  const cx = width * 0.5;
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(cx - halfSpan, 0);
+  ctx.lineTo(cx - halfSpan, height);
+  ctx.moveTo(cx + halfSpan, 0);
+  ctx.lineTo(cx + halfSpan, height);
+  ctx.stroke();
+
+  ctx.strokeStyle = hexToRgba(accent2Color, 0.72);
+  ctx.lineWidth = 1.0;
+  ctx.beginPath();
+  ctx.moveTo(cx - halfSpan + 6, 0);
+  ctx.lineTo(cx - halfSpan + 6, height);
+  ctx.moveTo(cx + halfSpan - 6, 0);
+  ctx.lineTo(cx + halfSpan - 6, height);
   ctx.stroke();
   ctx.restore();
 }

@@ -2,6 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Song } from "@/types/song";
 import type { EffectContext } from "./types";
 import { ArkAudioTelemetry } from "./arknightsAudio";
+import { ARK_FLAGSHIP_PROTOTYPES, renderFlagshipPrototype } from "./arknightsFlagshipPrototypes";
+import { renderCameraAnchoredFarPlane, renderStyleMidPlane } from "./arknightsStyleArtwork";
+import {
+  drawApertureMediaPlate,
+  drawTypeAsMaskCutout,
+  drawWordUnitKineticLine,
+} from "./arknightsTypography";
 import {
   CAMERA_VISUAL_LEAD_SEC,
   computeCameraEvalTime,
@@ -261,11 +268,11 @@ afterEach(() => {
 });
 
 describe("Arknights theme, typography & font epoch", () => {
-  it("defines 6 dark/light-safe themes preserving legacy 0..3 exact specs + SRC-04/YAN-05 and 8:1 T1:T6 ratio", () => {
-    expect(ARK_PALETTES).toHaveLength(6);
-    expect(ARK_ART_STYLES).toHaveLength(6);
-    expect(ARK_THEME_NAMES).toHaveLength(6);
-    expect(ARK_STYLE_MODE_NAMES).toHaveLength(7);
+  it("defines 8 dark/light-safe themes preserving legacy 0..3 exact specs + SRC-04/YAN-05/LTR-06/AEG-07 and 8:1 T1:T6 ratio", () => {
+    expect(ARK_PALETTES).toHaveLength(8);
+    expect(ARK_ART_STYLES).toHaveLength(8);
+    expect(ARK_THEME_NAMES).toHaveLength(8);
+    expect(ARK_STYLE_MODE_NAMES).toHaveLength(9);
     expect(resolveArkPalette(0)).toMatchObject({
       code: "PRTS-01",
       isLight: false,
@@ -592,8 +599,8 @@ describe("AE camera rig, 4-stage lifecycle, portal threshold & polarity flash", 
     expect(isPolarityFlashActive(slamNode, 20.01, 10, true)).toBe(false);
   });
 
-  it("renders all 13 prototypes across active & macro LOD (<0.35 zoom) without throwing", () => {
-    expect(ALL_ARK_PROTOTYPES).toHaveLength(13);
+  it("renders all 21 prototypes across active & macro LOD (<0.35 zoom) without throwing", () => {
+    expect(ALL_ARK_PROTOTYPES).toHaveLength(21);
     const { ctx } = createRecordedMockCtx(1280, 720);
     const audio = new ArkAudioTelemetry().update(new Uint8Array(128).fill(120), 1 / 60, 1.5, true);
     const cache = createArkTextMeasureCache(getArkFontEpoch());
@@ -735,7 +742,7 @@ describe("End-to-end drawArknightsKineticCanvas, dark/light safety & store/AI wi
     }
   });
 
-  it("registers 12 params, 5 presets in visualizationStore and V2 AI agent aliases", async () => {
+  it("registers 12 params, 7 presets in visualizationStore and V2/V3 AI agent aliases", async () => {
     const store = useVisualizationStore.getState();
     const params = store.effectSettings.arknightsKineticCanvas;
     expect(params).toBeDefined();
@@ -747,9 +754,17 @@ describe("End-to-end drawArknightsKineticCanvas, dark/light safety & store/AI wi
     expect(params.grainTexture).toBe(0.85);
 
     const arkPresets = store.presets.filter((p) => p.effect === "arknightsKineticCanvas");
-    expect(arkPresets).toHaveLength(5);
+    expect(arkPresets).toHaveLength(7);
 
-    for (const alias of ["泰拉无限画布", "明日方舟鹰角拉镜", "叙拉古", "怀黍离", "多幕导演"]) {
+    for (const alias of [
+      "泰拉无限画布",
+      "明日方舟鹰角拉镜",
+      "叙拉古",
+      "怀黍离",
+      "多幕导演",
+      "拉特兰",
+      "阿戈尔",
+    ]) {
       const res = await executeTool("switch_visualizer", { effect: alias });
       expect(res.success).toBe(true);
       expect(useVisualizationStore.getState().currentEffect).toBe("arknightsKineticCanvas");
@@ -1282,8 +1297,8 @@ describe("V2 Four-Layer Lyrics Engine, Async Refill, CORS Cover Plate & 13 Proto
     expect(cjkHero.length).toBeLessThanOrEqual(4);
     expect(extractHeroKeyword("Through the Originium storm we seek dawn")).toBe("Originium");
 
-    // 6 styles × 20 poetic entries = 120 curated entries
-    expect(ARK_STYLE_POETIC_BANK).toHaveLength(6);
+    // 8 styles × 20 poetic entries = 160 curated entries
+    expect(ARK_STYLE_POETIC_BANK).toHaveLength(8);
     for (const bank of ARK_STYLE_POETIC_BANK) {
       expect(bank).toHaveLength(20);
     }
@@ -1506,16 +1521,327 @@ describe("V2 Four-Layer Lyrics Engine, Async Refill, CORS Cover Plate & 13 Proto
     expect(barH).toBeGreaterThan(40);
     expect(barH).toBeLessThanOrEqual(Math.round(720 * 0.14));
 
-    const lb = createEffectCtx({
+    const prtsLb = createEffectCtx({
+      width: 1280,
+      height: 720,
+      time: 2200,
+      params: { styleMode: 1, letterbox: 1.0, hudDetail: 1.0 },
+    });
+    drawArknightsKineticCanvas(prtsLb.effectCtx);
+    const mapHeader = prtsLb.recorded.fillTextCalls.find((c) => c.text === "MAP // TRAJECTORY");
+    expect(mapHeader).toBeDefined();
+    expect(mapHeader!.y).toBeGreaterThan(barH);
+    expect(mapHeader!.y).toBeLessThan(720 - barH);
+
+    const siracusaLb = createEffectCtx({
       width: 1280,
       height: 720,
       time: 2200,
       params: { styleMode: 5, letterbox: 1.0, hudDetail: 1.0 },
     });
-    drawArknightsKineticCanvas(lb.effectCtx);
-    const mapHeader = lb.recorded.fillTextCalls.find((c) => c.text === "MAP // TRAJECTORY");
-    expect(mapHeader).toBeDefined();
-    expect(mapHeader!.y).toBeGreaterThan(barH);
-    expect(mapHeader!.y).toBeLessThan(720 - barH);
+    drawArknightsKineticCanvas(siracusaLb.effectCtx);
+    expect(siracusaLb.recorded.fillTexts.some((t) => t === "MAP // TRAJECTORY")).toBe(false);
+    const frameTag = siracusaLb.recorded.fillTextCalls.find((c) => c.text.startsWith("FRAME "));
+    expect(frameTag).toBeDefined();
+    expect(frameTag!.y).toBeGreaterThan(barH);
+    expect(frameTag!.y).toBeLessThan(720 - barH);
+  });
+});
+
+describe("V3 8-Medium Official MV Craftsmanship, Flagships & Camera-Anchored Planes", () => {
+  it("renders all 8 styles including LTR-06 & AEG-07, keeps LTR-06/BBL-03 light-safe, and uses 8 distinct frameKinds", () => {
+    expect(resolveArkArtStyle(6)).toMatchObject({
+      code: "LTR-06",
+      isLight: true,
+      frameKind: "laterano-liturgical",
+    });
+    expect(resolveArkArtStyle(7)).toMatchObject({
+      code: "AEG-07",
+      isLight: false,
+      frameKind: "aegir-abyssal",
+    });
+    expect(new Set(ARK_ART_STYLES.map((s) => s.frameKind)).size).toBe(8);
+
+    for (let styleMode = 1; styleMode <= 8; styleMode += 1) {
+      const { effectCtx, recorded } = createEffectCtx({
+        time: 2200 + styleMode * 120,
+        params: {
+          styleMode,
+          hudDetail: 1.0,
+          motionFx: 1.5,
+          coverArtPlate: 1,
+          blueprintDensity: 1.2,
+        },
+      });
+      expect(() => drawArknightsKineticCanvas(effectCtx)).not.toThrow();
+      const style = resolveArkArtStyle(styleMode - 1);
+      if (style.isLight) {
+        expect(recorded.compositeOps).not.toContain("screen");
+        expect(recorded.compositeOps).not.toContain("lighter");
+      }
+    }
+  });
+
+  it("enforces strict prototype whitelist per style and exercises W5/W6/W7/W8 signature cuts", () => {
+    for (const styleMode of [5, 6, 7, 8]) {
+      const plan = buildArknightsWorldPlan({
+        songId: `v3-wl-${styleMode}`,
+        title: "Whitelist Verification",
+        artist: "Hypergryph",
+        album: "OST",
+        lyricsText: SAMPLE_LRC,
+        translationLyricsText: "",
+        duration: 96,
+        styleMode,
+        lyricFillMode: 0,
+      });
+      expect(plan.nodes.length).toBeGreaterThan(0);
+      for (const node of plan.nodes) {
+        expect(node.prototype).not.toBe("PRTS_DOSSIER");
+        expect(node.prototype).not.toBe("PRTS_DECODE_STREAM");
+        const style = resolveArkArtStyle(node.styleId);
+        expect(style.prototypeWeights[node.prototype] ?? 0).toBeGreaterThan(0);
+      }
+    }
+
+    const cutOpts = {
+      seed: 5,
+      section: "chorus",
+      prevWasPortal: false,
+      tCut: 30,
+      lastW3Time: 0,
+    };
+    expect(
+      selectStyleCutTransition(resolveArkArtStyle(0), resolveArkArtStyle(1), cutOpts).kind
+    ).toBe("W5");
+    expect(
+      selectStyleCutTransition(resolveArkArtStyle(0), resolveArkArtStyle(7), cutOpts).kind
+    ).toBe("W5");
+    expect(
+      selectStyleCutTransition(resolveArkArtStyle(0), resolveArkArtStyle(2), cutOpts).kind
+    ).toBe("W6");
+    expect(
+      selectStyleCutTransition(resolveArkArtStyle(0), resolveArkArtStyle(4), cutOpts).kind
+    ).toBe("W7");
+    expect(
+      selectStyleCutTransition(resolveArkArtStyle(0), resolveArkArtStyle(5), cutOpts).kind
+    ).toBe("W8");
+    expect(
+      selectStyleCutTransition(resolveArkArtStyle(0), resolveArkArtStyle(4), {
+        ...cutOpts,
+        prevWasPortal: true,
+      }).kind
+    ).toBe("W1");
+
+    const schedule = buildStyleDirectorSchedule({
+      seed: "v3-director-w58",
+      duration: 160,
+      styleMode: 0,
+    });
+    expect(schedule.acts.length).toBeGreaterThanOrEqual(4);
+    for (let t = 5; t < 150; t += 15) {
+      const frame = evaluateStyleTransition(schedule, t, false);
+      expect(frame.effectiveStyle.id).toBeGreaterThanOrEqual(0);
+      expect(frame.effectiveStyle.id).toBeLessThan(8);
+    }
+  });
+
+  it("anchors Plane 0/1 to far camera coordinates (x=18000), wraps long KINETIC_TRACKING_RING text, and preserves spaces in VERTICAL_STELE", () => {
+    const plan = buildArknightsWorldPlan({
+      songId: "v3-far-plane",
+      title: "Abyssal Voyage",
+      artist: "MSR",
+      album: "",
+      lyricsText: SAMPLE_LRC,
+      translationLyricsText: "",
+      duration: 96,
+      styleMode: 0,
+      lyricFillMode: 0,
+    });
+    const farCam = {
+      ...evaluateArknightsCamera(plan, 12, {
+        cameraEnergy: 1.0,
+        beatPulse: 0,
+        reducedMotion: false,
+      }),
+      x: 18000,
+      y: -4200,
+    };
+    const farRec = createRecordedMockCtx(1280, 720);
+
+    for (let i = 0; i < 8; i += 1) {
+      const style = resolveArkArtStyle(i);
+      expect(() =>
+        renderCameraAnchoredFarPlane(farRec.ctx, farCam, style, plan.chorusHub, 12.0, 0.55, 0.4, 1)
+      ).not.toThrow();
+      expect(() =>
+        renderStyleMidPlane(farRec.ctx, farCam, 0.85, 1280, 720, style, plan.watermarks, 1.0, 1)
+      ).not.toThrow();
+    }
+    expect(farRec.fillStyles.length + farRec.fillTexts.length).toBeGreaterThan(8);
+
+    const cache = createArkTextMeasureCache(getArkFontEpoch());
+    const audio = new ArkAudioTelemetry().update(new Uint8Array(128).fill(110), 1 / 60, 2.0, true);
+
+    const ringRec = createRecordedMockCtx(1280, 720);
+    const ringNode: ArkCanvasNode = {
+      id: "v3-ring-long",
+      index: 1,
+      seed: 42,
+      actIndex: 0,
+      styleId: 1,
+      section: "verse",
+      prototype: "KINETIC_TRACKING_RING",
+      tStart: 10,
+      tEnd: 15,
+      tRevealEnd: 12.5,
+      text: "Through the fractured sky we trace dawn",
+      heroKeyword: "fractured",
+      translation: "",
+      codeTag: "RL-02",
+      subLabel: "TEST",
+      x: 0,
+      y: 0,
+      w: 980,
+      h: 480,
+      rot: 0,
+      targetZoom: 1,
+      transitionIn: "T1",
+      transitionDuration: 0.5,
+      isShortLine: false,
+    };
+    renderArknightsNode({
+      ctx: ringRec.ctx,
+      node: ringNode,
+      lifecycle: resolveNodeLifecycle(ringNode, 13.0),
+      palette: resolveArkPalette(1),
+      style: resolveArkArtStyle(1),
+      audio,
+      t60: 13.0,
+      t12: quantizeStepTime(13.0, 12),
+      camZoom: 1,
+      worldToScreenScale: 0.75,
+      measureCache: cache,
+      reducedMotion: false,
+      polarityFlashAllowed: false,
+    });
+    const combinedRingText = ringRec.fillTexts.join("").replace(/\s+/g, "");
+    expect(combinedRingText.toLowerCase()).toContain("dawn");
+
+    const steleRec = createRecordedMockCtx(1280, 720);
+    const steleNode: ArkCanvasNode = {
+      ...ringNode,
+      id: "v3-stele-space",
+      styleId: 5,
+      prototype: "VERTICAL_STELE",
+      text: "SILENT HORIZON",
+      heroKeyword: "HORIZON",
+    };
+    renderArknightsNode({
+      ctx: steleRec.ctx,
+      node: steleNode,
+      lifecycle: resolveNodeLifecycle(steleNode, 13.0),
+      palette: resolveArkPalette(5),
+      style: resolveArkArtStyle(5),
+      audio,
+      t60: 13.0,
+      t12: quantizeStepTime(13.0, 12),
+      camZoom: 1,
+      worldToScreenScale: 0.75,
+      measureCache: cache,
+      reducedMotion: false,
+      polarityFlashAllowed: false,
+    });
+    expect(steleRec.fillTexts.some((t) => t.includes("SILENT HORIZON"))).toBe(true);
+  });
+
+  it("renders all 8 flagship prototypes (active & LOD) and V3 kinetic typography primitives cleanly", () => {
+    expect(ARK_FLAGSHIP_PROTOTYPES).toHaveLength(8);
+    const { ctx } = createRecordedMockCtx(1280, 720);
+    const cache = createArkTextMeasureCache(getArkFontEpoch());
+    const audio = new ArkAudioTelemetry().update(new Uint8Array(128).fill(115), 1 / 60, 2.5, true);
+    const typeMaskCanvas = document.createElement("canvas");
+    typeMaskCanvas.width = 480;
+    typeMaskCanvas.height = 180;
+
+    ARK_FLAGSHIP_PROTOTYPES.forEach((prototype, idx) => {
+      const style = resolveArkArtStyle(idx);
+      const node: ArkCanvasNode = {
+        id: `flagship-${prototype}`,
+        index: idx,
+        seed: 700 + idx,
+        actIndex: idx % 4,
+        styleId: idx,
+        section: idx % 2 === 0 ? "chorus" : "verse",
+        prototype,
+        tStart: 10,
+        tEnd: 16,
+        tRevealEnd: 13.0,
+        text: "穿过深海回响寻找黎明坐标",
+        heroKeyword: "深海回响",
+        translation: "Follow the beacon across the abyss",
+        wordUnits: [
+          { text: "穿过", start: 10.1, end: 10.7, lineIndex: idx },
+          { text: "深海回响", start: 10.7, end: 11.6, lineIndex: idx },
+          { text: "寻找黎明坐标", start: 11.6, end: 12.6, lineIndex: idx },
+        ],
+        codeTag: `${style.code} // FLAGSHIP`,
+        subLabel: style.actTitle,
+        x: 0,
+        y: 0,
+        w: 1120,
+        h: 560,
+        rot: 0,
+        targetZoom: 1,
+        transitionIn: "T1",
+        transitionDuration: 0.5,
+        isShortLine: false,
+      };
+      const rc = {
+        ctx,
+        node,
+        lifecycle: resolveNodeLifecycle(node, 11.8),
+        palette: style,
+        style,
+        audio,
+        t60: 11.8,
+        t12: quantizeStepTime(11.8, 12),
+        musicTime: 11.8,
+        camZoom: 1.0,
+        worldToScreenScale: 0.75,
+        measureCache: cache,
+        reducedMotion: false,
+        polarityFlashAllowed: false,
+        typeMaskCanvas,
+      };
+      expect(renderFlagshipPrototype(rc, style)).toBe(true);
+      expect(() => renderArknightsNode(rc)).not.toThrow();
+      expect(() =>
+        renderArknightsNode({ ...rc, camZoom: 0.22, worldToScreenScale: 0.2 })
+      ).not.toThrow();
+      expect(() =>
+        drawWordUnitKineticLine(rc, style, {
+          text: node.text,
+          heroWord: "深海回响",
+          x: -240,
+          y: 0,
+          maxWidth: 480,
+          baseFontSize: 42,
+        })
+      ).not.toThrow();
+      expect(() =>
+        drawTypeAsMaskCutout(rc, style, {
+          text: "ABYSS",
+          x: -200,
+          y: -70,
+          boxW: 400,
+          boxH: 140,
+          fontSize: 84,
+          coverPlate: null,
+          parallaxShiftX: 16,
+        })
+      ).not.toThrow();
+      expect(() => drawApertureMediaPlate(rc, style, -120, -90, 240, 180)).not.toThrow();
+    });
   });
 });

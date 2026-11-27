@@ -669,6 +669,212 @@ export const ARK_STYLE_POETIC_BANK: readonly (readonly ArkPoeticEntry[])[] = [
       code: "YANS-END",
     },
   ],
+  // 6: LTR-06 — Laterano Cathedral Stained-Glass & Gilded Vellum
+  [
+    {
+      text: "圣堂高窗透出金箔微光，钟声校准此刻的共鸣",
+      translation: "GILDED LIGHT THROUGH STAINED GLASS TUNES THE BELLS",
+      code: "LTRN-HALO",
+    },
+    {
+      text: "光环悬浮于礼拜堂穹顶之上，见证缄默的誓约",
+      translation: "HALOS HOVER BENEATH THE VAULT, WITNESS TO SILENT VOWS",
+      code: "LTRN-VOW",
+    },
+    {
+      text: "每一片琉璃都在折射不同的黎明，却同属一座圣城",
+      translation: "EACH PANE REFRACTS ITS OWN DAWN WITHIN ONE SANCTUARY",
+      code: "LTRN-ROSE",
+    },
+    {
+      text: "甜点与子弹共享同一份平和，风吹过白色长廊",
+      translation: "SWEETS AND BULLETS SHARE THE SAME PEACE IN WHITE HALLS",
+      code: "LTRN-PEACE",
+    },
+    {
+      text: "从礼拜日到无尽长夜，圣咏的旋律从未熄灭",
+      translation: "FROM SUNDAY INTO ENDLESS NIGHT, THE CANTICLE BURNS ON",
+      code: "LTRN-HYMN",
+    },
+    {
+      text: "白金羽毛落在羊皮纸扉页，记下无罪者的祷词",
+      translation: "WHITE FEATHERS REST ON VELLUM WITH UNBURDENED PRAYERS",
+      code: "LTRN-VELL",
+    },
+    {
+      text: "秩序的几何花窗旋转不息，将尘世噪音滤成纯音",
+      translation: "GEOMETRIC ROSE WINDOWS FILTER WORLDLY NOISE TO CHORD",
+      code: "LTRN-CHRD",
+    },
+    {
+      text: "金色经纬交错成网，托起所有迷途者的微光",
+      translation: "GILDED MERIDIANS CRADLE EVERY STRAYED PILGRIM'S SPARK",
+      code: "LTRN-PILG",
+    },
+    {
+      text: "管风琴的震颤穿透石柱，唤醒沉睡在光影里的名字",
+      translation: "PIPE ORGAN TREMORS WAKE NAMES SLEEPING IN RADIANCE",
+      code: "LTRN-ORGN",
+    },
+    {
+      text: "即便铳火划破黄昏，心里的圣歌依然温柔而坚定",
+      translation: "EVEN AS GUNFIRE CUTS DUSK, THE INNER HYMN STANDS STEADFAST",
+      code: "LTRN-GENT",
+    },
+    {
+      text: "律法与共感并行不悖，这是拉特兰独有的浪漫",
+      translation: "THE LAW AND EMPATHY WALK SIDE BY SIDE IN LATERANO",
+      code: "LTRN-LAW",
+    },
+    {
+      text: "阳光把钴蓝与琥珀洒在石阶，每一步皆有回响",
+      translation: "COBALT AND AMBER SPILL ACROSS STEPS WITH EVERY FOOTFALL",
+      code: "LTRN-STEP",
+    },
+    {
+      text: "双翼掠过万神殿尖塔，带回远方游子的信笺",
+      translation: "WINGS SKIM THE PANTHEON SPIRE WITH LETTERS FROM AFAR",
+      code: "LTRN-WING",
+    },
+    {
+      text: "当圣钟敲响第七声，所有祈愿都化作金色星尘",
+      translation: "ON THE SEVENTH CHIME, EVERY WISH BECOMES GOLD STARDUST",
+      code: "LTRN-BELL",
+    },
+    {
+      text: "羊皮卷上的朱红句读，标注着灵魂最轻盈的节拍",
+      translation: "RUBRIC MARKS ON PARCHMENT TIME THE SOUL'S LIGHTEST BEAT",
+      code: "LTRN-RUBR",
+    },
+    {
+      text: "不必害怕黑暗漫长，因为我们自己就是发光的窗棂",
+      translation: "FEAR NOT THE LONG DARK // WE ARE THE LUMINOUS MULLIONS",
+      code: "LTRN-GLOW",
+    },
+    {
+      text: "圣城的天空永远晴朗，云端传来轻快的号角",
+      translation: "CLEAR SKIES ABOVE THE HOLY CITY // TRUMPETS ON HIGH",
+      code: "LTRN-SKY",
+    },
+    {
+      text: "在金色圣辉的最高点，旋律与祈祷合二为一",
+      translation: "AT THE ZENITH OF AUREOLE, MELODY AND PRAYER MERGE",
+      code: "LTRN-ZEN",
+    },
+    {
+      text: "礼赞落幕之时，微光依然静静照亮归途",
+      translation: "AS THE CANTICLE CLOSES, SOFT LIGHT GUIDES THE WAY HOME",
+      code: "LTRN-HOME",
+    },
+    {
+      text: "愿光环永不黯淡，圣咏终章落印成诗",
+      translation: "MAY THE HALO NEVER DIM // FINAL CANTICLE SEALED",
+      code: "LTRN-FIN",
+    },
+  ],
+  // 7: AEG-07 — Aegir Abyssal Bathymetry & Bioluminescent Etching
+  [
+    {
+      text: "下潜至四千米深海，声呐在绝对寂静中回响",
+      translation: "DESCENDING FOUR THOUSAND METERS // SONAR IN PURE SILENCE",
+      code: "AGIR-DEEP",
+    },
+    {
+      text: "深海穹顶的荧光脉络，记录着阿戈尔失落的坐标",
+      translation: "BIOLUMINESCENT VEINS TRACE LOST AEGIR COORDINATES",
+      code: "AGIR-VEIN",
+    },
+    {
+      text: "高压水壁之外是未知的潮汐，之内是文明最后的火种",
+      translation: "OUTSIDE LIES THE TIDE // WITHIN BURNS CIVILIZATION'S EMBER",
+      code: "AGIR-DOME",
+    },
+    {
+      text: "海沟等深线如铜版蚀刻，一笔一划镌刻海洋的记忆",
+      translation: "TRENCH ISOBATHS ETCH OCEAN MEMORY LIKE COPPERPLATE",
+      code: "AGIR-ETCH",
+    },
+    {
+      text: "当暗流涌过灯塔废墟，古老的声波再次苏醒",
+      translation: "UNDERCURRENTS SWEEP SUNKEN BEACONS // OLD WAVES AWAKE",
+      code: "AGIR-WAKE",
+    },
+    {
+      text: "冰冷的海水无法熄灭理性，反而让旋律愈发澄澈",
+      translation: "ABYSSAL COLD SHARPENS REASON AND PURIFIES THE CHORD",
+      code: "AGIR-PURE",
+    },
+    {
+      text: "游弋在深渊边缘的猎手，将浪涛的怒吼化作节拍",
+      translation: "HUNTERS AT THE ABYSS TURN ROARING SURGES INTO TEMPO",
+      code: "AGIR-HUNT",
+    },
+    {
+      text: "珊瑚与钢铁共生，构筑起海面之下最坚固的防线",
+      translation: "CORAL AND STEEL FORGE THE DEEPEST BULWARK BENEATH",
+      code: "AGIR-REEF",
+    },
+    {
+      text: "蓝绿荧光沿着观测窗流淌，宛如水下的星河倒影",
+      translation: "CYAN LUMINESCENCE FLOWS LIKE SUNKEN STARLIGHT",
+      code: "AGIR-CYAN",
+    },
+    {
+      text: "声呐脉冲一次次扫过未知海床，寻回遗忘的航迹",
+      translation: "SONAR SWEEPS UNCHARTED SEABEDS FOR FORGOTTEN ROUTES",
+      code: "AGIR-PING",
+    },
+    {
+      text: "风暴属于海面，而深海只服从最深沉的共振",
+      translation: "STORMS RULE THE SURFACE // THE ABYSS OBEYS RESONANCE",
+      code: "AGIR-RESO",
+    },
+    {
+      text: "铜质六分仪与深潜器仪表盘，共同指向上浮的微光",
+      translation: "BRASS SEXTANT AND BATHYSCAPHE POINT TOWARD ASCENT",
+      code: "AGIR-RISE",
+    },
+    {
+      text: "每一道海流折线都是阿戈尔写给陆地的密信",
+      translation: "EVERY CURRENT CONTOUR IS AEGIR'S CIPHER TO THE SHORE",
+      code: "AGIR-CIPH",
+    },
+    {
+      text: "在无人抵达的马里亚纳之底，心跳与潮汐同频",
+      translation: "AT UNREACHED DEPTHS, HEARTBEAT AND TIDE LOCK IN PHASE",
+      code: "AGIR-TIDE",
+    },
+    {
+      text: "愚人号的甲板已沉入雾霭，但导航灯从未真正熄灭",
+      translation: "STULTIFERA NAVIS LIES IN MIST, YET ITS BEACONS ENDURE",
+      code: "AGIR-NAVS",
+    },
+    {
+      text: "以水压淬炼意志，以歌声照亮幽蓝的深渊海沟",
+      translation: "TEMPERED BY PRESSURE // SONG ILLUMINATES THE TRENCH",
+      code: "AGIR-SONG",
+    },
+    {
+      text: "水波纹在蚀刻铜板上扩散，勾勒出新的海图边界",
+      translation: "RIPPLES EXPAND ON COPPERPLATE TO CHART NEW HORIZONS",
+      code: "AGIR-CHRT",
+    },
+    {
+      text: "当所有声呐信号汇聚一点，深海与星空在此重逢",
+      translation: "WHERE SONAR SIGNALS CONVERGE, ABYSS MEETS STARRY SKY",
+      code: "AGIR-CONV",
+    },
+    {
+      text: "潮汐退去后的静谧海床上，留下最纯粹的回响",
+      translation: "ON STILL SEABEDS AFTER EBB TIDE, PURE ECHOES REMAIN",
+      code: "AGIR-EBB",
+    },
+    {
+      text: "海图绘制完毕，深潜器上浮迎接黎明的第一缕光",
+      translation: "BATHYMETRY COMPLETE // ASCENDING TO FIRST DAWN LIGHT",
+      code: "AGIR-FIN",
+    },
+  ],
 ] as const;
 
 // ---------------------------------------------------------------------------
