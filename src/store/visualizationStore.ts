@@ -20,7 +20,8 @@ export type VisualizationEffect =
   | "kiroCosmicVoyage"
   | "kiroSunnyCollage"
   | "kiroHoloLyricMV"
-  | "kiroChromeTribal";
+  | "kiroChromeTribal"
+  | "kiroCinemaShowcase";
 
 export type NumericEffectSettings = Record<string, number>;
 export type EffectSettings = Record<VisualizationEffect, NumericEffectSettings>;
@@ -185,6 +186,14 @@ const defaultEffectSettings: EffectSettings = {
     cameraEnergy: 1.0,
     chromeContrast: 1.2,
   },
+  kiroCinemaShowcase: {
+    sceneMode: 0,
+    bpm: 120,
+    colorScheme: 0,
+    letterbox: 0.7,
+    glitchIntensity: 1.0,
+    hudDetail: 1.0,
+  },
 };
 
 const defaultPresets: VisualizationPreset[] = [
@@ -309,6 +318,19 @@ const defaultPresets: VisualizationPreset[] = [
       glintIntensity: 1.3,
       cameraEnergy: 1.1,
       chromeContrast: 1.3,
+    },
+  },
+  {
+    id: "preset-kiro-cinema-showcase",
+    name: "KIRO 影院展映台 (Cinema Showcase)",
+    effect: "kiroCinemaShowcase",
+    settings: {
+      sceneMode: 0,
+      bpm: 120,
+      colorScheme: 0,
+      letterbox: 0.7,
+      glitchIntensity: 1.0,
+      hudDetail: 1.0,
     },
   },
 ];

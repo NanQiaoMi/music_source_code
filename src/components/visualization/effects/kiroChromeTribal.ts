@@ -8,6 +8,7 @@ import {
   drawStarGlint,
   ensureHiDpiOffscreen,
   fontSerif,
+  getKiroHudTopInset,
   hash,
   ioC,
   KIRO_LIME,
@@ -32,10 +33,11 @@ export const CHROME_SCENE_NAMES = [
   "鼓点卡点剪辑 MONTAGE",
   "01 建筑蓝图 BLUEPRINT",
   "02 暗室铬金 CHROME HERO",
-  "03 荧光剪影 LIME SIL",
-  "04 微距特写 MACRO",
-  "05 极速交替 FLASH CUTS",
-  "06 旋转定版 FINALE",
+  "03 蓄力暗场 BREAK",
+  "04 荧光剪影 LIME SIL",
+  "05 微距特写 MACRO",
+  "06 极速交替 FLASH CUTS",
+  "07 旋转定版 FINALE",
 ] as const;
 
 interface ChromeAccentTheme {
@@ -183,13 +185,38 @@ function drawBlueprintGuides(
 
   BLUEPRINT_LINES.forEach((pts, idx) => {
     const prog = oE(pr(u, idx * 0.07, idx * 0.07 + 0.28));
-    if (prog <= 0.01) return;
-    const count = Math.max(2, Math.floor(prog * pts.length));
+    if (prog <= 0.01 || pts.length < 2) return;
+    // Project polyline points and progressively trace along cumulative arc length
+    // so both 2-point straight guides and multi-point ellipses/frames draw out smoothly.
+    const projected = pts.map((pt) => projectTribalPoint(pt, 0, rx, ry, rz, W / 2, H / 2, scale));
+    let totalLen = 0;
+    const segLens: number[] = [];
+    for (let i = 1; i < projected.length; i++) {
+      const len = Math.hypot(
+        projected[i][0] - projected[i - 1][0],
+        projected[i][1] - projected[i - 1][1]
+      );
+      segLens.push(len);
+      totalLen += len;
+    }
+    if (totalLen <= 0.01) return;
+
+    let remaining = prog * totalLen;
     ctx.beginPath();
-    for (let i = 0; i < count; i++) {
-      const [px, py] = projectTribalPoint(pts[i], 0, rx, ry, rz, W / 2, H / 2, scale);
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+    ctx.moveTo(projected[0][0], projected[0][1]);
+    for (let i = 0; i < segLens.length; i++) {
+      const segLen = segLens[i];
+      if (remaining >= segLen) {
+        ctx.lineTo(projected[i + 1][0], projected[i + 1][1]);
+        remaining -= segLen;
+      } else {
+        const frac = segLen > 0 ? clamp(remaining / segLen) : 0;
+        ctx.lineTo(
+          lerp(projected[i][0], projected[i + 1][0], frac),
+          lerp(projected[i][1], projected[i + 1][1], frac)
+        );
+        break;
+      }
     }
     ctx.stroke();
   });
@@ -246,22 +273,25 @@ export function drawKiroChromeTribal(effectCtx: EffectContext): void {
   const bp = audio.beatPulse;
   const t = audio.t;
 
-  // 16s master studio choreography (matches kiro-3d-logo timeline cadence)
+  // 16s master studio choreography (exact kiro-3d-logo/scene.js timeline cadence)
+  // blue [0..2.80] -> chrome [2.80..5.25] -> break [5.25..5.78] -> silA..silI [5.78..10.87] -> out+final [10.87..16]
   const LOOP = 16;
   const T = ((audio.musicTime % LOOP) + LOOP) % LOOP;
 
   let phase:
     | "blueprint"
     | "chromeHero"
+    | "tensionBreak"
     | "limeSilhouette"
     | "chromeMacro"
     | "rapidFlashCut"
     | "spinOut";
   let u = 0;
-  if (sceneMode >= 1 && sceneMode <= 6) {
+  if (sceneMode >= 1 && sceneMode <= 7) {
     const map: (typeof phase)[] = [
       "blueprint",
       "chromeHero",
+      "tensionBreak",
       "limeSilhouette",
       "chromeMacro",
       "rapidFlashCut",
@@ -269,18 +299,21 @@ export function drawKiroChromeTribal(effectCtx: EffectContext): void {
     ];
     phase = map[sceneMode - 1];
     u = (t % 4) / 4;
-  } else if (T < 3.2) {
+  } else if (T < 2.8) {
     phase = "blueprint";
-    u = T / 3.2;
-  } else if (T < 6.0) {
+    u = T / 2.8;
+  } else if (T < 5.25) {
     phase = "chromeHero";
-    u = (T - 3.2) / 2.8;
-  } else if (T < 11.6) {
+    u = (T - 2.8) / 2.45;
+  } else if (T < 5.78) {
+    phase = "tensionBreak";
+    u = (T - 5.25) / 0.53;
+  } else if (T < 10.87) {
     phase = "rapidFlashCut";
-    u = (T - 6.0) / 5.6;
+    u = (T - 5.78) / 5.09;
   } else {
     phase = "spinOut";
-    u = (T - 11.6) / 4.4;
+    u = (T - 10.87) / 5.13;
   }
 
   const off = ensureHiDpiOffscreen(chromeStage, W, H, ctx);
@@ -343,6 +376,26 @@ export function drawKiroChromeTribal(effectCtx: EffectContext): void {
       accentTheme.accent
     );
     flash = dec(u, 0, 12) * 0.75;
+  } else if (phase === "tensionBreak") {
+    // 2.5. Authentic kiro-3d-logo [5.25, 5.78, 'break'] dark fade-in lime silhouette tension beat
+    drawRadialStudioBg(g, W, H, accentTheme.glowInner, accentTheme.glowOuter, 0.5, 0.62);
+    renderChromeBlades3D(g, TRIBAL_MESH, {
+      cx: W / 2,
+      cy: H / 2,
+      scale: lerp(0.76, 0.9, u) * baseScale * (1 + 0.03 * bp),
+      rx: 0,
+      ry: 0,
+      rz: 0.05 * cameraEnergy,
+      silhouette: true,
+      silhouetteColor: "#050505",
+    });
+    // Tension veil fading from near-black (1.0 -> 0.25) right before the drop
+    const veilAlpha = clamp(1 - oC(u) * 0.75, 0.2, 0.96);
+    g.save();
+    g.fillStyle = "#000000";
+    g.globalAlpha = veilAlpha;
+    g.fillRect(0, 0, W, H);
+    g.restore();
   } else if (phase === "limeSilhouette") {
     // 3. Electric Acid-Lime Radial Studio + Razor-Sharp Black Silhouette
     drawRadialStudioBg(g, W, H, accentTheme.glowInner, accentTheme.glowOuter, 0.5, 0.6);
@@ -532,18 +585,20 @@ export function drawKiroChromeTribal(effectCtx: EffectContext): void {
   }
 
   // High-Fashion Editorial Serif Corner Typography (exact kiro-3d-logo drawOverlay/renderCover)
+  // Respects comfortable top UI safe inset so top header buttons never obscure labels
   const pad = 34 * sc;
+  const topY = getKiroHudTopInset(H, sc, 34);
   g.save();
   g.fillStyle = darkOverlay ? "rgba(255,255,255,0.9)" : "rgba(20,20,24,0.9)";
   g.font = fontSerif(24 * sc, 500);
   g.textBaseline = "top";
   g.textAlign = "left";
-  g.fillText(audio.shortTag.toUpperCase(), pad, pad);
-  g.fillText("Visual Studio", pad, pad + 28 * sc);
+  g.fillText(audio.shortTag.toUpperCase(), pad, topY);
+  g.fillText("Visual Studio", pad, topY + 28 * sc);
 
   g.textAlign = "right";
-  g.fillText("Vol.01", W - pad, pad);
-  g.fillText(`${Math.round(audio.bpm)} BPM`, W - pad, pad + 28 * sc);
+  g.fillText("Vol.01", W - pad, topY);
+  g.fillText(`${Math.round(audio.bpm)} BPM`, W - pad, topY + 28 * sc);
 
   g.textBaseline = "bottom";
   g.fillText(audio.shortTag.toUpperCase(), W - pad, H - pad - 28 * sc);

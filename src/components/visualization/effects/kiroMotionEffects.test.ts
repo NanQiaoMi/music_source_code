@@ -6,6 +6,7 @@ import {
   COSMIC_TRIBAL_BLADES,
   decodeGlitchText,
   fbm,
+  getKiroHudTopInset,
   jit,
   KIRO_TRIBAL_BLADES,
   rosetteMetrics,
@@ -16,6 +17,8 @@ import { drawKiroCosmicVoyage, COSMIC_SCENE_NAMES } from "./kiroCosmicVoyage";
 import { drawKiroSunnyCollage, COLLAGE_SCENE_NAMES } from "./kiroSunnyCollage";
 import { drawKiroHoloLyricMV, HOLO_SCENE_NAMES } from "./kiroHoloLyricMV";
 import { drawKiroChromeTribal, CHROME_SCENE_NAMES } from "./kiroChromeTribal";
+import { drawKiroCinemaShowcase, CINEMA_SCENE_NAMES } from "./kiroCinemaShowcase";
+import { getCollageBakeVersion } from "./kiroCollageAssets";
 import { useVisualizationStore } from "@/store/visualizationStore";
 import { executeTool } from "@/services/aiAgentTools";
 
@@ -182,10 +185,15 @@ describe("KIRO Motion Studio core primitives", () => {
     expect(frameSilent.bpm).toBe(120);
     expect(Number.isFinite(frameSilent.beatPulse)).toBe(true);
     expect(frameSilent.hit).toBeGreaterThanOrEqual(0);
+
+    // HUD top safe inset stays clear of top header controls on desktop viewports
+    expect(getKiroHudTopInset(1080, 1.0)).toBeGreaterThanOrEqual(88);
+    expect(getKiroHudTopInset(720, 0.7)).toBeGreaterThanOrEqual(88);
+    expect(getKiroHudTopInset(360, 0.5, 28)).toBeLessThan(30);
   });
 });
 
-describe("KIRO Motion Studio 5 visualizers — full scene coverage & edge cases", () => {
+describe("KIRO Motion Studio 6 visualizers — full scene coverage & edge cases", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -222,7 +230,8 @@ describe("KIRO Motion Studio 5 visualizers — full scene coverage & edge cases"
     }
   });
 
-  it("renders all 9 cosmic scenes of kiroCosmicVoyage cleanly", () => {
+  it("renders all 11 cosmic shots (including WARP AWAY and OUTRO) of kiroCosmicVoyage cleanly", () => {
+    expect(COSMIC_SCENE_NAMES.length).toBe(12);
     for (let sceneMode = 0; sceneMode < COSMIC_SCENE_NAMES.length; sceneMode++) {
       const { effectCtx, calls } = createEffectContext({
         params: {
@@ -336,7 +345,8 @@ describe("KIRO Motion Studio 5 visualizers — full scene coverage & edge cases"
     }
   });
 
-  it("renders all 6 studio phases and all 4 accent themes of kiroChromeTribal cleanly", () => {
+  it("renders all 7 studio phases (including tension break [5.25..5.78] and progressive blueprint guides) and 4 accent themes of kiroChromeTribal", () => {
+    expect(CHROME_SCENE_NAMES.length).toBe(8);
     for (let sceneMode = 0; sceneMode < CHROME_SCENE_NAMES.length; sceneMode++) {
       const { effectCtx, calls } = createEffectContext({
         params: {
@@ -352,6 +362,81 @@ describe("KIRO Motion Studio 5 visualizers — full scene coverage & edge cases"
       expect(() => drawKiroChromeTribal(effectCtx)).not.toThrow();
       expect(calls.length).toBeGreaterThan(0);
     }
+
+    // Explicitly hit the restored [5.25..5.78] tensionBreak window and early blueprint interpolation
+    for (const mt of [0.35, 1.4, 5.45, 7.2, 12.5]) {
+      const { effectCtx, calls } = createEffectContext({
+        params: { sceneMode: 0, accentTheme: 0 },
+        time: mt * 1000,
+        musicTime: mt,
+      });
+      expect(() => drawKiroChromeTribal(effectCtx)).not.toThrow();
+      expect(calls.length).toBeGreaterThan(0);
+    }
+
+    // Verify progressive 2-point blueprint guide line interpolation: early u draws shorter guide spans than late u
+    const measureMaxGuideSegment = (timeMs: number) => {
+      const { effectCtx } = createEffectContext({
+        params: { sceneMode: 1, accentTheme: 0, cameraEnergy: 0 },
+        time: timeMs,
+        musicTime: 0,
+      });
+      const segments: number[] = [];
+      let lastX = 0;
+      let lastY = 0;
+      const origMoveTo = effectCtx.ctx.moveTo;
+      const origLineTo = effectCtx.ctx.lineTo;
+      effectCtx.ctx.moveTo = vi.fn((x: number, y: number) => {
+        lastX = x;
+        lastY = y;
+        origMoveTo(x, y);
+      });
+      effectCtx.ctx.lineTo = vi.fn((x: number, y: number) => {
+        segments.push(Math.hypot(x - lastX, y - lastY));
+        lastX = x;
+        lastY = y;
+        origLineTo(x, y);
+      });
+      drawKiroChromeTribal(effectCtx);
+      return Math.max(0, ...segments);
+    };
+    // At t=640ms (u=0.16), the horizontal 2-point line (idx=2, starts at 0.14) is only partially drawn
+    // whereas at t=3600ms (u=0.90), it is drawn full-length across the studio.
+    expect(measureMaxGuideSegment(640)).toBeLessThan(measureMaxGuideSegment(3600) * 0.8);
+  });
+
+  it("renders all 14 showcase scenes, auto-montage, and 4 color schemes of kiroCinemaShowcase cleanly", () => {
+    expect(CINEMA_SCENE_NAMES.length).toBe(15);
+    for (let sceneMode = 0; sceneMode < CINEMA_SCENE_NAMES.length; sceneMode++) {
+      for (let colorScheme = 0; colorScheme <= 3; colorScheme++) {
+        const { effectCtx, calls } = createEffectContext({
+          params: {
+            sceneMode,
+            colorScheme,
+            bpm: 120,
+            letterbox: 0.7,
+            glitchIntensity: 1.0,
+            hudDetail: 1.0,
+          },
+          time: 1200 + sceneMode * 1650,
+          musicTime: 0.4 + sceneMode * 4.1,
+        });
+        expect(() => drawKiroCinemaShowcase(effectCtx)).not.toThrow();
+        expect(calls.length).toBeGreaterThan(0);
+      }
+    }
+    // Verify split-screen strobe + padlock unlock post-trigger timing
+    for (const sceneMode of [3, 10, 13]) {
+      for (const tMs of [200, 1800]) {
+        const { effectCtx, calls } = createEffectContext({
+          params: { sceneMode, colorScheme: 0, bpm: 120 },
+          time: tMs,
+          musicTime: tMs / 1000,
+        });
+        expect(() => drawKiroCinemaShowcase(effectCtx)).not.toThrow();
+        expect(calls.length).toBeGreaterThan(0);
+      }
+    }
   });
 
   it("safely no-ops on zero or negative viewport dimensions and empty audio arrays", () => {
@@ -361,6 +446,7 @@ describe("KIRO Motion Studio 5 visualizers — full scene coverage & edge cases"
       drawKiroSunnyCollage,
       drawKiroHoloLyricMV,
       drawKiroChromeTribal,
+      drawKiroCinemaShowcase,
     ];
     for (const fn of fns) {
       const { effectCtx: zeroCtx } = createEffectContext({
@@ -379,7 +465,7 @@ describe("KIRO Motion Studio 5 visualizers — full scene coverage & edge cases"
     }
   });
 
-  it("registers all 5 KIRO effects in visualizationStore defaults, presets, and AI agent tools", async () => {
+  it("registers all 6 KIRO effects in visualizationStore defaults, presets, and AI agent tools", async () => {
     const store = useVisualizationStore.getState();
     const kiroIds = [
       "kiroSignalMotion",
@@ -387,6 +473,7 @@ describe("KIRO Motion Studio 5 visualizers — full scene coverage & edge cases"
       "kiroSunnyCollage",
       "kiroHoloLyricMV",
       "kiroChromeTribal",
+      "kiroCinemaShowcase",
     ] as const;
 
     for (const id of kiroIds) {
@@ -401,6 +488,8 @@ describe("KIRO Motion Studio 5 visualizers — full scene coverage & edge cases"
       ["星海铬金", "kiroCosmicVoyage"],
       ["阳光拼贴", "kiroSunnyCollage"],
       ["部落铬金", "kiroChromeTribal"],
+      ["影院展映台", "kiroCinemaShowcase"],
+      ["cinema showcase", "kiroCinemaShowcase"],
     ];
     for (const [alias, expected] of aliasPairs) {
       const res = await executeTool("switch_visualizer", { effect: alias });
@@ -409,7 +498,7 @@ describe("KIRO Motion Studio 5 visualizers — full scene coverage & edge cases"
     }
   });
 
-  it("exercises full offscreen baking, post-FX, and all 8 sunny collage shots when 2D canvas is available", () => {
+  it("exercises full offscreen baking, post-FX, and all 8 sunny collage shots + cinema mini-frames when 2D canvas is available", () => {
     const getContextSpy = vi
       .spyOn(HTMLCanvasElement.prototype, "getContext")
       .mockImplementation(function (this: HTMLCanvasElement, contextId: string) {
@@ -418,7 +507,7 @@ describe("KIRO Motion Studio 5 visualizers — full scene coverage & edge cases"
       } as unknown as typeof HTMLCanvasElement.prototype.getContext);
 
     try {
-      // Exercise all 8 shots of kiroSunnyCollage including Shot C Klein-blue glitch, Shot D strips + alignment (15.2s), Shot E space sheep, Shot F cached mosaic (20.2-21.7s), Shot G cold sweeps, Shot H torn paper strips
+      // Exercise all 8 shots of kiroSunnyCollage including Shot C beat 2 real snapB, Shot D strips + alignment (15.2s), Shot E space sheep, Shot F paper grain + cached E/B/A/gBase mosaic (20.2-21.7s), Shot G cold sweeps, Shot H torn paper strips
       const sunnyTimes = [
         1.5, 6.2, 10.1, 10.6, 11.1, 11.6, 13.4, 15.2, 17.5, 20.2, 20.8, 21.3, 21.7, 23.1, 24.1,
         26.5, 27.5, 29.0,
@@ -442,22 +531,26 @@ describe("KIRO Motion Studio 5 visualizers — full scene coverage & edge cases"
         expect(() => drawKiroSunnyCollage(effectCtx)).not.toThrow();
         expect(calls.length).toBeGreaterThan(0);
       }
+      expect(getCollageBakeVersion()).toBeGreaterThanOrEqual(1);
 
-      // Exercise offscreen post-FX + baked sprites for the other 4 KIRO effects
+      // Exercise offscreen post-FX + baked sprites + mini-frames for the other 5 KIRO effects
       const others = [
         drawKiroSignalMotion,
         drawKiroCosmicVoyage,
         drawKiroHoloLyricMV,
         drawKiroChromeTribal,
+        drawKiroCinemaShowcase,
       ];
       for (const fn of others) {
-        const { effectCtx, calls } = createEffectContext({
-          params: { sceneMode: 5, glitchIntensity: 1.5, chromaAmount: 1.5 },
-          time: 8500,
-          musicTime: 8.5,
-        });
-        expect(() => fn(effectCtx)).not.toThrow();
-        expect(calls.length).toBeGreaterThan(0);
+        for (const smMode of [5, 7, 8, 10, 11]) {
+          const { effectCtx, calls } = createEffectContext({
+            params: { sceneMode: smMode, glitchIntensity: 1.5, chromaAmount: 1.5 },
+            time: 8500,
+            musicTime: 8.5,
+          });
+          expect(() => fn(effectCtx)).not.toThrow();
+          expect(calls.length).toBeGreaterThan(0);
+        }
       }
     } finally {
       getContextSpy.mockRestore();
