@@ -74,6 +74,11 @@ const EFFECT_SWITCH_FADE_MS = 450;
 
 const EFFECTS_LIST: { id: VisualizationEffect; name: string }[] = [
   { id: "cinematicLyricDrift", name: "温光浮字" },
+  { id: "kiroHoloLyricMV", name: "全息恋人 MV" },
+  { id: "kiroSignalMotion", name: "AE 动力矩阵" },
+  { id: "kiroCosmicVoyage", name: "星海铬金" },
+  { id: "kiroSunnyCollage", name: "阳光拼贴" },
+  { id: "kiroChromeTribal", name: "部落铬金" },
   // 暂时关闭: 动画手书 MV
   // { id: "animeHandwrittenMV", name: "动漫手书 MV" },
   { id: "orientalLandscape", name: "青绿千里" },
@@ -547,6 +552,21 @@ export function VisualizationView() {
           case "animeHandwrittenMV":
             // 暂时关闭: 动漫手书 MV 回退到温光浮字
             Effects.drawCinematicLyricDrift(effectCtx);
+            break;
+          case "kiroSignalMotion":
+            Effects.drawKiroSignalMotion(effectCtx);
+            break;
+          case "kiroCosmicVoyage":
+            Effects.drawKiroCosmicVoyage(effectCtx);
+            break;
+          case "kiroSunnyCollage":
+            Effects.drawKiroSunnyCollage(effectCtx);
+            break;
+          case "kiroHoloLyricMV":
+            Effects.drawKiroHoloLyricMV(effectCtx);
+            break;
+          case "kiroChromeTribal":
+            Effects.drawKiroChromeTribal(effectCtx);
             break;
 
           default:

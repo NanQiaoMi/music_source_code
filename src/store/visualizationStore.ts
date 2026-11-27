@@ -15,7 +15,12 @@ export type VisualizationEffect =
   | "cinematicSilkAurora"
   | "orientalLandscape"
   | "cinematicLyricDrift"
-  | "animeHandwrittenMV";
+  | "animeHandwrittenMV"
+  | "kiroSignalMotion"
+  | "kiroCosmicVoyage"
+  | "kiroSunnyCollage"
+  | "kiroHoloLyricMV"
+  | "kiroChromeTribal";
 
 export type NumericEffectSettings = Record<string, number>;
 export type EffectSettings = Record<VisualizationEffect, NumericEffectSettings>;
@@ -142,6 +147,44 @@ const defaultEffectSettings: EffectSettings = {
     colorScheme: 0,
     ambientGlow: 0.8,
   },
+  kiroSignalMotion: {
+    sceneMode: 0,
+    bpm: 120,
+    colorScheme: 0,
+    glitchIntensity: 1.0,
+    hudDetail: 1.0,
+    chromaAmount: 1.0,
+  },
+  kiroCosmicVoyage: {
+    sceneMode: 0,
+    starDensity: 1.0,
+    chromeSheen: 1.2,
+    warpSpeed: 1.0,
+    glitchIntensity: 1.0,
+    hudDetail: 1.0,
+  },
+  kiroSunnyCollage: {
+    sceneMode: 0,
+    stopMotionFps: 12,
+    glitchContrast: 1.0,
+    doodleDensity: 1.0,
+    warmBloom: 1.0,
+  },
+  kiroHoloLyricMV: {
+    sceneMode: 0,
+    colorScheme: 0,
+    showLyrics: 1,
+    letterbox: 1.0,
+    glowIntensity: 1.0,
+    glitchIntensity: 0.8,
+  },
+  kiroChromeTribal: {
+    sceneMode: 0,
+    accentTheme: 0,
+    glintIntensity: 1.2,
+    cameraEnergy: 1.0,
+    chromeContrast: 1.2,
+  },
 };
 
 const defaultPresets: VisualizationPreset[] = [
@@ -203,6 +246,69 @@ const defaultPresets: VisualizationPreset[] = [
       pulseSpeed: 1.0,
       accretionSpin: 0.9,
       bokehAmount: 0.9,
+    },
+  },
+  {
+    id: "preset-kiro-signal-klein",
+    name: "KIRO AE 克莱因矩阵 (Klein Signal)",
+    effect: "kiroSignalMotion",
+    settings: {
+      sceneMode: 0,
+      bpm: 120,
+      colorScheme: 0,
+      glitchIntensity: 1.1,
+      hudDetail: 1.0,
+      chromaAmount: 1.1,
+    },
+  },
+  {
+    id: "preset-kiro-cosmic-vj",
+    name: "KIRO 星海铬金 VJ (Cosmic Voyage)",
+    effect: "kiroCosmicVoyage",
+    settings: {
+      sceneMode: 0,
+      starDensity: 1.2,
+      chromeSheen: 1.35,
+      warpSpeed: 1.1,
+      glitchIntensity: 1.0,
+      hudDetail: 1.0,
+    },
+  },
+  {
+    id: "preset-kiro-sunny-loop",
+    name: "KIRO 阳光拼贴循环 (Sunny Collage)",
+    effect: "kiroSunnyCollage",
+    settings: {
+      sceneMode: 0,
+      stopMotionFps: 12,
+      glitchContrast: 1.1,
+      doodleDensity: 1.0,
+      warmBloom: 1.0,
+    },
+  },
+  {
+    id: "preset-kiro-holo-mv",
+    name: "KIRO 全息恋人歌词 MV (Holo MV)",
+    effect: "kiroHoloLyricMV",
+    settings: {
+      sceneMode: 0,
+      colorScheme: 0,
+      showLyrics: 1,
+      letterbox: 1.0,
+      glowIntensity: 1.1,
+      glitchIntensity: 0.85,
+    },
+  },
+  {
+    id: "preset-kiro-chrome-lime",
+    name: "KIRO 酸性部落铬金 (Acid Tribal Chrome)",
+    effect: "kiroChromeTribal",
+    settings: {
+      sceneMode: 0,
+      accentTheme: 0,
+      glintIntensity: 1.3,
+      cameraEnergy: 1.1,
+      chromeContrast: 1.3,
     },
   },
 ];
