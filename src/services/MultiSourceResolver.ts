@@ -1656,10 +1656,10 @@ export class MultiSourceResolver {
       else if (effectiveSource === "kugou")
         url = `${getApiBase()}/api/lyric?hash=${encodeURIComponent(effectiveId)}&title=${encodeURIComponent(query?.title || "")}&artist=${encodeURIComponent(query?.artist || "")}`;
       else if (effectiveSource === "qishui")
-        url = `${getApiBase()}/api/qishui/lyric?id=${encodeURIComponent(effectiveId)}`;
+        url = `${getApiBase()}/api/lyric?id=${encodeURIComponent(effectiveId)}${query?.title ? `&title=${encodeURIComponent(query.title)}&artist=${encodeURIComponent(query.artist || "")}` : ""}`;
 
       const res = await fetch(url, {
-        signal: AbortSignal.timeout(3000),
+        signal: AbortSignal.timeout(8000),
         headers: getPlatformHeaders(effectiveSource),
       });
       if (res.ok) {

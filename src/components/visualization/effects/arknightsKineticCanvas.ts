@@ -21,8 +21,15 @@ import { useEmotionStore } from "@/store/emotionStore";
 import { useLinerNotesStore } from "@/store/linerNotesStore";
 import { useLyricsCoverStore } from "@/store/lyricsCoverStore";
 import { useLyricSettingsStore } from "@/store/lyricSettingsStore";
+import { useLyricsSearchStore } from "@/store/lyricsSearchStore";
 import { usePlayerStore } from "@/store/playerStore";
+import { usePlaylistStore } from "@/store/playlistStore";
+import { useQueueStore } from "@/store/queueStore";
 import { useVisualizationStore } from "@/store/visualizationStore";
+import { getCoverFromCache } from "@/services/coverCache";
+import { getCachedAudio } from "@/services/networkAudioCache";
+import { getOfflineAudio, getStoredMusic } from "@/services/localMusicStorage";
+import { multiSourceResolver } from "@/services/MultiSourceResolver";
 import {
   advanceLyricPlaybackClock,
   createLyricPlaybackClock,
@@ -65,6 +72,7 @@ import {
   createArkPostFxBuffers,
   drawCinemaLetterbox,
   drawPrtsViewfinderHud,
+  type ArkLyricSourceMode,
   type ArkPostFxBuffers,
 } from "./arknightsHudAndPostFx";
 import { buildArknightsWorldPlan, type ArkWorldPlan } from "./arknightsPlanner";
@@ -119,6 +127,11 @@ interface SeamlessRefillCutState {
   kind: ArkStyleTransitionKind;
 }
 
+interface LyricHydrationAttempt {
+  count: number;
+  lastAttemptMs: number;
+}
+
 interface ArknightsRuntimeState {
   clock: LyricPlaybackClockState;
   audio: ArkAudioTelemetry;
@@ -135,6 +148,8 @@ interface ArknightsRuntimeState {
   refillCut: SeamlessRefillCutState | null;
   /** Precomputed polarity-flash allow-list indices respecting >=1.5s cooldown. */
   allowedPolarityNodeIndices: Set<number>;
+  /** Bounded lazy hydrator attempt tracking per songId (max 2 tries, >=4s gap). */
+  hydratedLyricsAttempt: Map<string, LyricHydrationAttempt>;
 }
 
 const runtimeCache = new WeakMap<CanvasRenderingContext2D, ArknightsRuntimeState>();
@@ -213,9 +228,153 @@ function getRuntimeState(ctx: CanvasRenderingContext2D): ArknightsRuntimeState {
     lastActiveStyleId: 0,
     refillCut: null,
     allowedPolarityNodeIndices: new Set(),
+    hydratedLyricsAttempt: new Map(),
   };
   runtimeCache.set(ctx, created);
   return created;
+}
+
+function triggerLazyLyricsAndCoverHydration(
+  state: ArknightsRuntimeState,
+  song: {
+    id: string;
+    title: string;
+    artist: string;
+    album: string;
+    source: string;
+    cover?: string;
+  },
+  needsLyrics: boolean,
+  needsCover: boolean
+): void {
+  if (typeof window === "undefined" || !song.id || (!needsLyrics && !needsCover)) return;
+  const nowMs = Date.now();
+  const prev = state.hydratedLyricsAttempt.get(song.id);
+  if (prev && (prev.count >= 2 || nowMs - prev.lastAttemptMs < 4000)) return;
+
+  if (state.hydratedLyricsAttempt.size > 40) {
+    const oldest = state.hydratedLyricsAttempt.keys().next().value;
+    if (oldest !== undefined) state.hydratedLyricsAttempt.delete(oldest);
+  }
+  state.hydratedLyricsAttempt.set(song.id, {
+    count: (prev?.count ?? 0) + 1,
+    lastAttemptMs: nowMs,
+  });
+
+  void (async () => {
+    let foundLyrics = "";
+    let foundTrans = "";
+    let foundCover = "";
+
+    // 1. Offline Audio IndexedDB
+    if (typeof indexedDB !== "undefined") {
+      try {
+        const offlineRec = await getOfflineAudio(String(song.id));
+        if (offlineRec) {
+          if (needsLyrics && offlineRec.lyrics) {
+            foundLyrics = offlineRec.lyrics;
+            foundTrans = offlineRec.translationLyrics || "";
+          }
+          if (needsCover && offlineRec.cover && !offlineRec.cover.includes("default-cover")) {
+            foundCover = offlineRec.cover;
+          }
+        }
+      } catch {
+        // ignore IDB failures
+      }
+
+      // 2. Local StoredMusic IndexedDB
+      if ((!foundLyrics && needsLyrics) || (!foundCover && needsCover)) {
+        try {
+          const stored = await getStoredMusic(String(song.id));
+          if (stored) {
+            if (needsLyrics && !foundLyrics && stored.lyrics) {
+              foundLyrics = stored.lyrics;
+            }
+            if (
+              needsCover &&
+              !foundCover &&
+              stored.coverData &&
+              !stored.coverData.includes("default-cover")
+            ) {
+              foundCover = stored.coverData;
+            }
+          }
+        } catch {
+          // ignore IDB failures
+        }
+      }
+
+      // 3. Cached Streaming Audio IndexedDB
+      if ((!foundLyrics && needsLyrics) || (!foundCover && needsCover)) {
+        try {
+          const cached = await getCachedAudio(song.id, song.source);
+          if (cached) {
+            if (needsLyrics && !foundLyrics && cached.lyrics) {
+              foundLyrics = cached.lyrics;
+              foundTrans = cached.translationLyrics || "";
+            }
+            if (
+              needsCover &&
+              !foundCover &&
+              cached.cover &&
+              !cached.cover.includes("default-cover")
+            ) {
+              foundCover = cached.cover;
+            }
+          }
+        } catch {
+          // ignore cache failures
+        }
+      }
+
+      // 4. Dedicated Cover Cache IndexedDB
+      if (needsCover && !foundCover) {
+        try {
+          const cachedCover = await getCoverFromCache(String(song.id));
+          if (cachedCover && !cachedCover.includes("default-cover")) {
+            foundCover = cachedCover;
+          }
+        } catch {
+          // ignore cover cache failures
+        }
+      }
+    }
+
+    // 5. Online Lyric API fallback (with Remix/DJ suffix stripping on server)
+    if (needsLyrics && !foundLyrics && typeof fetch === "function") {
+      try {
+        const online = await multiSourceResolver.fetchOnlineLyrics(
+          String(song.id),
+          song.source || "netease",
+          {
+            id: String(song.id),
+            title: song.title,
+            artist: song.artist,
+            album: song.album,
+          }
+        );
+        if (online?.lyrics) {
+          foundLyrics = online.lyrics;
+          foundTrans = online.translationLyrics || "";
+        }
+      } catch {
+        // ignore network errors
+      }
+    }
+
+    // Abort writeback if user switched track while async resolution was in flight
+    const liveSong =
+      useAudioStore.getState().currentSong ?? usePlayerStore.getState().currentSong ?? null;
+    if (!liveSong || liveSong.id !== song.id) return;
+
+    if (needsLyrics && foundLyrics) {
+      useAudioStore.getState().updateCurrentSongLyrics?.(foundLyrics, foundTrans || undefined);
+    }
+    if (needsCover && foundCover) {
+      useAudioStore.getState().updateCurrentSongCover?.(foundCover);
+    }
+  })().catch(() => {});
 }
 
 function resolveDuration(
@@ -541,9 +700,12 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
   state.lastFrameTimeMs = frameTimeMs;
   state.ambientTimeSec += dtSec;
 
-  // Read live store state across audio, player, lyricsCover, lyricSettings, emotion, linerNotes, viz
+  // Read live store state across audio, player, queue, playlist, lyricsSearch, lyricsCover, lyricSettings
   const audioStore = useAudioStore.getState();
   const playerStore = usePlayerStore.getState();
+  const queueStore = useQueueStore.getState();
+  const playlistStore = usePlaylistStore.getState();
+  const lyricsSearchStore = useLyricsSearchStore.getState();
   const vizStore = useVisualizationStore.getState();
   const lyricsCoverStore = useLyricsCoverStore.getState();
   const lyricSettingsStore = useLyricSettingsStore.getState();
@@ -572,12 +734,75 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
   const songTitle = currentSong?.title ?? "TERRA INFINITE CANVAS";
   const songArtist = currentSong?.artist ?? "RHODES ISLAND // PRTS";
   const songAlbum = currentSong?.album ?? "";
-  const lyricsText = currentSong?.lyrics ?? "";
-  const translationLyricsText = currentSong?.translationLyrics ?? "";
-  const transliterationLyricsText = currentSong?.transliterationLyrics ?? "";
+  const queueMatch = songId ? queueStore.queue.find((s) => s.id === songId) : undefined;
+  const playlistMatch = songId ? playlistStore.songs.find((s) => s.id === songId) : undefined;
+  const searchCurrentLyrics = lyricsSearchStore.currentLyrics;
+  const searchLyricsText =
+    searchCurrentLyrics &&
+    ((songId && lyricsSearchStore.currentSongId === songId) ||
+      (songTitle &&
+        searchCurrentLyrics.title.trim().toLowerCase() === songTitle.trim().toLowerCase()))
+      ? searchCurrentLyrics.lyrics
+      : "";
+
+  const lyricsText =
+    currentSong?.lyrics ||
+    playerStore.currentSong?.lyrics ||
+    queueMatch?.lyrics ||
+    playlistMatch?.lyrics ||
+    searchLyricsText ||
+    "";
+  const translationLyricsText =
+    currentSong?.translationLyrics ||
+    playerStore.currentSong?.translationLyrics ||
+    queueMatch?.translationLyrics ||
+    playlistMatch?.translationLyrics ||
+    "";
+  const transliterationLyricsText =
+    currentSong?.transliterationLyrics ||
+    playerStore.currentSong?.transliterationLyrics ||
+    queueMatch?.transliterationLyrics ||
+    playlistMatch?.transliterationLyrics ||
+    "";
+  const resolvedRawCoverUrl =
+    (currentSong?.cover && !currentSong.cover.includes("default-cover") ? currentSong.cover : "") ||
+    (playerStore.currentSong?.cover && !playerStore.currentSong.cover.includes("default-cover")
+      ? playerStore.currentSong.cover
+      : "") ||
+    (queueMatch?.cover && !queueMatch.cover.includes("default-cover") ? queueMatch.cover : "") ||
+    (playlistMatch?.cover && !playlistMatch.cover.includes("default-cover")
+      ? playlistMatch.cover
+      : "") ||
+    currentSong?.cover ||
+    "";
 
   const storedLyric = songId ? lyricsCoverStore.loadLyric(songId) : null;
   const storedCover = songId ? lyricsCoverStore.loadCover(songId) : null;
+
+  if (currentSong && songId) {
+    const hasMemoryLyrics =
+      Boolean(storedLyric && storedLyric.lines.length > 0) || lyricsText.trim().length > 0;
+    const needsLyrics = !hasMemoryLyrics && settings.lyricFillMode !== 2;
+    const hasMemoryCover =
+      Boolean(storedCover?.imageData) ||
+      (Boolean(resolvedRawCoverUrl) && !resolvedRawCoverUrl.includes("default-cover"));
+    const needsCover = !hasMemoryCover && settings.coverArtPlate > 0.05;
+    if (needsLyrics || needsCover) {
+      triggerLazyLyricsAndCoverHydration(
+        state,
+        {
+          id: songId,
+          title: currentSong.title || "",
+          artist: currentSong.artist || "",
+          album: currentSong.album || "",
+          source: currentSong.source || "netease",
+          cover: resolvedRawCoverUrl,
+        },
+        needsLyrics,
+        needsCover
+      );
+    }
+  }
   const lyricOffset = Number.isFinite(lyricSettingsStore.lyricOffset)
     ? lyricSettingsStore.lyricOffset
     : 0;
@@ -749,7 +974,7 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
   // Resolve CORS-safe stylized cover plate URL
   const coverSourceUrl =
     settings.coverArtPlate > 0.05
-      ? resolveCoverSourceUrl(storedCover?.imageData, currentSong?.cover)
+      ? resolveCoverSourceUrl(storedCover?.imageData, resolvedRawCoverUrl || currentSong?.cover)
       : null;
 
   const baseRenderParams = {
@@ -917,6 +1142,12 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
 
   drawCinemaLetterbox(ctx, width, height, styleFrame.effectivePalette, settings.letterbox);
 
+  const lyricSourceMode: ArkLyricSourceMode = !plan.instrumental
+    ? "real"
+    : settings.lyricFillMode === 2
+      ? "poetic-forced"
+      : "poetic-fallback";
+
   drawPrtsViewfinderHud(
     ctx,
     width,
@@ -931,6 +1162,7 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
     {
       style: styleFrame.effectiveStyle,
       letterbox: settings.letterbox,
+      lyricSourceMode,
       actSlate:
         styleFrame.actSlateAlpha > 0.02
           ? {

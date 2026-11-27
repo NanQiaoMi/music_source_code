@@ -90,4 +90,21 @@ describe("lyricsCoverStore", () => {
     useLyricsCoverStore.getState().cropCover("s1", { x: 0, y: 0, width: 100, height: 100 });
     expect(useLyricsCoverStore.getState().loadCover("s1")).not.toBeNull();
   });
+
+  it("importLRC 兼容 [m:ss.xx]、[mm:ss:xx]、[mm:ss] 与同行多时间戳", () => {
+    const lrcText = [
+      "[0:03.5]Single digit minute",
+      "[00:08:25]Colon separator",
+      "[00:12]No millis",
+      "[00:18.00][01:02.00]Chorus repeat",
+    ].join("\n");
+    const lyric = useLyricsCoverStore.getState().importLRC("s-variants", lrcText);
+    expect(lyric.lines.map((l) => [l.time, l.text])).toEqual([
+      [3.5, "Single digit minute"],
+      [8.25, "Colon separator"],
+      [12, "No millis"],
+      [18, "Chorus repeat"],
+      [62, "Chorus repeat"],
+    ]);
+  });
 });

@@ -6,6 +6,7 @@ import { Edit, FileText, Heart, History, Music, RefreshCw, Search, Star, X } fro
 import { useLyricsSearchStore, LyricSourceState } from "@/store/lyricsSearchStore";
 import { LyricSearchResult } from "@/services/lyricsSearchService";
 import { useAudioStore } from "@/store/audioStore";
+import { useLyricsCoverStore } from "@/store/lyricsCoverStore";
 import { useUIStore } from "@/store/uiStore";
 import { useGlassToast } from "@/components/shared/GlassToast";
 
@@ -79,6 +80,17 @@ export default function LyricsSearchPanel({ isOpen, onClose }: LyricsSearchPanel
     await searchLyrics(titleInput.trim(), artistInput.trim() || undefined);
   };
 
+  const syncActiveSongLyrics = (rawLyrics: string) => {
+    const trimmed = rawLyrics.trim();
+    if (!currentSong || !trimmed) return;
+    useAudioStore.getState().updateCurrentSongLyrics(trimmed);
+    const coverStore = useLyricsCoverStore.getState();
+    const imported = coverStore.importLRC(currentSong.id, trimmed);
+    if (imported.lines.length === 0) {
+      coverStore.deleteLyric(currentSong.id);
+    }
+  };
+
   const handleAutoMatch = async () => {
     if (!currentSong) {
       showToast("当前没有正在播放的歌曲", "warning");
@@ -87,11 +99,15 @@ export default function LyricsSearchPanel({ isOpen, onClose }: LyricsSearchPanel
 
     await autoMatchLyrics(currentSong.title, currentSong.artist);
     const matched = useLyricsSearchStore.getState().currentLyrics;
+    if (matched?.lyrics) {
+      syncActiveSongLyrics(matched.lyrics);
+    }
     showToast(matched ? "歌词匹配成功" : "未找到匹配歌词", matched ? "success" : "info");
   };
 
   const handleSelectLyrics = (lyrics: LyricSearchResult) => {
     selectLyrics(lyrics);
+    syncActiveSongLyrics(lyrics.lyrics);
     showToast("已选择歌词", "success");
   };
 
@@ -106,6 +122,7 @@ export default function LyricsSearchPanel({ isOpen, onClose }: LyricsSearchPanel
     if (!currentLyrics) return;
 
     editLyrics(currentLyrics.id, editContent);
+    syncActiveSongLyrics(editContent);
     setIsEditing(false);
     showToast("歌词已保存", "success");
   };
