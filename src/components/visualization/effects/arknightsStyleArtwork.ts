@@ -1743,6 +1743,28 @@ export function renderCameraAnchoredFarPlane(
     }
   }
 
+  // Breathing volumetric light shafts / horizon beacons across Plane 0 (strictly light-safe source-over)
+  ctx.globalCompositeOperation = "source-over";
+  const shaftShift = Math.sin(t60 * 0.24) * 180;
+  const shaftAlpha = (style.isLight ? 0.032 : 0.026) * (0.8 + subBass * 0.35 + beatPulse * 0.25);
+  ctx.fillStyle = hexToRgba(style.isLight ? style.bg : style.accent, shaftAlpha);
+  ctx.beginPath();
+  ctx.moveTo(cam.x - 560 + shaftShift, cam.y - 1600);
+  ctx.lineTo(cam.x - 160 + shaftShift, cam.y - 1600);
+  ctx.lineTo(cam.x + 520 + shaftShift, cam.y + 1800);
+  ctx.lineTo(cam.x - 120 + shaftShift, cam.y + 1800);
+  ctx.closePath();
+  ctx.fill();
+
+  const horizonPulse = 0.24 + beatPulse * 0.24;
+  const beaconR = 4.5 + beatPulse * 3.5;
+  ctx.fillStyle = hexToRgba(style.accent2, horizonPulse * (style.isLight ? 0.22 : 0.35));
+  ctx.beginPath();
+  ctx.arc(cam.x + 920, cam.y + 420, beaconR, 0, Math.PI * 2);
+  ctx.moveTo(cam.x - 920 + beaconR, cam.y - 420);
+  ctx.arc(cam.x - 920, cam.y - 420, beaconR, 0, Math.PI * 2);
+  ctx.fill();
+
   ctx.restore();
 }
 
@@ -2013,8 +2035,31 @@ export function renderStyleMidPlane(
 }
 
 // ---------------------------------------------------------------------------
-// 12-Style Differentiated Plane 3 Foreground Parallax Slices
+// 12-Style Cinema Depth-of-Field Bokeh & Moving Atmospheric Foreground Layer
 // ---------------------------------------------------------------------------
+
+function drawSoftBokehOrb(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  color: string,
+  alpha: number
+): void {
+  if (radius <= 1 || alpha <= 0.005) return;
+  if (typeof ctx.createRadialGradient === "function") {
+    const grad = ctx.createRadialGradient(cx, cy, radius * 0.08, cx, cy, radius);
+    grad.addColorStop(0, hexToRgba(color, alpha));
+    grad.addColorStop(0.6, hexToRgba(color, alpha * 0.42));
+    grad.addColorStop(1, hexToRgba(color, 0));
+    ctx.fillStyle = grad;
+  } else {
+    ctx.fillStyle = hexToRgba(color, alpha * 0.55);
+  }
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fill();
+}
 
 export function renderStyleForegroundPlane(
   ctx: CanvasRenderingContext2D,
@@ -2026,7 +2071,8 @@ export function renderStyleForegroundPlane(
 ): void {
   if (reducedMotion || clipAlpha <= 0.02) return;
   ctx.save();
-  ctx.globalAlpha = clipAlpha * 0.36;
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = clipAlpha * 0.42;
 
   const cell = 640;
   const cxIdx = Math.floor(cam.x / cell);
@@ -2037,32 +2083,60 @@ export function renderStyleForegroundPlane(
     for (let gy = cyIdx - 2; gy <= cyIdx + 2; gy += 1) {
       const h1 = hash2D(gx * 73 + 11, gy * 139 + 7);
       const h2 = hash2D(gx * 41 + 29, gy * 89 + 53);
-      const px = gx * cell + h1 * cell + Math.sin(t60 * 0.45 + gx) * 18;
-      const py = gy * cell + h2 * cell + Math.cos(t60 * 0.38 + gy) * 18;
+      const px = gx * cell + h1 * cell + Math.sin(t60 * 0.45 + gx) * 20;
+      const py = gy * cell + h2 * cell + Math.cos(t60 * 0.38 + gy) * 20;
+
+      // Out-of-focus Depth-of-Field foreground bokeh orb on sparse deterministic cells (strictly source-over)
+      if (h1 > 0.72) {
+        const bokehR = 26 + h2 * 44;
+        const bokehColor = h2 > 0.55 ? style.accent : style.isLight ? style.surface : style.accent2;
+        drawSoftBokehOrb(ctx, px + 42, py - 36, bokehR, bokehColor, style.isLight ? 0.14 : 0.11);
+      }
 
       switch (frameKind) {
-        case "siracusa-noir": {
-          // 45° cinema rain streaks
-          ctx.strokeStyle = hexToRgba(h1 > 0.78 ? style.accent : style.ink, 0.32);
+        case "apollo-orbital": {
+          // RL-02: Glowing orbital telemetry glints + soft star cross
+          const glintColor = h1 > 0.55 ? style.accent : style.accent2;
+          ctx.strokeStyle = hexToRgba(glintColor, 0.55);
           ctx.lineWidth = 1.1;
+          const arm = 7 + h2 * 9;
           ctx.beginPath();
-          ctx.moveTo(px, py);
-          ctx.lineTo(px - 22, py + 22);
+          ctx.moveTo(px - arm, py);
+          ctx.lineTo(px + arm, py);
+          ctx.moveTo(px, py - arm);
+          ctx.lineTo(px, py + arm);
+          ctx.stroke();
+          ctx.fillStyle = glintColor;
+          ctx.beginPath();
+          ctx.arc(px, py, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+        case "siracusa-noir": {
+          // SRC-04: Diagonal 35mm cinema rain streaks
+          const drift = ((t60 * 220 + h1 * 400) % 160) - 80;
+          ctx.strokeStyle = hexToRgba(h1 > 0.78 ? style.accent : style.ink, 0.38);
+          ctx.lineWidth = 1.15;
+          ctx.beginPath();
+          ctx.moveTo(px - drift * 0.45, py + drift * 0.45);
+          ctx.lineTo(px - drift * 0.45 - 26, py + drift * 0.45 + 26);
           ctx.stroke();
           break;
         }
         case "yan-cartography": {
-          // Floating rice chaff / calligraphic ink motes
-          ctx.fillStyle = h1 > 0.72 ? style.accent : style.accent2;
+          // YAN-05: Drifting ink petals / gold leaf motes
+          ctx.fillStyle = h1 > 0.7 ? style.accent : style.accent2;
           ctx.save();
-          ctx.translate(px, py);
-          ctx.rotate(h2 * Math.PI);
-          ctx.fillRect(-6, -1.2, 12, 2.4);
+          ctx.translate(px, py + Math.sin(t60 * 0.7 + h1 * 6) * 14);
+          ctx.rotate(h2 * Math.PI + t60 * 0.25);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 7, 2.2, 0, 0, Math.PI * 2);
+          ctx.fill();
           ctx.restore();
           break;
         }
         case "laterano-liturgical": {
-          // Floating liturgical 4-point halo star sparks (zero Rhodes Originium rhombus leak)
+          // LTR-06: Sunlit dust & floating liturgical 4-point halo star sparks (strictly source-over, zero Originium rhombus)
           const starR = 7 + h2 * 7;
           ctx.fillStyle = h1 > 0.5 ? style.accent : style.accent2;
           ctx.beginPath();
@@ -2079,58 +2153,61 @@ export function renderStyleForegroundPlane(
           break;
         }
         case "aegir-abyssal": {
-          // Bioluminescent drifting plankton rings
+          // AEG-07: Rising abyssal bubbles & bioluminescent plankton halos
+          const rise = ((t60 * 55 + h2 * 320) % 240) - 120;
           ctx.strokeStyle = h1 > 0.6 ? style.accent : style.accent2;
-          ctx.lineWidth = 1.2;
+          ctx.lineWidth = 1.25;
           ctx.beginPath();
-          ctx.arc(px, py, 4 + h2 * 8, 0, Math.PI * 2);
+          ctx.arc(px, py - rise, 4.5 + h2 * 8.5, 0, Math.PI * 2);
           ctx.stroke();
           break;
         }
         case "babel-folio": {
-          // Vertical vintage film scratches / paper flecks
-          ctx.strokeStyle = hexToRgba(style.ink, 0.22);
-          ctx.lineWidth = 0.8;
+          // BBL-03: Warm sunlit paper dust fibers (strictly source-over, light-safe)
+          ctx.strokeStyle = hexToRgba(h1 > 0.72 ? style.accent : style.ink, 0.24);
+          ctx.lineWidth = 0.85;
           ctx.beginPath();
-          ctx.moveTo(px, py - 18);
-          ctx.lineTo(px, py + 18);
+          ctx.moveTo(px - 6, py - 14);
+          ctx.quadraticCurveTo(px + 4, py, px - 2, py + 14);
           ctx.stroke();
           break;
         }
         case "kjerag-glacier": {
-          // 6-point woodcut snow crystals (light-safe)
-          ctx.strokeStyle = hexToRgba(h1 > 0.7 ? style.accent2 : style.accent, 0.45);
-          ctx.lineWidth = 1.1;
-          const r = 5 + h2 * 5;
+          // KJR-08: Falling 6-point woodcut snow crystals (light-safe)
+          const fall = ((t60 * 62 + h2 * 280) % 220) - 110;
+          ctx.strokeStyle = hexToRgba(h1 > 0.72 ? style.accent2 : style.accent, 0.48);
+          ctx.lineWidth = 1.15;
+          const r = 5.5 + h2 * 5.5;
+          const sy = py + fall;
           ctx.beginPath();
           for (let k = 0; k < 3; k += 1) {
-            const a = (k / 3) * Math.PI;
-            ctx.moveTo(px - Math.cos(a) * r, py - Math.sin(a) * r);
-            ctx.lineTo(px + Math.cos(a) * r, py + Math.sin(a) * r);
+            const a = (k / 3) * Math.PI + t60 * 0.18;
+            ctx.moveTo(px - Math.cos(a) * r, sy - Math.sin(a) * r);
+            ctx.lineTo(px + Math.cos(a) * r, sy + Math.sin(a) * r);
           }
           ctx.stroke();
           break;
         }
         case "victoria-brass": {
-          // Tiny brass escapement ticks & crimson velvet spark needles
-          ctx.strokeStyle = hexToRgba(h1 > 0.65 ? style.accent2 : style.accent, 0.48);
-          ctx.lineWidth = 1.3;
+          // VIC-09: Velvet embers & brass escapement ticks
+          ctx.strokeStyle = hexToRgba(h1 > 0.65 ? style.accent2 : style.accent, 0.5);
+          ctx.lineWidth = 1.35;
           ctx.beginPath();
-          ctx.arc(px, py, 5 + h2 * 6, h1 * 4, h1 * 4 + Math.PI * 1.2);
+          ctx.arc(px, py, 5 + h2 * 6, h1 * 4 + t60 * 0.4, h1 * 4 + t60 * 0.4 + Math.PI * 1.2);
           ctx.stroke();
           break;
         }
         case "sami-aurora": {
-          // Drifting boreal light motes & rune ticks
-          ctx.fillStyle = hexToRgba(h1 > 0.5 ? style.accent : style.accent2, 0.46);
-          ctx.fillRect(px - 1.5, py - 8 - h2 * 8, 3, 16 + h2 * 16);
+          // SAM-10: Drifting boreal aurora spores & rune needles
+          ctx.fillStyle = hexToRgba(h1 > 0.5 ? style.accent : style.accent2, 0.48);
+          ctx.fillRect(px - 1.5, py - 9 - h2 * 9, 3, 18 + h2 * 16);
           break;
         }
         case "kazimierz-arena": {
-          // Sharp neon knight chevron sparks
+          // KZM-11: Sharp neon kinetic sparks & chevron flashes
           ctx.strokeStyle = h1 > 0.55 ? style.accent : style.accent2;
-          ctx.lineWidth = 1.5;
-          const s = 6 + h2 * 6;
+          ctx.lineWidth = 1.6;
+          const s = 6.5 + h2 * 6;
           ctx.beginPath();
           ctx.moveTo(px - s, py + s * 0.6);
           ctx.lineTo(px, py - s * 0.6);
@@ -2139,13 +2216,14 @@ export function renderStyleForegroundPlane(
           break;
         }
         default: {
-          if (h1 > 0.62) {
-            drawOriginiumRhombus(ctx, px, py, 8 + h2 * 14, {
+          // PRTS-01 & EF-04: Sharp Originium / hex shards & tactical crosses
+          if (h1 > 0.6) {
+            drawOriginiumRhombus(ctx, px, py, 8 + h2 * 13, {
               stroke: h2 > 0.5 ? style.accent : style.muted,
-              lineWidth: 1.2,
+              lineWidth: 1.25,
             });
           } else {
-            drawRegistrationCross(ctx, px, py, 9, 3, style.muted, 1.1);
+            drawRegistrationCross(ctx, px, py, 9, 3, style.muted, 1.15);
           }
           break;
         }

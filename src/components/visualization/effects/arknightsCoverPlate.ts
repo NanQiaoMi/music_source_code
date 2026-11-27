@@ -652,13 +652,13 @@ function bakeStylizedPlateCanvas(
       bctx.putImageData(imgData, 0, 0);
     }
 
-    // Medium-specific cover plate surface/edge treatments (no uniform 1.5px strokeRect box)
+    // Medium-specific cover plate texture richness, specular edge sheen & framing
     switch (style.id) {
       case 0:
       case 1:
       case 7: {
-        // Optical reticle sheen + corner registration ticks (PRTS / RL / AEG)
-        bctx.strokeStyle = hexToRgba(style.accent, 0.55);
+        // Optical reticle sheen + corner registration ticks + subtle bevel highlight (PRTS / RL / AEG)
+        bctx.strokeStyle = hexToRgba(style.accent, 0.58);
         bctx.lineWidth = 1.4;
         const leg = Math.round(Math.min(w, h) * 0.06);
         bctx.beginPath();
@@ -669,53 +669,66 @@ function bakeStylizedPlateCanvas(
         bctx.lineTo(w - 8, h - 8);
         bctx.lineTo(w - 8, h - 8 - leg);
         bctx.stroke();
-        bctx.fillStyle = hexToRgba(style.ink, 0.045);
+        bctx.fillStyle = hexToRgba(style.ink, 0.055);
         bctx.beginPath();
-        bctx.moveTo(0, h * 0.25);
-        bctx.lineTo(w * 0.25, 0);
-        bctx.lineTo(w * 0.42, 0);
-        bctx.lineTo(0, h * 0.42);
+        bctx.moveTo(0, h * 0.22);
+        bctx.lineTo(w * 0.22, 0);
+        bctx.lineTo(w * 0.44, 0);
+        bctx.lineTo(0, h * 0.44);
         bctx.closePath();
         bctx.fill();
+        bctx.fillStyle = hexToRgba(style.accent, 0.04);
+        bctx.fillRect(0, 0, w, 2);
         break;
       }
       case 2: {
-        // Babel: translucent 45° corner masking-tape highlight
+        // Babel: translucent 45° corner masking-tape highlight + subtle warm deckle patina
         bctx.save();
         bctx.translate(w - 22, 14);
         bctx.rotate(0.62);
-        bctx.fillStyle = hexToRgba(style.danger, 0.26);
+        bctx.fillStyle = hexToRgba(style.danger, 0.28);
         bctx.fillRect(-26, -7, 52, 14);
         bctx.restore();
+        bctx.fillStyle = hexToRgba(style.bg, 0.09);
+        bctx.fillRect(0, 0, w, 4);
         break;
       }
       case 3:
       case 11: {
-        // Endfield / Kazimierz: neon scan-trim L-tabs
-        bctx.fillStyle = hexToRgba(style.accent, 0.78);
+        // Endfield / Kazimierz: neon scan-trim L-tabs + diagonal specular sheen
+        bctx.fillStyle = hexToRgba(style.accent, 0.82);
         bctx.fillRect(0, 0, Math.round(w * 0.16), 3);
         bctx.fillRect(0, 0, 3, Math.round(h * 0.16));
-        bctx.fillStyle = hexToRgba(style.accent2, 0.72);
+        bctx.fillStyle = hexToRgba(style.accent2, 0.76);
         bctx.fillRect(w - Math.round(w * 0.16), h - 3, Math.round(w * 0.16), 3);
         bctx.fillRect(w - 3, h - Math.round(h * 0.16), 3, Math.round(h * 0.16));
+        bctx.fillStyle = hexToRgba(style.ink, 0.04);
+        bctx.beginPath();
+        bctx.moveTo(w * 0.68, 0);
+        bctx.lineTo(w, 0);
+        bctx.lineTo(w, h * 0.32);
+        bctx.closePath();
+        bctx.fill();
         break;
       }
       case 4: {
-        // Siracusa: 35mm cinema sprocket edge trim
-        bctx.fillStyle = hexToRgba(style.bg, 0.72);
+        // Siracusa: 35mm cinema sprocket edge trim + subtle warm edge halation bar
+        bctx.fillStyle = hexToRgba(style.bg, 0.74);
         bctx.fillRect(0, 0, w, 14);
         bctx.fillRect(0, h - 14, w, 14);
-        bctx.fillStyle = hexToRgba(style.ink, 0.65);
+        bctx.fillStyle = hexToRgba(style.ink, 0.68);
         for (let sx = 10; sx < w - 12; sx += 24) {
           bctx.fillRect(sx, 3, 9, 8);
           bctx.fillRect(sx, h - 11, 9, 8);
         }
+        bctx.fillStyle = hexToRgba(style.accent, 0.16);
+        bctx.fillRect(0, 14, w, 1.5);
         break;
       }
       case 6:
       case 9: {
-        // Laterano / Victoria: gilded metallic corner bevel accents
-        bctx.strokeStyle = hexToRgba(style.accent, 0.62);
+        // Laterano / Victoria: gilded metallic corner bevel accents + specular edge gleam
+        bctx.strokeStyle = hexToRgba(style.accent, 0.66);
         bctx.lineWidth = 1.6;
         bctx.beginPath();
         bctx.moveTo(6, 22);
@@ -725,10 +738,31 @@ function bakeStylizedPlateCanvas(
         bctx.lineTo(w - 6, h - 6);
         bctx.lineTo(w - 6, h - 22);
         bctx.stroke();
+        bctx.fillStyle = hexToRgba(style.accent, 0.06);
+        bctx.beginPath();
+        bctx.moveTo(0, 0);
+        bctx.lineTo(w * 0.34, 0);
+        bctx.lineTo(0, h * 0.34);
+        bctx.closePath();
+        bctx.fill();
+        break;
+      }
+      case 8: {
+        // Kjerag: crisp pale frost specular top gleam, organic woodcut bleed
+        bctx.fillStyle = hexToRgba(style.bg, 0.12);
+        bctx.fillRect(0, 0, w, 3);
+        break;
+      }
+      case 10: {
+        // Sami: subtle aurora edge shimmer, organic woodcut bleed
+        bctx.fillStyle = hexToRgba(style.accent, 0.08);
+        bctx.fillRect(0, 0, w, 2);
+        bctx.fillStyle = hexToRgba(style.accent2, 0.08);
+        bctx.fillRect(0, h - 2, w, 2);
         break;
       }
       default:
-        // Yan / Kjerag / Sami: clean organic feathered / woodcut bleed with zero border box
+        // Yan: pure organic Xuan ink feathered bleed with zero border box
         break;
     }
 

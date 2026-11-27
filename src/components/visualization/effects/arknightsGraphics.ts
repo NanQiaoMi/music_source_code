@@ -2412,3 +2412,146 @@ export function drawBeatImpactAccent(
 
   ctx.restore();
 }
+
+// ---------------------------------------------------------------------------
+// V7 Reusable AE Animation Micro-Widgets (Strictly Light-Safe)
+// ---------------------------------------------------------------------------
+
+/**
+ * Animated AE corner lock brackets that slide inward and snap on `enterP` with beat flare.
+ */
+export function drawAnimatedCornerLockBrackets(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  cornerLen: number,
+  enterP: number,
+  beatPulse: number,
+  color: string,
+  lineWidth = 1.6
+): void {
+  if (w <= 8 || h <= 8) return;
+  const p = smoothstep(0, 1, clamp(enterP, 0, 1));
+  if (p <= 0.01) return;
+
+  const slideOut = (1 - p) * Math.min(26, Math.min(w, h) * 0.16);
+  const flare = clamp(beatPulse, 0, 1) * 2.4;
+  const off = slideOut - flare * 0.35;
+  const leg = Math.min(Math.max(4, cornerLen) * (0.45 + 0.55 * p), w * 0.38, h * 0.38);
+
+  const lx = x - off;
+  const rx = x + w + off;
+  const ty = y - off;
+  const by = y + h + off;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha *= p;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lineWidth;
+  ctx.beginPath();
+  // TL
+  ctx.moveTo(lx, ty + leg);
+  ctx.lineTo(lx, ty);
+  ctx.lineTo(lx + leg, ty);
+  // TR
+  ctx.moveTo(rx - leg, ty);
+  ctx.lineTo(rx, ty);
+  ctx.lineTo(rx, ty + leg);
+  // BR
+  ctx.moveTo(rx, by - leg);
+  ctx.lineTo(rx, by);
+  ctx.lineTo(rx - leg, by);
+  // BL
+  ctx.moveTo(lx + leg, by);
+  ctx.lineTo(lx, by);
+  ctx.lineTo(lx, by - leg);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * Breathing live status indicator dot + halo ring + crisp monospace label.
+ */
+export function drawLiveStatusBeacon(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  label: string,
+  accentColor: string,
+  inkColor: string,
+  t60: number,
+  audioEnergy: number
+): void {
+  const safeEnergy = clamp(Number.isFinite(audioEnergy) ? audioEnergy : 0, 0, 1.2);
+  const pulse = 0.5 + 0.5 * Math.sin(t60 * 3.8);
+  const dotR = 2.8 + safeEnergy * 1.1;
+  const haloR = dotR + 2.5 + pulse * 3.2;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+
+  ctx.strokeStyle = hexToRgba(accentColor, 0.25 + 0.45 * (1 - pulse));
+  ctx.lineWidth = 1.0;
+  ctx.beginPath();
+  ctx.arc(x, y, haloR, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = accentColor;
+  ctx.beginPath();
+  ctx.arc(x, y, dotR, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (label && label.trim().length > 0) {
+    ctx.font = buildArkFont("MONO_DATA", 9.5, 600);
+    ctx.fillStyle = inkColor;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label.trim(), x + 10, y + 0.5);
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Miniature audio-reactive spectrum equalizer strip (strictly light-safe).
+ */
+export function drawMicroEqualizer(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  bars: readonly number[] | Float32Array,
+  accentColor: string,
+  accent2Color: string,
+  mutedColor: string,
+  count = 14
+): void {
+  if (w <= 10 || h <= 4) return;
+  const n = Math.max(4, Math.min(32, Math.round(count)));
+  const gap = 2;
+  const barW = Math.max(1.5, (w - gap * (n - 1)) / n);
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+
+  // Baseline rail
+  ctx.fillStyle = hexToRgba(mutedColor, 0.32);
+  ctx.fillRect(x, y + h - 1, w, 1);
+
+  for (let i = 0; i < n; i += 1) {
+    const srcIdx = bars.length > 0 ? Math.floor((i / n) * bars.length) : 0;
+    const raw = bars.length > 0 ? (bars[srcIdx] ?? 0) : 0;
+    const val = clamp(Number.isFinite(raw) ? raw : 0, 0.08, 1);
+    const barH = Math.max(2, val * (h - 2));
+    const bx = x + i * (barW + gap);
+    const by = y + h - 1 - barH;
+    ctx.fillStyle = val > 0.72 ? accent2Color : accentColor;
+    ctx.fillRect(bx, by, barW, barH);
+  }
+
+  ctx.restore();
+}

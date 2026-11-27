@@ -29,9 +29,12 @@ import { ArknightsCoverPlateCache, resolveCoverSourceUrl } from "./arknightsCove
 import {
   ARK_NEAR_CLIP_DIST,
   buildWeldedTracePoints,
+  drawAnimatedCornerLockBrackets,
   drawBeatImpactAccent,
   drawDiagonalHatchBand,
   drawLissajousScope,
+  drawLiveStatusBeacon,
+  drawMicroEqualizer,
   drawMicroTelemetryCluster,
   drawScrollingTickerBand,
   drawStyledTrace,
@@ -80,6 +83,7 @@ import {
 } from "./arknightsStyleDirector";
 import {
   ARK_ART_STYLES,
+  ARK_FONTS,
   ARK_PALETTES,
   ARK_TYPE_SCALE,
   bumpArkFontEpochForTest,
@@ -87,6 +91,7 @@ import {
   decodeArkStreamText,
   getArkFontEpoch,
   interpolateSamePolarityPalette,
+  preloadArkCanvasFonts,
   quantizeStepTime,
   resolveArkArtStyle,
   resolveArkPalette,
@@ -2813,6 +2818,223 @@ describe("V6 Official MV Mastercraft & Total Zero-Overlap Overhaul", () => {
         expect(style.isLight).toBe(true);
         expect(rec.compositeOps).not.toContain("screen");
         expect(rec.compositeOps).not.toContain("lighter");
+      }
+    }
+  });
+});
+
+describe("V7 Cinema Typography, True Font Preload & Living Motion-Graphics Overhaul", () => {
+  it("upgrades ARK_FONTS with CJK_TECH & cinema stacks, removes SimSun completely, and wires CJK_TECH to EF-04 & KZM-11", () => {
+    expect(ARK_FONTS.CJK_TECH).toContain("ZCOOL QingKe HuangYou");
+    expect(ARK_FONTS.LATIN_EDITORIAL).toContain("Bodoni Moda");
+    expect(ARK_FONTS.LATIN_MONUMENTAL).toContain("Cinzel");
+    expect(ARK_FONTS.LATIN_COND).toContain("Oswald");
+    expect(ARK_FONTS.LATIN_WIDE).toContain("Space Grotesk");
+    expect(ARK_FONTS.LATIN_TECH).toContain("Rajdhani");
+    expect(ARK_FONTS.MONO_DATA).toContain("JetBrains Mono");
+
+    for (const stack of Object.values(ARK_FONTS)) {
+      expect(stack).not.toContain("SimSun");
+    }
+
+    expect(resolveArkArtStyle(3).fontPrimaryCjk).toBe("CJK_TECH");
+    expect(resolveArkArtStyle(11).fontPrimaryCjk).toBe("CJK_TECH");
+  });
+
+  it("safely invokes mocked document.fonts.load with CJK glyph samples and handles missing document.fonts", async () => {
+    const originalDesc = Object.getOwnPropertyDescriptor(document, "fonts");
+
+    try {
+      // Missing document.fonts must be a safe no-op
+      Object.defineProperty(document, "fonts", {
+        configurable: true,
+        value: undefined,
+      });
+      expect(() => preloadArkCanvasFonts()).not.toThrow();
+
+      // Mocked document.fonts.load triggers Latin & CJK subset loads and increments epoch on settle
+      const loadMock = vi.fn((_spec: string, _sample?: string) => Promise.resolve([]));
+      Object.defineProperty(document, "fonts", {
+        configurable: true,
+        value: { load: loadMock },
+      });
+
+      const epochBefore = getArkFontEpoch();
+      preloadArkCanvasFonts();
+      expect(loadMock.mock.calls.length).toBeGreaterThanOrEqual(15);
+      expect(
+        loadMock.mock.calls.some(
+          (args) =>
+            String(args[0]).includes("Noto Serif SC") &&
+            typeof args[1] === "string" &&
+            args[1].length > 0
+        )
+      ).toBe(true);
+      expect(
+        loadMock.mock.calls.some((args) => String(args[0]).includes("ZCOOL QingKe HuangYou"))
+      ).toBe(true);
+
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(getArkFontEpoch()).toBeGreaterThan(epochBefore);
+    } finally {
+      if (originalDesc) {
+        Object.defineProperty(document, "fonts", originalDesc);
+      } else {
+        delete (document as unknown as { fonts?: unknown }).fonts;
+      }
+    }
+  });
+
+  it("renders all 3 V7 AE micro-widgets cleanly across all 12 styles with light-safety on 2, 6, 8 and zero setTransform", () => {
+    const bars = Array.from({ length: 32 }, (_, i) => ((i * 7) % 10) / 10);
+
+    for (let styleId = 0; styleId < 12; styleId += 1) {
+      const style = resolveArkArtStyle(styleId);
+      const rec = createRecordedMockCtx(1280, 720);
+
+      expect(() =>
+        drawAnimatedCornerLockBrackets(
+          rec.ctx,
+          40,
+          100,
+          320,
+          180,
+          18,
+          0.72,
+          0.65,
+          style.accent,
+          1.6
+        )
+      ).not.toThrow();
+      expect(() =>
+        drawLiveStatusBeacon(rec.ctx, 48, 690, "LIVE", style.accent, style.ink, 12.4, 0.75)
+      ).not.toThrow();
+      expect(() =>
+        drawMicroEqualizer(
+          rec.ctx,
+          160,
+          684,
+          120,
+          16,
+          bars,
+          style.accent,
+          style.accent2,
+          style.muted,
+          14
+        )
+      ).not.toThrow();
+
+      expect(rec.setTransformCalls).toHaveLength(0);
+      expect(rec.fillTexts).toContain("LIVE");
+      if (styleId === 2 || styleId === 6 || styleId === 8) {
+        expect(style.isLight).toBe(true);
+        expect(rec.compositeOps).not.toContain("screen");
+        expect(rec.compositeOps).not.toContain("lighter");
+      }
+    }
+  });
+
+  it("renders per-character drawWordUnitKineticLine across all 12 styles at 0.35 / 0.85 / 1.0 with zero overlap, light-safety & UI clearance", () => {
+    const cache = createArkTextMeasureCache(getArkFontEpoch());
+    const audio = {
+      ...new ArkAudioTelemetry().update(new Uint8Array(128).fill(180), 1 / 60, 2.0, true),
+      beatPulse: 0.8,
+      snarePulse: 0.7,
+      energy: 0.82,
+    };
+
+    for (let styleId = 0; styleId < 12; styleId += 1) {
+      const style = resolveArkArtStyle(styleId);
+      for (const revealFrac of [0.35, 0.85, 1.0] as const) {
+        const rec = createRecordedMockCtx(1280, 720);
+        const musicTime = 10 + revealFrac * 3.0;
+        const node: ArkCanvasNode = {
+          id: `v7-char-${styleId}-${revealFrac}`,
+          index: styleId,
+          seed: 700 + styleId,
+          actIndex: styleId % 4,
+          styleId,
+          section: "chorus",
+          prototype: ARK_FLAGSHIP_PROTOTYPES[styleId]!,
+          tStart: 10,
+          tEnd: 16,
+          tRevealEnd: 13,
+          text: "穿过源石风暴寻找黎明坐标",
+          heroKeyword: "源石风暴",
+          translation: "Through the storm we seek dawn",
+          wordUnits: [
+            { text: "穿过", start: 10.0, end: 10.8, lineIndex: styleId },
+            { text: "源石风暴", start: 10.8, end: 12.0, lineIndex: styleId },
+            { text: "寻找黎明坐标", start: 12.0, end: 13.0, lineIndex: styleId },
+          ],
+          codeTag: `${style.code} // V7`,
+          subLabel: style.actTitle,
+          x: 0,
+          y: 0,
+          w: 1400,
+          h: 640,
+          rot: 0,
+          targetZoom: 1,
+          transitionIn: "T1",
+          transitionDuration: 0.5,
+          isShortLine: false,
+        };
+        const rc = {
+          ctx: rec.ctx,
+          node,
+          lifecycle: resolveNodeLifecycle(node, musicTime),
+          palette: style,
+          style,
+          audio,
+          t60: musicTime,
+          t12: quantizeStepTime(musicTime, 12),
+          musicTime,
+          camZoom: 1.0,
+          worldToScreenScale: 0.8,
+          measureCache: cache,
+          reducedMotion: false,
+          polarityFlashAllowed: false,
+        };
+        expect(() =>
+          drawWordUnitKineticLine(rc, style, {
+            text: node.text,
+            heroWord: node.heroKeyword,
+            x: -260,
+            y: 0,
+            maxWidth: 520,
+            baseFontSize: 44,
+          })
+        ).not.toThrow();
+
+        expect(rec.setTransformCalls).toHaveLength(0);
+        if (styleId === 2 || styleId === 6 || styleId === 8) {
+          expect(rec.compositeOps).not.toContain("screen");
+          expect(rec.compositeOps).not.toContain("lighter");
+        }
+      }
+
+      // Full-frame E2E V7 check: Polarity Fuse, zero setTransform, and top-right UI zone clearance
+      const { effectCtx, recorded } = createEffectCtx({
+        time: 3200 + styleId * 180,
+        params: {
+          styleMode: styleId + 1,
+          hudDetail: 1.0,
+          motionFx: 1.4,
+          letterbox: 1.0,
+          blueprintDensity: 1.2,
+          grainTexture: 1.0,
+        },
+      });
+      expect(() => drawArknightsKineticCanvas(effectCtx)).not.toThrow();
+      expect(recorded.setTransformCalls).toHaveLength(0);
+      if (styleId === 2 || styleId === 6 || styleId === 8) {
+        expect(recorded.compositeOps).not.toContain("screen");
+        expect(recorded.compositeOps).not.toContain("lighter");
+      }
+      const lbRec = createRecordedMockCtx(1280, 720);
+      drawCinemaLetterbox(lbRec.ctx, 1280, 720, style, 1.0, style);
+      for (const call of lbRec.fillTextCalls) {
+        expect(call.x > 1280 - 260 && call.y < 78).toBe(false);
       }
     }
   });

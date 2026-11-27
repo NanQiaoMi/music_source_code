@@ -321,17 +321,21 @@ export const ARK_THEME_NAMES: readonly string[] = ARK_PALETTES.map((p) => p.name
 export const ARK_STYLE_MODE_NAMES: readonly string[] = ["官方多幕导演 (AUTO)", ...ARK_THEME_NAMES];
 
 export const ARK_FONTS = {
-  CJK_SERIF: '"Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", serif',
-  CJK_SANS: '"Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif',
-  CJK_BRUSH: '"Ma Shan Zheng", "Liu Jian Mao Cao", "Noto Serif SC", serif',
-  CJK_ELEGANT: '"ZCOOL XiaoWei", "Noto Serif SC", "Songti SC", serif',
-  CJK_CURSIVE: '"Long Cang", "Liu Jian Mao Cao", "Ma Shan Zheng", serif',
-  LATIN_COND: '"Barlow Condensed", "Oswald", "DIN Condensed", "Arial Narrow", sans-serif',
-  LATIN_WIDE: '"Syne", "Space Grotesk", "Montserrat", sans-serif',
-  LATIN_EDITORIAL: '"Fraunces", "Noto Serif", "Playfair Display", Georgia, serif',
-  LATIN_MONUMENTAL: '"Cinzel", "Fraunces", "Noto Serif", Georgia, serif',
-  LATIN_TECH: '"Chakra Petch", "Barlow Condensed", "DIN Alternate", sans-serif',
-  MONO_DATA: '"JetBrains Mono", "Space Mono", ui-monospace, "Cascadia Mono", Consolas, monospace',
+  CJK_SERIF: '"Noto Serif SC", "Source Han Serif SC", "Songti SC", "STZhongsong", "STSong", serif',
+  CJK_SANS:
+    '"Noto Sans SC", "Source Han Sans SC", "PingFang SC", "DengXian", "Microsoft YaHei", sans-serif',
+  CJK_ELEGANT: '"ZCOOL XiaoWei", "Noto Serif SC", "STZhongsong", serif',
+  CJK_TECH: '"ZCOOL QingKe HuangYou", "Noto Sans SC", "DengXian", "Microsoft YaHei", sans-serif',
+  CJK_BRUSH: '"Ma Shan Zheng", "Liu Jian Mao Cao", "Noto Serif SC", "KaiTi", serif',
+  CJK_CURSIVE: '"Long Cang", "Liu Jian Mao Cao", "Ma Shan Zheng", "KaiTi", serif',
+  LATIN_EDITORIAL:
+    '"Bodoni Moda", "Playfair Display", "Cormorant Garamond", "Noto Serif", "Baskerville Old Face", Georgia, serif',
+  LATIN_MONUMENTAL: '"Cinzel", "Bodoni Moda", "Playfair Display", "Noto Serif", Georgia, serif',
+  LATIN_COND:
+    '"Oswald", "Barlow Condensed", "DIN Condensed", "Bahnschrift", "Arial Narrow", sans-serif',
+  LATIN_WIDE: '"Space Grotesk", "Syne", "Montserrat", "Bahnschrift", sans-serif',
+  LATIN_TECH: '"Rajdhani", "Chakra Petch", "Oswald", "Bahnschrift", sans-serif',
+  MONO_DATA: '"JetBrains Mono", "Cascadia Mono", "Space Mono", ui-monospace, Consolas, monospace',
 } as const;
 
 export type ArkFontRole = keyof typeof ARK_FONTS;
@@ -481,7 +485,7 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     material: "industrial-matte",
     materialTexture: "film-grain",
     grainAlpha: 0.06,
-    fontPrimaryCjk: "CJK_SANS",
+    fontPrimaryCjk: "CJK_TECH",
     fontPrimaryLatin: "LATIN_TECH",
     fontSecondary: "MONO_DATA",
     fontWeightPrimary: 900,
@@ -704,7 +708,7 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     material: "glacier-woodcut",
     materialTexture: "cotton-paper",
     grainAlpha: 0.085,
-    fontPrimaryCjk: "CJK_SERIF",
+    fontPrimaryCjk: "CJK_ELEGANT",
     fontPrimaryLatin: "LATIN_MONUMENTAL",
     fontSecondary: "MONO_DATA",
     fontWeightPrimary: 600,
@@ -839,7 +843,7 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     material: "arena-neon",
     materialTexture: "film-grain",
     grainAlpha: 0.06,
-    fontPrimaryCjk: "CJK_SANS",
+    fontPrimaryCjk: "CJK_TECH",
     fontPrimaryLatin: "LATIN_TECH",
     fontSecondary: "LATIN_COND",
     fontWeightPrimary: 800,
@@ -988,11 +992,65 @@ export function buildArkFont(
  */
 let arkFontEpoch = 0;
 let arkFontListenersAttached = false;
+const preloadedFontLoaders = new WeakSet<object>();
+
+const ARK_PRELOAD_FONT_SPECS: readonly { spec: string; sample?: string }[] = [
+  { spec: '700 48px "Bodoni Moda"' },
+  { spec: 'italic 700 48px "Bodoni Moda"' },
+  { spec: '700 48px "Playfair Display"' },
+  { spec: '700 48px "Cinzel"' },
+  { spec: '700 48px "Oswald"' },
+  { spec: '700 48px "Barlow Condensed"' },
+  { spec: '500 48px "Space Grotesk"' },
+  { spec: '800 48px "Syne"' },
+  { spec: '700 48px "Rajdhani"' },
+  { spec: '600 48px "Chakra Petch"' },
+  { spec: '600 18px "JetBrains Mono"' },
+  { spec: '600 48px "Noto Serif"' },
+  { spec: '700 48px "Noto Serif SC"', sample: "源石泰拉罗德大炎圣城卡兹戴尔" },
+  { spec: '500 48px "Noto Sans SC"', sample: "源石泰拉罗德终末地孤星卡西米尔" },
+  { spec: '400 48px "ZCOOL XiaoWei"', sample: "大荒勘测山河舆图萨米阿戈尔喀兰" },
+  { spec: '400 48px "ZCOOL QingKe HuangYou"', sample: "终末地工业协议矩阵骑士竞技" },
+  { spec: '400 64px "Ma Shan Zheng"', sample: "大炎卷宗钤印" },
+  { spec: '400 64px "Long Cang"', sample: "叙拉古维多利亚" },
+];
+
+/**
+ * Actively trigger browser `document.fonts.load` downloads for all Canvas 2D designer Latin & CJK fonts
+ * (including CJK glyph samples so unicode-range CJK subsets are fetched), incrementing `arkFontEpoch`
+ * once settled. Safe no-op in SSR or headless jsdom environments without `document.fonts.load`.
+ */
+export function preloadArkCanvasFonts(): void {
+  if (typeof document === "undefined") return;
+  const fonts = (document as unknown as { fonts?: FontFaceSet }).fonts;
+  if (!fonts || typeof fonts.load !== "function") return;
+  const loadFnObj = fonts.load as unknown as object;
+  if (preloadedFontLoaders.has(loadFnObj)) return;
+  preloadedFontLoaders.add(loadFnObj);
+
+  try {
+    const pending: Promise<unknown>[] = [];
+    for (const entry of ARK_PRELOAD_FONT_SPECS) {
+      const result = entry.sample ? fonts.load(entry.spec, entry.sample) : fonts.load(entry.spec);
+      if (result && typeof (result as Promise<unknown>).then === "function") {
+        pending.push((result as Promise<unknown>).catch(() => undefined));
+      }
+    }
+    if (pending.length > 0) {
+      void Promise.all(pending).then(() => {
+        arkFontEpoch += 1;
+      });
+    }
+  } catch {
+    // Non-standard FontFaceSet in test environments; keep default epoch.
+  }
+}
 
 export function ensureArkFontEpochWatcher(): void {
   if (arkFontListenersAttached) return;
   arkFontListenersAttached = true;
   if (typeof document === "undefined") return;
+  preloadArkCanvasFonts();
   const fonts = (document as unknown as { fonts?: FontFaceSet }).fonts;
   if (!fonts) return;
 
