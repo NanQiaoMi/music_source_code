@@ -15,6 +15,7 @@ import { COLLAGE_SCENE_NAMES } from "@/components/visualization/effects/kiroSunn
 import { HOLO_SCENE_NAMES } from "@/components/visualization/effects/kiroHoloLyricMV";
 import { CHROME_SCENE_NAMES } from "@/components/visualization/effects/kiroChromeTribal";
 import { CINEMA_SCENE_NAMES } from "@/components/visualization/effects/kiroCinemaShowcase";
+import { ARK_THEME_NAMES } from "@/components/visualization/effects/arknightsKineticCanvas";
 
 interface VisualizationSettingsPanelProps {
   isOpen: boolean;
@@ -115,6 +116,7 @@ export function VisualizationSettingsPanel({ isOpen, onClose }: VisualizationSet
     kiroHoloLyricMV: "全息恋人 MV",
     kiroChromeTribal: "部落铬金",
     kiroCinemaShowcase: "影院展映台",
+    arknightsKineticCanvas: "泰拉无限画布",
   };
 
   return (
@@ -1420,6 +1422,113 @@ export function VisualizationSettingsPanel({ isOpen, onClose }: VisualizationSet
                 />
               </div>
             )}
+
+            {currentEffect === "arknightsKineticCanvas" &&
+              effectSettings.arknightsKineticCanvas && (
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <label className="text-sm text-white/80">泰拉视觉主题</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {ARK_THEME_NAMES.map((label, v) => (
+                        <button
+                          key={v}
+                          onClick={() =>
+                            updateEffectSettings("arknightsKineticCanvas", { colorScheme: v })
+                          }
+                          className={`py-1.5 px-2 rounded-lg text-xs font-medium transition-all truncate ${
+                            Math.round(effectSettings.arknightsKineticCanvas.colorScheme ?? 0) === v
+                              ? "bg-amber-400/25 text-amber-200 border border-amber-400/45"
+                              : "bg-white/5 text-white/55 border border-transparent hover:bg-white/10"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-sm text-white/80">局部文字抽帧率 (Boil FPS)</label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { v: 12, label: "12fps 鹰角" },
+                        { v: 24, label: "24fps 电影" },
+                        { v: 60, label: "60fps 顺滑" },
+                      ].map((m) => (
+                        <button
+                          key={m.v}
+                          onClick={() =>
+                            updateEffectSettings("arknightsKineticCanvas", { boilFps: m.v })
+                          }
+                          className={`py-1.5 rounded-lg text-[11px] font-medium transition-all ${
+                            Math.round(effectSettings.arknightsKineticCanvas.boilFps ?? 12) === m.v
+                              ? "bg-amber-400/25 text-amber-200 border border-amber-400/45"
+                              : "bg-white/5 text-white/55 border border-transparent hover:bg-white/10"
+                          }`}
+                        >
+                          {m.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <SettingSlider
+                    label="AE 拉镜力度与摆幅"
+                    value={effectSettings.arknightsKineticCanvas.cameraEnergy ?? 1.0}
+                    min={0.3}
+                    max={1.8}
+                    step={0.1}
+                    onChange={(v) =>
+                      updateEffectSettings("arknightsKineticCanvas", { cameraEnergy: v })
+                    }
+                    onTrackUsage={() => reportUsage("visualizer_config")}
+                  />
+                  <SettingSlider
+                    label="2.5D 景深视差强度"
+                    value={effectSettings.arknightsKineticCanvas.parallaxDepth ?? 1.0}
+                    min={0.0}
+                    max={1.8}
+                    step={0.1}
+                    onChange={(v) =>
+                      updateEffectSettings("arknightsKineticCanvas", { parallaxDepth: v })
+                    }
+                    onTrackUsage={() => reportUsage("visualizer_config")}
+                  />
+                  <SettingSlider
+                    label="蓝图网格与焊线密度"
+                    value={effectSettings.arknightsKineticCanvas.blueprintDensity ?? 1.0}
+                    min={0.2}
+                    max={1.8}
+                    step={0.1}
+                    onChange={(v) =>
+                      updateEffectSettings("arknightsKineticCanvas", { blueprintDensity: v })
+                    }
+                    onTrackUsage={() => reportUsage("visualizer_config")}
+                  />
+                  <SettingSlider
+                    label="快门动态模糊与印刷色差"
+                    value={effectSettings.arknightsKineticCanvas.motionFx ?? 1.0}
+                    min={0.0}
+                    max={1.5}
+                    step={0.1}
+                    onChange={(v) =>
+                      updateEffectSettings("arknightsKineticCanvas", { motionFx: v })
+                    }
+                    onTrackUsage={() => reportUsage("visualizer_config")}
+                  />
+                  <SettingSlider
+                    label="PRTS 取景器与小地图细节"
+                    value={effectSettings.arknightsKineticCanvas.hudDetail ?? 1.0}
+                    min={0.0}
+                    max={1.5}
+                    step={0.1}
+                    onChange={(v) =>
+                      updateEffectSettings("arknightsKineticCanvas", { hudDetail: v })
+                    }
+                    onTrackUsage={() => reportUsage("visualizer_config")}
+                  />
+                </div>
+              )}
           </div>
 
           {/* Presets */}

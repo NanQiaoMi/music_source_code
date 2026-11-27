@@ -73,6 +73,7 @@ const MAX_RENDER_DPR = 2;
 const EFFECT_SWITCH_FADE_MS = 450;
 
 const EFFECTS_LIST: { id: VisualizationEffect; name: string }[] = [
+  { id: "arknightsKineticCanvas", name: "泰拉无限画布" },
   { id: "cinematicLyricDrift", name: "温光浮字" },
   { id: "kiroHoloLyricMV", name: "全息恋人 MV" },
   { id: "kiroSignalMotion", name: "AE 动力矩阵" },
@@ -571,6 +572,9 @@ export function VisualizationView() {
             break;
           case "kiroCinemaShowcase":
             Effects.drawKiroCinemaShowcase(effectCtx);
+            break;
+          case "arknightsKineticCanvas":
+            Effects.drawArknightsKineticCanvas(effectCtx);
             break;
 
           default:
