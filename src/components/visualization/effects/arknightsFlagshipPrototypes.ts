@@ -1,21 +1,28 @@
 /**
- * Arknights / Hypergryph V4 — 8 Style-Exclusive Official MV Flagship Prototypes.
+ * Arknights / Hypergryph V6 — 12 Style-Exclusive Official MV Flagship Prototypes.
  *
- * Each of the 8 visual media owns an unmistakable bespoke composition:
+ * Each of the 12 visual media owns an unmistakable bespoke composition:
  *   0. PRTS_TACTICAL_VIEWPORT  — Asymmetric 3-zone terminal bay (top rail, center decoded type, lower-right reticle)
- *   1. APOLLO_ORBITAL_PLATE    — Wide planetary horizon arc + stepped tangent-aligned ultra-light type + upper-right astrolabe
+ *   1. APOLLO_ORBITAL_PLATE    — Wide planetary horizon arc + stepped tangent-aligned type + upper-right astrolabe
  *   2. BABEL_REDACTED_FOLIO    — -3° under-sheet + crisp cotton folio + top-right taped photo + bottom [NOTE] footnote
  *   3. ENDFIELD_CAD_MONOLITH   — Full-width top cutout hero banner pierced by 3D truss + heavy black/volt lower slab
  *   4. NOIR_CONTACT_SHEET      — Borderless 35mm cinema poster (giant drop-cap, tilted right strip, slash, zero boxes/bars)
  *   5. YAN_CARTOGRAPHY_SCROLL  — Antique 朱丝栏 right-aligned vertical columns + left moon-gate + ghost brush + dual seals
  *   6. LATERANO_ROSE_ALTAR     — Centered symmetrical Gothic triptych altar (central lancet + rose halo + twin wing strips)
- *   7. AEGIR_ABYSSAL_CHART     — Wide sonar bathymetry chart (top-left porthole, sweeping sonar fan, trench profile below)
+ *   7. AEGIR_ABYSSAL_CHART     — Wide sonar bathymetry chart (top-left porthole, volumetric sonar fan, trench profile)
+ *   8. KJERAG_GLACIER_PLATE    — Karlan snow-ridge woodcut relief + glacier peak aperture + crimson stamp
+ *   9. VICTORIA_OPERA_STAGE    — Velvet proscenium opera stage + octagonal brass medallion + Lissajous escapement
+ *   10. SAMI_AURORA_MONOLITH   — Nordic rune lozenge + sweeping emerald/violet boreal ribbons + woodcut hatch
+ *   11. KAZIMIERZ_ARENA_DECK   — Skewed neon knight broadcast deck + 3-strip action reel + dual gold/magenta rails
  */
 
 import {
   drawChamferRect,
   drawDeterministicBarcode,
+  drawDiagonalHatchBand,
   drawHazardStripeBand,
+  drawLissajousScope,
+  drawMicroTelemetryCluster,
   drawRegistrationCross,
   proj3D,
 } from "./arknightsGraphics";
@@ -55,7 +62,11 @@ export type ArkFlagshipPrototype =
   | "NOIR_CONTACT_SHEET"
   | "YAN_CARTOGRAPHY_SCROLL"
   | "LATERANO_ROSE_ALTAR"
-  | "AEGIR_ABYSSAL_CHART";
+  | "AEGIR_ABYSSAL_CHART"
+  | "KJERAG_GLACIER_PLATE"
+  | "VICTORIA_OPERA_STAGE"
+  | "SAMI_AURORA_MONOLITH"
+  | "KAZIMIERZ_ARENA_DECK";
 
 export const ARK_FLAGSHIP_PROTOTYPES: readonly ArkFlagshipPrototype[] = [
   "PRTS_TACTICAL_VIEWPORT",
@@ -66,6 +77,10 @@ export const ARK_FLAGSHIP_PROTOTYPES: readonly ArkFlagshipPrototype[] = [
   "YAN_CARTOGRAPHY_SCROLL",
   "LATERANO_ROSE_ALTAR",
   "AEGIR_ABYSSAL_CHART",
+  "KJERAG_GLACIER_PLATE",
+  "VICTORIA_OPERA_STAGE",
+  "SAMI_AURORA_MONOLITH",
+  "KAZIMIERZ_ARENA_DECK",
 ];
 
 function getHeroWord(rc: ArkPrototypeRenderContext): string {
@@ -83,13 +98,17 @@ function drawFlagshipWrappedHeadline(
   baseFontSize: number,
   lineH: number,
   heroScale: number,
-  computeStartY: (lineCount: number) => number,
+  computeStartY: (lineCount: number, effectiveLineH: number) => number,
   slideOffset?: (idx: number) => number,
-  align: "left" | "center" = "left"
-): { count: number; startY: number } {
+  align: "left" | "center" = "left",
+  maxBlockHeight?: number
+): { count: number; startY: number; bottomY: number; safeLineH: number } {
   const { ctx, node, measureCache } = rc;
-  const { letterSpacingEm } = resolveStyleTypographyParams(style);
-  const wrapped = wrapArkLinesWithUnits(
+  const { fontWeightPrimary, letterSpacingEm } = resolveStyleTypographyParams(style);
+  const cjk = isCjkDominant(node.text);
+  let effBaseSize = baseFontSize;
+  let safeLineH = Math.max(lineH, effBaseSize * Math.max(1.32, heroScale * 1.16));
+  let wrapped = wrapArkLinesWithUnits(
     ctx,
     measureCache,
     font,
@@ -101,7 +120,36 @@ function drawFlagshipWrappedHeadline(
     heroScale,
     letterSpacingEm
   );
-  const startY = computeStartY(wrapped.length);
+
+  if (
+    typeof maxBlockHeight === "number" &&
+    maxBlockHeight > 40 &&
+    wrapped.length * safeLineH > maxBlockHeight
+  ) {
+    const shrink = clamp(maxBlockHeight / (wrapped.length * safeLineH), 0.62, 0.98);
+    effBaseSize = Math.max(18, baseFontSize * shrink);
+    safeLineH = Math.max(lineH * shrink, effBaseSize * Math.max(1.32, heroScale * 1.16));
+    const shrunkFont = buildArkFont(
+      cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
+      effBaseSize,
+      fontWeightPrimary,
+      !cjk && style.fontItalicHero
+    );
+    wrapped = wrapArkLinesWithUnits(
+      ctx,
+      measureCache,
+      shrunkFont,
+      node.text,
+      node.wordUnits,
+      maxWidth,
+      2,
+      hero,
+      heroScale,
+      letterSpacingEm
+    );
+  }
+
+  const startY = computeStartY(wrapped.length, safeLineH);
   wrapped.forEach((line, idx) => {
     const dx = slideOffset ? slideOffset(idx) : 0;
     const lineMaxW = dx > 0 && align === "left" ? Math.max(160, maxWidth - dx) : maxWidth;
@@ -109,15 +157,17 @@ function drawFlagshipWrappedHeadline(
       text: line.text,
       heroWord: hero,
       x: x + dx,
-      y: startY + idx * lineH,
+      y: startY + idx * safeLineH,
       maxWidth: lineMaxW,
-      baseFontSize,
+      baseFontSize: effBaseSize,
       align,
       heroScale,
       lineUnits: line.units,
     });
   });
-  return { count: wrapped.length, startY };
+
+  const bottomY = startY + (wrapped.length - 1) * safeLineH + effBaseSize * heroScale * 0.52;
+  return { count: wrapped.length, startY, bottomY, safeLineH };
 }
 
 // ---------------------------------------------------------------------------
@@ -125,7 +175,7 @@ function drawFlagshipWrappedHeadline(
 // ---------------------------------------------------------------------------
 
 function renderPrtsTacticalViewport(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
-  const { ctx, node, lifecycle, palette, audio, t12 } = rc;
+  const { ctx, node, lifecycle, palette, audio, t12, t60 } = rc;
   const hw = node.w * 0.5;
   const hh = node.h * 0.5;
   const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
@@ -154,7 +204,7 @@ function renderPrtsTacticalViewport(rc: ArkPrototypeRenderContext, style: ArkArt
   ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T6, 700);
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(cipherTag, -hw + 38, railY + railH * 0.5, node.w * 0.6);
+  ctx.fillText(cipherTag, -hw + 38, railY + railH * 0.5, node.w * 0.56);
 
   // Compact 12-ch live meter tucked into top-right rail
   for (let i = 0; i < 12; i += 1) {
@@ -165,11 +215,14 @@ function renderPrtsTacticalViewport(rc: ArkPrototypeRenderContext, style: ArkArt
   }
   drawRegistrationCross(ctx, hw - 32, railY + railH * 0.5, 8, 2.5, palette.accent, 1.1);
 
-  // Zone 3: Lower-Right Zoomed Reticle Media Plate
+  // Zone 3: Lower-Right Zoomed Reticle Media Plate (staggered entrance)
+  const plateEnter = smoothstep(0.08, 0.58, rev);
   const plateW = node.w * 0.29;
   const plateH = node.h * 0.55;
   const plateX = hw - plateW - 22;
   const plateY = hh - plateH - 20;
+  ctx.save();
+  ctx.globalAlpha *= 0.25 + 0.75 * plateEnter;
   drawApertureMediaPlate(rc, style, plateX, plateY, plateW, plateH);
   drawRegistrationCross(ctx, plateX + 18, plateY + 18, 10, 3, palette.accent, 1.2);
   drawRegistrationCross(
@@ -181,28 +234,34 @@ function renderPrtsTacticalViewport(rc: ArkPrototypeRenderContext, style: ArkArt
     palette.accent2,
     1.2
   );
+  ctx.restore();
 
   // Zone 2: Center Decoded Headline (NO duplicating giant hero word above!)
   const lx = -hw + 32;
   const lw = plateX - lx - 40;
   const cjk = isCjkDominant(node.text);
+  const baseFontSize = ARK_TYPE_SCALE.T2 * 0.88;
   const font = buildArkFont(
     cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
-    ARK_TYPE_SCALE.T2 * 0.9,
+    baseFontSize,
     fontWeightPrimary
   );
-  const lineH = ARK_TYPE_SCALE.T2 * 1.2;
-  const { count: lineCount, startY: textY } = drawFlagshipWrappedHeadline(
+  const lineH = ARK_TYPE_SCALE.T2 * 1.18;
+  const maxBlockH = hh - 92 - (railY + railH + 22);
+  const { bottomY } = drawFlagshipWrappedHeadline(
     rc,
     style,
     font,
     hero,
     lx,
     lw,
-    ARK_TYPE_SCALE.T2 * 0.9,
+    baseFontSize,
     lineH,
-    1.36,
-    (len) => -((len - 1) * lineH) * 0.5 - 14
+    1.34,
+    (len, effLineH) => -((len - 1) * effLineH) * 0.5 - 14,
+    undefined,
+    "left",
+    maxBlockH
   );
 
   if (node.translation) {
@@ -211,21 +270,34 @@ function renderPrtsTacticalViewport(rc: ArkPrototypeRenderContext, style: ArkArt
       style,
       node.translation,
       lx,
-      textY + lineCount * lineH + 14,
+      Math.min(hh - 74, bottomY + 18),
       lw,
       "left",
       node.index
     );
   }
 
-  // Lower-left hairline + deterministic barcode
-  ctx.strokeStyle = hexToRgba(palette.accent, 0.55);
-  ctx.lineWidth = ARK_LINE_WIDTHS.rule;
-  ctx.beginPath();
-  ctx.moveTo(lx, hh - 56);
-  ctx.lineTo(plateX - 36, hh - 56);
-  ctx.stroke();
+  // Lower-left hairline + diagonal hatch + deterministic barcode + micro telemetry
+  drawDiagonalHatchBand(
+    ctx,
+    lx,
+    hh - 64,
+    Math.max(80, plateX - lx - 36),
+    8,
+    hexToRgba(palette.accent, 0.34),
+    10,
+    1.0
+  );
   drawDeterministicBarcode(ctx, lx, hh - 44, 210, 24, node.seed, hexToRgba(palette.ink, 0.72));
+  drawMicroTelemetryCluster(
+    ctx,
+    plateX - 36,
+    hh - 48,
+    [`NODE.${String(node.index + 1).padStart(2, "0")}`, `PH ${(t60 % 6.28).toFixed(2)}`],
+    palette.accent,
+    palette.muted,
+    "right"
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -334,7 +406,6 @@ function renderApolloOrbitalPlate(rc: ArkPrototypeRenderContext, style: ArkArtSt
   const safeColRight = ax - 42;
   const textMaxW = Math.max(180, safeColRight - lx);
 
-  // Translucent dark-space text scrim for cinema contrast
   if (!palette.isLight) {
     ctx.fillStyle = "rgba(9, 17, 30, 0.54)";
     ctx.fillRect(lx - 18, -hh + 18, textMaxW + 30, node.h * 0.68);
@@ -357,25 +428,28 @@ function renderApolloOrbitalPlate(rc: ArkPrototypeRenderContext, style: ArkArtSt
 
   // Stepped tangent-aligned typography strictly clamped inside `safeColRight`
   const cjk = isCjkDominant(node.text);
+  const baseFontSize = ARK_TYPE_SCALE.T2 * 0.84;
   const font = buildArkFont(
     cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
-    ARK_TYPE_SCALE.T2 * 0.84,
+    baseFontSize,
     fontWeightPrimary
   );
   const lineH = ARK_TYPE_SCALE.T2 * 1.16;
   const canStagger = safeColRight - (lx + 20) >= 240;
-  const { count: lineCount, startY } = drawFlagshipWrappedHeadline(
+  const { count: lineCount, bottomY } = drawFlagshipWrappedHeadline(
     rc,
     style,
     font,
     hero,
     lx,
     textMaxW,
-    ARK_TYPE_SCALE.T2 * 0.84,
+    baseFontSize,
     lineH,
     1.34,
-    (len) => -((len - 1) * lineH) * 0.5 - 12,
-    (idx) => (idx > 0 && canStagger ? idx * 20 : 0)
+    (len, effLineH) => -((len - 1) * effLineH) * 0.5 - 18,
+    (idx) => (idx > 0 && canStagger ? idx * 20 : 0),
+    "left",
+    node.h * 0.44
   );
 
   if (node.translation) {
@@ -385,18 +459,40 @@ function renderApolloOrbitalPlate(rc: ArkPrototypeRenderContext, style: ArkArtSt
       style,
       node.translation,
       lx + transShift,
-      startY + lineCount * lineH + 14,
+      Math.min(hh - 84, bottomY + 18),
       Math.max(180, safeColRight - (lx + transShift)),
       "left",
       node.index
     );
   }
 
+  // Lissajous phase curve + micro telemetry tucked cleanly in lower-right under astrolabe
+  drawLissajousScope(
+    ctx,
+    hw - 72,
+    hh - 74,
+    36,
+    24,
+    t60,
+    audio.energy,
+    palette.muted,
+    palette.accent
+  );
+  drawMicroTelemetryCluster(
+    ctx,
+    hw - 122,
+    hh - 78,
+    ["TRIMOUNT // ORB", `AZ ${((t60 * 18) % 360).toFixed(0)}°`],
+    palette.accent,
+    palette.muted,
+    "right"
+  );
+
   // Punch-card sequence strip bottom-right
   for (let p = 0; p < 16; p += 1) {
     const active = p / 16 <= rev;
     ctx.fillStyle = active ? palette.accent : hexToRgba(palette.muted, 0.24);
-    ctx.fillRect(hw - 280 + p * 15, hh - 28, 9, 7);
+    ctx.fillRect(hw - 280 + p * 15, hh - 26, 9, 7);
   }
 }
 
@@ -439,9 +535,19 @@ function renderBabelRedactedFolio(rc: ArkPrototypeRenderContext, style: ArkArtSt
   ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
   ctx.strokeRect(-hw + 24, -hh + 24, node.w - 48, node.h - 48);
 
-  // Subtle archival crimson ribbon tab & embossed wax seal top-left
+  // Subtle archival crimson ribbon tab & diagonal hatch margin accent
   ctx.fillStyle = hexToRgba(palette.accent, 0.85);
   ctx.fillRect(-hw + 24, -hh + 16, 10, 26);
+  drawDiagonalHatchBand(
+    ctx,
+    hw - 36,
+    -hh + 30,
+    8,
+    node.h - 80,
+    hexToRgba(palette.ink, 0.14),
+    9,
+    0.9
+  );
 
   // Giant faint Roman folio watermark bottom-left
   ctx.fillStyle = hexToRgba(palette.ink, 0.055);
@@ -453,7 +559,7 @@ function renderBabelRedactedFolio(rc: ArkPrototypeRenderContext, style: ArkArtSt
   // Taped Tilted Photo Pinned Top-Right
   const plateW = node.w * 0.27;
   const plateH = node.h * 0.46;
-  const plateX = hw - plateW - 38;
+  const plateX = hw - plateW - 44;
   const plateY = -hh + 34;
   drawApertureMediaPlate(rc, style, plateX, plateY, plateW, plateH);
 
@@ -475,43 +581,57 @@ function renderBabelRedactedFolio(rc: ArkPrototypeRenderContext, style: ArkArtSt
   ctx.stroke();
 
   const cjk = isCjkDominant(node.text);
+  const baseFontSize = ARK_TYPE_SCALE.T2 * 0.88;
   const font = buildArkFont(
     cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
-    ARK_TYPE_SCALE.T2 * 0.88,
+    baseFontSize,
     fontWeightPrimary
   );
   const lineH = ARK_TYPE_SCALE.T2 * 1.22;
-  drawFlagshipWrappedHeadline(
+  const { bottomY } = drawFlagshipWrappedHeadline(
     rc,
     style,
     font,
     hero,
     lx,
     lw,
-    ARK_TYPE_SCALE.T2 * 0.88,
+    baseFontSize,
     lineH,
     1.4,
-    (len) => -((len - 1) * lineH) * 0.5 - 12
+    (len, effLineH) => -((len - 1) * effLineH) * 0.5 - 14,
+    undefined,
+    "left",
+    hh - 108 - (-hh + 68)
   );
 
-  // Redaction progress bar right above footnote
+  // Redaction progress bar cleanly placed below headline bottomY
   const barP = smoothstep(0, 0.72, rev);
+  const barY = clamp(bottomY + 18, 28, hh - 92);
   ctx.fillStyle = palette.ink;
-  ctx.fillRect(lx, hh - 92, lw * (1 - barP) * 0.55, 7);
+  ctx.fillRect(lx, barY, lw * (1 - barP) * 0.55, 7);
 
-  // Footnote Bilingual Note at Bottom (with Babel [NOTE] top hairline)
+  // Footnote Bilingual Note at Bottom (strictly below redaction bar)
   if (node.translation) {
     drawStyleNativeBilingualLockup(
       ctx,
       style,
       node.translation,
       lx,
-      hh - 48,
-      node.w - 92,
+      Math.max(barY + 32, hh - 46),
+      node.w - 110,
       "left",
       node.index
     );
   }
+  drawMicroTelemetryCluster(
+    ctx,
+    hw - 50,
+    hh - 68,
+    ["KAZDEL // ARCHIVE", `DOC.${String(node.index + 1).padStart(2, "0")}`],
+    palette.accent,
+    palette.muted,
+    "right"
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -542,7 +662,7 @@ function renderEndfieldCadMonolith(rc: ArkPrototypeRenderContext, style: ArkArtS
 
   // Full-Width Top Brutalist Type-as-Mask Hero Banner pierced by 3D truss artwork
   const bannerY = -hh + 28;
-  const bannerH = node.h * 0.42;
+  const bannerH = node.h * 0.4;
   const bannerW = node.w - 56;
   const bannerX = -hw + 36;
 
@@ -578,7 +698,7 @@ function renderEndfieldCadMonolith(rc: ArkPrototypeRenderContext, style: ArkArtS
     y: bannerY + bannerH * 0.5,
     boxW: bannerW,
     boxH: bannerH,
-    fontSize: 132,
+    fontSize: 128,
     coverPlate: rc.coverArtPlateEnabled !== false ? (rc.coverPlate ?? null) : null,
     parallaxShiftX: parallax,
   });
@@ -594,27 +714,41 @@ function renderEndfieldCadMonolith(rc: ArkPrototypeRenderContext, style: ArkArtS
   });
   ctx.fillStyle = palette.accent;
   ctx.fillRect(bannerX, slabY, 10, slabH);
+  drawDiagonalHatchBand(
+    ctx,
+    bannerX + bannerW - 44,
+    slabY + 26,
+    24,
+    slabH - 52,
+    hexToRgba(palette.accent, 0.24),
+    10,
+    1.1
+  );
 
   const tx = bannerX + 34;
-  const tw = bannerW - 64;
+  const tw = bannerW - 110;
   const cjk = isCjkDominant(node.text);
+  const baseFontSize = ARK_TYPE_SCALE.T2 * 0.86;
   const font = buildArkFont(
     cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
-    ARK_TYPE_SCALE.T2 * 0.88,
+    baseFontSize,
     fontWeightPrimary
   );
-  const lineH = ARK_TYPE_SCALE.T2 * 1.12;
-  const { count: lineCount, startY } = drawFlagshipWrappedHeadline(
+  const lineH = ARK_TYPE_SCALE.T2 * 1.14;
+  const { bottomY } = drawFlagshipWrappedHeadline(
     rc,
     style,
     font,
     hero,
     tx,
     tw,
-    ARK_TYPE_SCALE.T2 * 0.88,
+    baseFontSize,
     lineH,
     1.28,
-    (len) => slabY + slabH * 0.44 - (len - 1) * lineH * 0.5
+    (len, effLineH) => slabY + slabH * 0.38 - (len - 1) * effLineH * 0.5,
+    undefined,
+    "left",
+    slabH * 0.66
   );
 
   if (node.translation) {
@@ -623,12 +757,21 @@ function renderEndfieldCadMonolith(rc: ArkPrototypeRenderContext, style: ArkArtS
       style,
       node.translation,
       tx,
-      Math.min(hh - 38, startY + lineCount * lineH + 14),
+      Math.min(hh - 34, bottomY + 18),
       tw,
       "left",
       node.index
     );
   }
+  drawMicroTelemetryCluster(
+    ctx,
+    bannerX + bannerW - 16,
+    slabY + slabH - 42,
+    ["TALOS-II // SYS", `EF.${String(node.index + 1).padStart(2, "0")}`],
+    palette.accent,
+    palette.muted,
+    "right"
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -690,27 +833,40 @@ function renderNoirContactSheet(rc: ArkPrototypeRenderContext, style: ArkArtStyl
   ctx.textBaseline = "middle";
   ctx.fillText(heroChar.toUpperCase(), lx - 14, -26);
 
+  drawMicroTelemetryCluster(
+    ctx,
+    lx,
+    -hh + 20,
+    ["35MM MONOGRAPH", `SCENA ${String(node.index + 1).padStart(2, "0")}`],
+    palette.accent,
+    palette.muted,
+    "left"
+  );
+
   const cjk = isCjkDominant(node.text);
+  const baseFontSize = ARK_TYPE_SCALE.T2 * 0.92;
   const font = buildArkFont(
     cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
-    ARK_TYPE_SCALE.T2 * 0.94,
+    baseFontSize,
     fontWeightPrimary,
     !cjk && style.fontItalicHero
   );
   const lineH = ARK_TYPE_SCALE.T2 * 1.24;
   const slide = !reducedMotion ? (1 - smoothstep(0, 0.6, rev)) * 28 : 0;
-  const { count: lineCount, startY } = drawFlagshipWrappedHeadline(
+  const { bottomY } = drawFlagshipWrappedHeadline(
     rc,
     style,
     font,
     hero,
     lx + 18,
     lw,
-    ARK_TYPE_SCALE.T2 * 0.94,
+    baseFontSize,
     lineH,
-    1.46,
-    (len) => -((len - 1) * lineH) * 0.5 - 12,
-    () => slide
+    1.44,
+    (len, effLineH) => -((len - 1) * effLineH) * 0.5 - 12,
+    () => slide,
+    "left",
+    node.h * 0.58
   );
 
   if (node.translation) {
@@ -719,7 +875,7 @@ function renderNoirContactSheet(rc: ArkPrototypeRenderContext, style: ArkArtStyl
       style,
       node.translation,
       lx + 18,
-      startY + lineCount * lineH + 22,
+      Math.min(hh - 36, bottomY + 20),
       lw,
       "left",
       node.index
@@ -752,6 +908,15 @@ function renderYanCartographyScroll(rc: ArkPrototypeRenderContext, style: ArkArt
   // Frameless ink roundel aperture on left
   const moonDia = Math.min(node.h * 0.58, node.w * 0.34);
   drawApertureMediaPlate(rc, style, -hw + 28, -moonDia * 0.5 - 16, moonDia, moonDia);
+  drawMicroTelemetryCluster(
+    ctx,
+    -hw + 28,
+    -hh + 20,
+    ["大荒勘测 · 卷轴", `SEC.${String(node.index + 1).padStart(2, "0")}`],
+    palette.accent,
+    palette.muted,
+    "left"
+  );
 
   // Right-aligned antique 朱丝栏 vertical columns
   const colAreaLeft = -hw + moonDia + 58;
@@ -759,15 +924,25 @@ function renderYanCartographyScroll(rc: ArkPrototypeRenderContext, style: ArkArt
   const colAreaW = Math.max(220, colAreaRight - colAreaLeft);
   const isCjk = isCjkDominant(node.text);
 
-  // Top & bottom 朱丝栏 horizon rules
+  // Top & bottom 朱丝栏 horizon rules + subtle cartography hatch strip
   ctx.strokeStyle = hexToRgba(palette.accent, 0.45);
   ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
   ctx.beginPath();
   ctx.moveTo(colAreaLeft, -hh + 30);
   ctx.lineTo(colAreaRight, -hh + 30);
-  ctx.moveTo(colAreaLeft, hh - 88);
-  ctx.lineTo(colAreaRight, hh - 88);
+  ctx.moveTo(colAreaLeft, hh - 94);
+  ctx.lineTo(colAreaRight, hh - 94);
   ctx.stroke();
+  drawDiagonalHatchBand(
+    ctx,
+    colAreaLeft,
+    -hh + 20,
+    colAreaW,
+    6,
+    hexToRgba(palette.accent2, 0.25),
+    10,
+    0.85
+  );
 
   if (isCjk) {
     const compactText = node.text.replace(/\s+/g, "");
@@ -784,7 +959,7 @@ function renderYanCartographyScroll(rc: ArkPrototypeRenderContext, style: ArkArt
     const maxPerCol = 8;
     const colCount = Math.max(1, Math.min(3, Math.ceil(graphemes.length / maxPerCol)));
     const perCol = Math.max(1, Math.ceil(graphemes.length / colCount));
-    const spanH = node.h - 156;
+    const spanH = node.h - 166;
     const glyphSize = clamp(Math.floor((spanH / Math.max(4, perCol)) * 0.78), 30, 56);
     const glyphStep = Math.min(glyphSize * 1.22, spanH / Math.max(1, perCol));
     const colSpacing = glyphSize * 1.68;
@@ -796,7 +971,7 @@ function renderYanCartographyScroll(rc: ArkPrototypeRenderContext, style: ArkArt
     for (let c = 0; c <= colCount; c += 1) {
       const lx = colAreaRight - c * colSpacing;
       ctx.moveTo(lx, -hh + 30);
-      ctx.lineTo(lx, hh - 88);
+      ctx.lineTo(lx, hh - 94);
     }
     ctx.stroke();
 
@@ -810,7 +985,7 @@ function renderYanCartographyScroll(rc: ArkPrototypeRenderContext, style: ArkArt
       const row = i % perCol;
       const colItems = Math.min(perCol, graphemes.length - col * perCol);
       const gx = colAreaRight - (col + 0.5) * colSpacing;
-      const gy = -28 - (colItems - 1) * glyphStep * 0.5 + row * glyphStep;
+      const gy = -32 - (colItems - 1) * glyphStep * 0.5 + row * glyphStep;
       const ch = graphemes[i]!;
       const isHeroChar = heroFlags[i] ?? false;
 
@@ -834,7 +1009,7 @@ function renderYanCartographyScroll(rc: ArkPrototypeRenderContext, style: ArkArt
       text: node.text,
       heroWord: hero,
       x: colAreaLeft + 12,
-      y: -26,
+      y: -30,
       maxWidth: colAreaW - 24,
       baseFontSize: ARK_TYPE_SCALE.T2 * 0.84,
       align: "left",
@@ -847,9 +1022,8 @@ function renderYanCartographyScroll(rc: ArkPrototypeRenderContext, style: ArkArt
   const jx = reducedMotion ? 0 : (hash2D(node.seed, sealStep) - 0.5) * 1.4;
   const jy = reducedMotion ? 0 : (hash2D(node.seed + 31, sealStep) - 0.5) * 1.4;
 
-  // Seal 1: 白文 (solid cinnabar square with white carved seal glyph)
   const s1x = colAreaLeft + jx;
-  const s1y = hh - 72 + jy;
+  const s1y = hh - 74 + jy;
   ctx.fillStyle = palette.accent;
   ctx.fillRect(s1x, s1y, 38, 38);
   ctx.strokeStyle = palette.bg;
@@ -861,7 +1035,6 @@ function renderYanCartographyScroll(rc: ArkPrototypeRenderContext, style: ArkArt
   ctx.textBaseline = "middle";
   ctx.fillText(style.sealGlyph, s1x + 19, s1y + 19);
 
-  // Seal 2: 朱文 (hollow cinnabar frame with red carved character)
   const s2x = s1x + 46;
   const s2y = s1y;
   ctx.strokeStyle = palette.accent;
@@ -877,7 +1050,7 @@ function renderYanCartographyScroll(rc: ArkPrototypeRenderContext, style: ArkArt
   ctx.fillText(
     `ELEV +${Math.round(980 + Math.abs(node.y * 0.18) + audio.subBass * 12)}M  //  ${node.subLabel}`,
     s2x + 52,
-    hh - 60,
+    hh - 62,
     Math.max(80, colAreaRight - (s2x + 52))
   );
 
@@ -907,7 +1080,7 @@ function renderLateranoRoseAltar(rc: ArkPrototypeRenderContext, style: ArkArtSty
   const hero = getHeroWord(rc);
   const { fontWeightPrimary } = resolveStyleTypographyParams(style);
 
-  // Soft architectural lancet wing shadows + twin stained-glass wing strips
+  // Symmetrical Left & Right Narrow Stained-Glass Lancet Wing Strips
   const wingW = clamp(node.w * 0.135, 120, 210);
   const wingH = node.h - 48;
   ctx.fillStyle = "rgba(36, 26, 18, 0.1)";
@@ -916,7 +1089,7 @@ function renderLateranoRoseAltar(rc: ArkPrototypeRenderContext, style: ArkArtSty
   drawApertureMediaPlate(rc, style, -hw + 20, -hh + 24, wingW, wingH);
   drawApertureMediaPlate(rc, style, hw - 20 - wingW, -hh + 24, wingW, wingH);
 
-  // Tall Central Lancet Arch with subtle recessed parchment depth & gilded double tracery
+  // Tall Central Lancet Arch with recessed parchment depth & gilded double tracery
   const naveW = Math.max(360, node.w - wingW * 2 - 84);
   const naveHw = naveW * 0.5;
   const archSpringY = -hh + naveW * 0.24;
@@ -972,27 +1145,29 @@ function renderLateranoRoseAltar(rc: ArkPrototypeRenderContext, style: ArkArtSty
 
   // Centered Liturgical Headline (zero left-alignment!)
   const cjk = isCjkDominant(node.text);
+  const baseFontSize = ARK_TYPE_SCALE.T2 * 0.86;
   const font = buildArkFont(
     cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
-    ARK_TYPE_SCALE.T2 * 0.88,
+    baseFontSize,
     fontWeightPrimary,
     !cjk && style.fontItalicHero
   );
-  const lineH = ARK_TYPE_SCALE.T2 * 1.22;
+  const lineH = ARK_TYPE_SCALE.T2 * 1.2;
   const textMaxW = naveW - 56;
-  const { count: lineCount, startY: textY } = drawFlagshipWrappedHeadline(
+  const { bottomY } = drawFlagshipWrappedHeadline(
     rc,
     style,
     font,
     hero,
     0,
     textMaxW,
-    ARK_TYPE_SCALE.T2 * 0.88,
+    baseFontSize,
     lineH,
-    1.4,
-    (len) => -((len - 1) * lineH) * 0.5 - 6,
+    1.38,
+    (len, effLineH) => -((len - 1) * effLineH) * 0.5 - 12,
     undefined,
-    "center"
+    "center",
+    node.h * 0.46
   );
 
   if (node.translation) {
@@ -1001,20 +1176,21 @@ function renderLateranoRoseAltar(rc: ArkPrototypeRenderContext, style: ArkArtSty
       style,
       node.translation,
       0,
-      textY + lineCount * lineH + 20,
+      Math.min(hh - 66, bottomY + 18),
       textMaxW,
       "center",
       node.index
     );
   }
 
-  // Centered symmetrical golden altar rule (grows from center outward)
+  // Symmetrical Lissajous harmonic trace tucked quietly at altar base + golden altar rule
+  drawLissajousScope(ctx, 0, hh - 52, 38, 12, t60, audio.energy, palette.muted, palette.accent);
   const halfRule = naveHw * 0.72 * rev;
   ctx.strokeStyle = palette.accent;
   ctx.lineWidth = ARK_LINE_WIDTHS.accent;
   ctx.beginPath();
-  ctx.moveTo(-halfRule, hh - 38);
-  ctx.lineTo(halfRule, hh - 38);
+  ctx.moveTo(-halfRule, hh - 34);
+  ctx.lineTo(halfRule, hh - 34);
   ctx.stroke();
 }
 
@@ -1085,7 +1261,7 @@ function renderAegirAbyssalChart(rc: ArkPrototypeRenderContext, style: ArkArtSty
   const safeTopY = -hh + 48;
   const safeBotY = floorBaseY - 64;
 
-  // Deep-trench translucent scrim behind right text column (keeps contrast crisp over sonar)
+  // Deep-trench translucent scrim behind right text column
   const rx = px + dia + 44;
   const rw = hw - rx - 28;
   if (!palette.isLight) {
@@ -1095,27 +1271,33 @@ function renderAegirAbyssalChart(rc: ArkPrototypeRenderContext, style: ArkArtSty
 
   // Wide Chart Headline clamped strictly inside [safeTopY, safeBotY]
   const cjk = isCjkDominant(node.text);
+  const baseFontSize = ARK_TYPE_SCALE.T2 * 0.84;
   const font = buildArkFont(
     cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
-    ARK_TYPE_SCALE.T2 * 0.86,
+    baseFontSize,
     fontWeightPrimary
   );
   const lineH = ARK_TYPE_SCALE.T2 * 1.14;
-  const { count: lineCount, startY: textY } = drawFlagshipWrappedHeadline(
+  const maxBlockH = Math.max(80, safeBotY - safeTopY - (node.translation ? 44 : 12));
+  const { bottomY } = drawFlagshipWrappedHeadline(
     rc,
     style,
     font,
     hero,
     rx,
     rw,
-    ARK_TYPE_SCALE.T2 * 0.86,
+    baseFontSize,
     lineH,
     1.34,
-    (len) => clamp(-((len - 1) * lineH) * 0.5 - 16, safeTopY + 26, safeBotY - len * lineH - 28)
+    (len, effLineH) =>
+      clamp(-((len - 1) * effLineH) * 0.5 - 16, safeTopY + 26, safeBotY - len * effLineH - 28),
+    undefined,
+    "left",
+    maxBlockH
   );
 
   if (node.translation) {
-    const transY = clamp(textY + lineCount * lineH + 14, safeTopY + 56, safeBotY - 8);
+    const transY = clamp(bottomY + 18, safeTopY + 56, safeBotY - 8);
     drawStyleNativeBilingualLockup(
       ctx,
       style,
@@ -1127,6 +1309,28 @@ function renderAegirAbyssalChart(rc: ArkPrototypeRenderContext, style: ArkArtSty
       node.index
     );
   }
+
+  // Lower-left Lissajous sonar phase scope + micro telemetry under porthole
+  drawLissajousScope(
+    ctx,
+    px + dia * 0.5,
+    floorBaseY - 86,
+    42,
+    24,
+    t60,
+    audio.energy,
+    palette.muted,
+    palette.accent
+  );
+  drawMicroTelemetryCluster(
+    ctx,
+    px + dia + 14,
+    floorBaseY - 102,
+    ["AEGIR // SONAR", `-${Math.round(3900 + Math.abs(node.x * 0.12))}M`],
+    palette.accent,
+    palette.muted,
+    "left"
+  );
 
   // Dynamic Trench Floor Bathymetric Profile spanning bottom with glowing depth contours
   const wave = audio.synthWave;
@@ -1148,7 +1352,6 @@ function renderAegirAbyssalChart(rc: ArkPrototypeRenderContext, style: ArkArtSty
   ctx.fillStyle = hexToRgba(palette.accent, 0.12);
   ctx.fill();
 
-  // Glowing outer contour aura + crisp bathymetry ridge
   ctx.strokeStyle = hexToRgba(palette.accent, 0.28);
   ctx.lineWidth = 4.0;
   ctx.stroke();
@@ -1159,6 +1362,410 @@ function renderAegirAbyssalChart(rc: ArkPrototypeRenderContext, style: ArkArtSty
 }
 
 // ---------------------------------------------------------------------------
+// 9. KJERAG_GLACIER_PLATE (KJR-08 Snow-Ridge Woodcut Relief Flagship)
+// ---------------------------------------------------------------------------
+
+function renderKjeragGlacierPlate(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
+  const { ctx, node, lifecycle, palette } = rc;
+  const hw = node.w * 0.5;
+  const hh = node.h * 0.5;
+  const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
+  const hero = getHeroWord(rc);
+  const { fontWeightPrimary } = resolveStyleTypographyParams(style);
+
+  // Crisp woodcut snow-slate poster plate with double alpine border
+  ctx.fillStyle = "rgba(17, 28, 43, 0.1)";
+  ctx.fillRect(-hw + 20, -hh + 20, node.w - 32, node.h - 32);
+  ctx.fillStyle = hexToRgba(palette.bg, 0.96);
+  ctx.fillRect(-hw + 14, -hh + 14, node.w - 32, node.h - 32);
+  ctx.strokeStyle = hexToRgba(palette.ink, 0.36);
+  ctx.lineWidth = ARK_LINE_WIDTHS.rule;
+  ctx.strokeRect(-hw + 14, -hh + 14, node.w - 32, node.h - 32);
+
+  // Woodcut mountain ridge silhouette across lower-left backdrop
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(-hw + 14, -hh + 14, node.w - 32, node.h - 32);
+  ctx.clip();
+  ctx.fillStyle = hexToRgba(palette.accent, 0.1);
+  ctx.beginPath();
+  ctx.moveTo(-hw + 14, hh - 18);
+  ctx.lineTo(-hw + node.w * 0.18, -hh + node.h * 0.48);
+  ctx.lineTo(-hw + node.w * 0.34, hh - 90);
+  ctx.lineTo(-hw + node.w * 0.52, -hh + node.h * 0.36);
+  ctx.lineTo(-hw + node.w * 0.72, hh - 18);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Left woodcut diagonal hatch margin + Karlan crimson ridge bar
+  drawDiagonalHatchBand(
+    ctx,
+    -hw + 22,
+    -hh + 24,
+    12,
+    node.h - 52,
+    hexToRgba(palette.accent, 0.35),
+    10,
+    1.1
+  );
+  ctx.fillStyle = palette.accent2;
+  ctx.fillRect(-hw + 44, -hh + 28, 44 * smoothstep(0, 0.5, rev), 4);
+
+  // Right glacier peak aperture plate
+  const plateW = node.w * 0.3;
+  const plateH = node.h - 68;
+  const plateX = hw - plateW - 34;
+  drawApertureMediaPlate(rc, style, plateX, -hh + 34, plateW, plateH);
+
+  // Left woodblock headline + bilingual note
+  const lx = -hw + 46;
+  const lw = plateX - lx - 38;
+  drawMicroTelemetryCluster(
+    ctx,
+    lx,
+    -hh + 42,
+    ["KARLAN // WOODCUT", `ELEV +${4100 + node.index * 45}M`],
+    palette.accent2,
+    palette.muted,
+    "left"
+  );
+
+  const cjk = isCjkDominant(node.text);
+  const baseFontSize = ARK_TYPE_SCALE.T2 * 0.88;
+  const font = buildArkFont(
+    cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
+    baseFontSize,
+    fontWeightPrimary
+  );
+  const lineH = ARK_TYPE_SCALE.T2 * 1.2;
+  const { bottomY } = drawFlagshipWrappedHeadline(
+    rc,
+    style,
+    font,
+    hero,
+    lx,
+    lw,
+    baseFontSize,
+    lineH,
+    1.36,
+    (len, effLineH) => -((len - 1) * effLineH) * 0.5 - 6,
+    undefined,
+    "left",
+    node.h * 0.48
+  );
+
+  if (node.translation) {
+    drawStyleNativeBilingualLockup(
+      ctx,
+      style,
+      node.translation,
+      lx,
+      Math.min(hh - 46, bottomY + 18),
+      lw,
+      "left",
+      node.index
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 10. VICTORIA_OPERA_STAGE (VIC-09 Brass Opera & Velvet Proscenium Flagship)
+// ---------------------------------------------------------------------------
+
+function renderVictoriaOperaStage(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
+  const { ctx, node, lifecycle, palette, audio, t60 } = rc;
+  const hw = node.w * 0.5;
+  const hh = node.h * 0.5;
+  const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
+  const hero = getHeroWord(rc);
+  const { fontWeightPrimary } = resolveStyleTypographyParams(style);
+
+  // Velvet burgundy proscenium double-brass frame
+  ctx.fillStyle = hexToRgba(palette.surface, 0.9);
+  ctx.fillRect(-hw + 16, -hh + 16, node.w - 32, node.h - 32);
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.72);
+  ctx.lineWidth = 2.0;
+  ctx.strokeRect(-hw + 16, -hh + 16, node.w - 32, node.h - 32);
+  ctx.strokeStyle = hexToRgba(palette.accent2, 0.5);
+  ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
+  ctx.strokeRect(-hw + 26, -hh + 26, node.w - 52, node.h - 52);
+
+  // Left octagonal brass opera medallion aperture
+  const plateW = node.w * 0.31;
+  const plateH = node.h - 84;
+  const plateX = -hw + 40;
+  drawApertureMediaPlate(rc, style, plateX, -hh + 42, plateW, plateH);
+
+  // Right gilded stage headline + brass clockwork escapement arc
+  const rx = plateX + plateW + 46;
+  const rw = hw - rx - 42;
+  ctx.save();
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.24);
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(rx + rw * 0.5, 0, Math.min(rw * 0.44, node.h * 0.4), -0.4, Math.PI + 0.4);
+  ctx.stroke();
+  ctx.restore();
+
+  drawMicroTelemetryCluster(
+    ctx,
+    rx,
+    -hh + 40,
+    ["LONDINIUM // OPERA", `ACT.${String(node.index + 1).padStart(2, "0")}`],
+    palette.accent,
+    palette.muted,
+    "left"
+  );
+
+  const cjk = isCjkDominant(node.text);
+  const baseFontSize = ARK_TYPE_SCALE.T2 * 0.88;
+  const font = buildArkFont(
+    cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
+    baseFontSize,
+    fontWeightPrimary,
+    !cjk && style.fontItalicHero
+  );
+  const lineH = ARK_TYPE_SCALE.T2 * 1.2;
+  const { bottomY } = drawFlagshipWrappedHeadline(
+    rc,
+    style,
+    font,
+    hero,
+    rx,
+    rw,
+    baseFontSize,
+    lineH,
+    1.36,
+    (len, effLineH) => -((len - 1) * effLineH) * 0.5 - 12,
+    undefined,
+    "left",
+    node.h * 0.46
+  );
+
+  if (node.translation) {
+    drawStyleNativeBilingualLockup(
+      ctx,
+      style,
+      node.translation,
+      rx,
+      Math.min(hh - 64, bottomY + 18),
+      rw,
+      "left",
+      node.index
+    );
+  }
+
+  // Bottom-right harmonic Lissajous escapement scope + brass progress bar
+  drawLissajousScope(
+    ctx,
+    hw - 78,
+    hh - 66,
+    34,
+    20,
+    t60,
+    audio.energy,
+    palette.muted,
+    palette.accent
+  );
+  ctx.fillStyle = palette.accent;
+  ctx.fillRect(rx, hh - 42, Math.max(0, rw - 92) * rev, 3);
+}
+
+// ---------------------------------------------------------------------------
+// 11. SAMI_AURORA_MONOLITH (SAM-10 Nordic Boreal Aurora Woodcut Flagship)
+// ---------------------------------------------------------------------------
+
+function renderSamiAuroraMonolith(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
+  const { ctx, node, lifecycle, palette, audio, t60 } = rc;
+  const hw = node.w * 0.5;
+  const hh = node.h * 0.5;
+  const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
+  const hero = getHeroWord(rc);
+  const { fontWeightPrimary } = resolveStyleTypographyParams(style);
+
+  // Sweeping twin emerald & violet boreal aurora ribbons across upper sky
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(-hw, -hh, node.w, node.h);
+  ctx.clip();
+  for (let band = 0; band < 2; band += 1) {
+    ctx.strokeStyle = hexToRgba(band === 0 ? palette.accent : palette.accent2, 0.34);
+    ctx.lineWidth = band === 0 ? 4.2 : 2.4;
+    ctx.beginPath();
+    for (let i = 0; i <= 36; i += 1) {
+      const u = i / 36;
+      const gx = -hw + 20 + u * (node.w - 40);
+      const gy =
+        -hh +
+        56 +
+        band * 24 +
+        Math.sin(u * Math.PI * 2.5 + t60 * 0.8 + band) * (18 + audio.bass * 14);
+      if (i === 0) ctx.moveTo(gx, gy);
+      else ctx.lineTo(gx, gy);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Right Nordic rune lozenge media aperture
+  const plateW = node.w * 0.28;
+  const plateH = node.h - 84;
+  const plateX = hw - plateW - 32;
+  drawApertureMediaPlate(rc, style, plateX, -hh + 42, plateW, plateH);
+
+  // Left frosted arctic text column + woodcut diagonal hatch rail
+  const lx = -hw + 40;
+  const lw = plateX - lx - 44;
+  drawDiagonalHatchBand(ctx, lx, hh - 46, lw * 0.65, 10, hexToRgba(palette.accent2, 0.36), 10, 1.1);
+  drawMicroTelemetryCluster(
+    ctx,
+    lx,
+    -hh + 26,
+    ["SAMI // BOREAL", `FOLD ${String(node.index + 1).padStart(2, "0")}`],
+    palette.accent,
+    palette.muted,
+    "left"
+  );
+
+  const cjk = isCjkDominant(node.text);
+  const baseFontSize = ARK_TYPE_SCALE.T2 * 0.88;
+  const font = buildArkFont(
+    cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
+    baseFontSize,
+    fontWeightPrimary
+  );
+  const lineH = ARK_TYPE_SCALE.T2 * 1.2;
+  const { bottomY } = drawFlagshipWrappedHeadline(
+    rc,
+    style,
+    font,
+    hero,
+    lx,
+    lw,
+    baseFontSize,
+    lineH,
+    1.36,
+    (len, effLineH) => -((len - 1) * effLineH) * 0.5 - 6,
+    undefined,
+    "left",
+    node.h * 0.48
+  );
+
+  if (node.translation) {
+    drawStyleNativeBilingualLockup(
+      ctx,
+      style,
+      node.translation,
+      lx,
+      Math.min(hh - 62, bottomY + 18),
+      lw,
+      "left",
+      node.index
+    );
+  }
+  ctx.fillStyle = palette.accent;
+  ctx.fillRect(lx, hh - 30, lw * rev, 3);
+}
+
+// ---------------------------------------------------------------------------
+// 12. KAZIMIERZ_ARENA_DECK (KZM-11 Neon Knight Broadcast Arena Flagship)
+// ---------------------------------------------------------------------------
+
+function renderKazimierzArenaDeck(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
+  const { ctx, node, lifecycle, palette, audio, t60 } = rc;
+  const hw = node.w * 0.5;
+  const hh = node.h * 0.5;
+  const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
+  const hero = getHeroWord(rc);
+  const { fontWeightPrimary } = resolveStyleTypographyParams(style);
+
+  // Dual gold & neon magenta arena broadcast rails top & bottom
+  ctx.fillStyle = hexToRgba(palette.surface, 0.9);
+  ctx.fillRect(-hw + 16, -hh + 18, node.w - 32, node.h - 36);
+  ctx.fillStyle = palette.accent;
+  ctx.fillRect(-hw + 16, -hh + 18, node.w - 32, 6);
+  ctx.fillStyle = palette.accent2;
+  ctx.fillRect(-hw + 16, hh - 24, node.w - 32, 6);
+
+  // Right 3-strip action collage reel
+  const stripW = node.w * 0.3;
+  const stripH = node.h - 86;
+  const stripX = hw - stripW - 34;
+  drawCollageStripMediaPlate(rc, style, stripX, -hh + 42, stripW, stripH, rev, 3);
+
+  // Left broadcast headline deck + diagonal hatch strip + 12-ch arena pulse meter
+  const lx = -hw + 38;
+  const lw = stripX - lx - 40;
+  drawDiagonalHatchBand(ctx, lx, -hh + 36, lw, 10, hexToRgba(palette.accent2, 0.35), 10, 1.2);
+  drawMicroTelemetryCluster(
+    ctx,
+    lx,
+    -hh + 54,
+    ["KAZIMIERZ // ARENA", `MATCH ${String(node.index + 1).padStart(2, "0")}`],
+    palette.accent,
+    palette.muted,
+    "left"
+  );
+
+  const cjk = isCjkDominant(node.text);
+  const baseFontSize = ARK_TYPE_SCALE.T2 * 0.88;
+  const font = buildArkFont(
+    cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
+    baseFontSize,
+    fontWeightPrimary,
+    !cjk && style.fontItalicHero
+  );
+  const lineH = ARK_TYPE_SCALE.T2 * 1.18;
+  const { bottomY } = drawFlagshipWrappedHeadline(
+    rc,
+    style,
+    font,
+    hero,
+    lx,
+    lw,
+    baseFontSize,
+    lineH,
+    1.34,
+    (len, effLineH) => -((len - 1) * effLineH) * 0.5 - 6,
+    undefined,
+    "left",
+    node.h * 0.46
+  );
+
+  if (node.translation) {
+    drawStyleNativeBilingualLockup(
+      ctx,
+      style,
+      node.translation,
+      lx,
+      Math.min(hh - 74, bottomY + 18),
+      lw,
+      "left",
+      node.index
+    );
+  }
+
+  for (let i = 0; i < 12; i += 1) {
+    const v = audio.bars32[i * 2] ?? 0.1;
+    const bh = clamp(5 + v * 24, 5, 28);
+    ctx.fillStyle = i % 3 === 0 ? palette.accent2 : palette.accent;
+    ctx.fillRect(lx + i * 16, hh - 34 - bh, 11, bh);
+  }
+  drawLissajousScope(
+    ctx,
+    stripX - 66,
+    hh - 54,
+    28,
+    16,
+    t60,
+    audio.energy,
+    palette.muted,
+    palette.accent2
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Flagship Dispatcher & Macro LOD
 // ---------------------------------------------------------------------------
 
@@ -1166,7 +1773,7 @@ export function renderFlagshipPrototype(
   rc: ArkPrototypeRenderContext,
   style: ArkArtStyleSpec
 ): boolean {
-  switch (rc.node.prototype) {
+  switch (rc.node.prototype as string) {
     case "PRTS_TACTICAL_VIEWPORT":
       renderPrtsTacticalViewport(rc, style);
       return true;
@@ -1191,6 +1798,18 @@ export function renderFlagshipPrototype(
     case "AEGIR_ABYSSAL_CHART":
       renderAegirAbyssalChart(rc, style);
       return true;
+    case "KJERAG_GLACIER_PLATE":
+      renderKjeragGlacierPlate(rc, style);
+      return true;
+    case "VICTORIA_OPERA_STAGE":
+      renderVictoriaOperaStage(rc, style);
+      return true;
+    case "SAMI_AURORA_MONOLITH":
+      renderSamiAuroraMonolith(rc, style);
+      return true;
+    case "KAZIMIERZ_ARENA_DECK":
+      renderKazimierzArenaDeck(rc, style);
+      return true;
     default:
       return false;
   }
@@ -1202,6 +1821,7 @@ export function renderFlagshipLod(rc: ArkPrototypeRenderContext, style: ArkArtSt
   const hh = node.h * 0.5;
   const isActive = lifecycle.phase === "active";
   const isDone = lifecycle.phase === "post-departure";
+  const frameKind: string = style.frameKind;
 
   ctx.globalAlpha = isActive ? 0.96 : isDone ? 0.68 : 0.24;
 
@@ -1212,8 +1832,7 @@ export function renderFlagshipLod(rc: ArkPrototypeRenderContext, style: ArkArtSt
       : hexToRgba(palette.muted, 0.5);
   const secondaryBar = hexToRgba(palette.muted, 0.52);
 
-  if (style.frameKind === "laterano-liturgical") {
-    // Centered triptych silhouette
+  if (frameKind === "laterano-liturgical") {
     const wingW = node.w * 0.14;
     ctx.strokeStyle = primaryBar;
     ctx.lineWidth = 2;
@@ -1223,8 +1842,7 @@ export function renderFlagshipLod(rc: ArkPrototypeRenderContext, style: ArkArtSt
     ctx.fillRect(-node.w * 0.24, -22, node.w * 0.48, 28);
     ctx.fillStyle = secondaryBar;
     ctx.fillRect(-node.w * 0.16, 18, node.w * 0.32, 10);
-  } else if (style.frameKind === "siracusa-noir") {
-    // Borderless diagonal slash + right contact strip
+  } else if (frameKind === "siracusa-noir") {
     ctx.strokeStyle = palette.accent;
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -1233,14 +1851,20 @@ export function renderFlagshipLod(rc: ArkPrototypeRenderContext, style: ArkArtSt
     ctx.stroke();
     ctx.fillStyle = primaryBar;
     ctx.fillRect(-hw + 32, -20, node.w * 0.52, 26);
-  } else if (style.frameKind === "endfield-industrial") {
-    // Top banner + heavy bottom slab
+  } else if (frameKind === "endfield-industrial" || frameKind === "kazimierz-arena") {
     ctx.fillStyle = hexToRgba(palette.accent, isActive ? 0.3 : 0.14);
     ctx.fillRect(-hw + 24, -hh + 24, node.w - 48, node.h * 0.36);
     ctx.fillStyle = primaryBar;
     ctx.fillRect(-hw + 24, 24, node.w - 48, 36);
+  } else if (frameKind === "kjerag-glacier" || frameKind === "sami-aurora") {
+    ctx.strokeStyle = primaryBar;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-hw + 20, -hh + 24, node.w - 40, node.h - 48);
+    ctx.fillStyle = primaryBar;
+    ctx.fillRect(-hw + 36, -24, node.w * 0.5, 28);
+    ctx.fillStyle = secondaryBar;
+    ctx.fillRect(-hw + 36, 16, node.w * 0.34, 10);
   } else {
-    // Style-aware compact thumbnail + editorial bar
     drawChamferRect(ctx, hw - node.w * 0.3 - 20, -hh + 24, node.w * 0.28, node.h - 48, {
       chamfers: style.hudMode === "editorial" ? [0, 0, 0, 0] : [16, 0, 16, 0],
       fill: hexToRgba(palette.accent, isActive ? 0.25 : 0.1),

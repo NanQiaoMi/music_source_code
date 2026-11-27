@@ -13,7 +13,7 @@
 
 import type { ArkAudioFrame } from "./arknightsAudio";
 import type { ArkNodeLifecycle } from "./arknightsCamera";
-import { drawRegistrationCross } from "./arknightsGraphics";
+import { drawCornerBrackets, drawCropMarks, drawRegistrationCross } from "./arknightsGraphics";
 import { drawArchitecturalStyleArtwork } from "./arknightsStyleArtwork";
 import type { ArkCanvasNode } from "./arknightsPlanner";
 import {
@@ -500,6 +500,7 @@ export function computeKineticLineSegmentBounds(
     letterSpacingEm,
   } = resolveStyleTypographyParams(style);
   const effectiveBaseTrack = style.id === 1 ? Math.max(0.1, letterSpacingEm) : letterSpacingEm;
+  const isPillHeroStyle = style.id === 3 || style.id === 5 || style.id === 11;
 
   const raw = options.segments.map((seg) => {
     const segPx = options.baseFontSize * (seg.isHero ? heroScale : 1);
@@ -515,6 +516,7 @@ export function computeKineticLineSegmentBounds(
       !cjk && style.fontItalicHero
     );
     const w = measureTrackedText(ctx, cache, font, seg.text, segTrack, segPx);
+    const heroPadX = seg.isHero && isPillHeroStyle ? 6 : 0;
     return {
       text: seg.text,
       isHero: seg.isHero,
@@ -523,46 +525,103 @@ export function computeKineticLineSegmentBounds(
       segPx,
       segTrack,
       rawW: w,
+      heroPadX,
     };
   });
 
-  const interSegGap =
-    Math.abs(effectiveBaseTrack) > 0.015 ? effectiveBaseTrack * options.baseFontSize : 0;
+  // Never allow negative inter-segment gap (e.g. PRTS-01 negative letterSpacingEm)
+  const interSegGap = Math.max(
+    0,
+    Math.abs(effectiveBaseTrack) > 0.015 ? effectiveBaseTrack * options.baseFontSize : 0
+  );
   const rawTotalW =
-    raw.reduce((acc, s) => acc + s.rawW, 0) + Math.max(0, raw.length - 1) * interSegGap;
-  const fitScale = rawTotalW > options.maxWidth ? options.maxWidth / Math.max(1, rawTotalW) : 1;
-  const totalWidth = rawTotalW * fitScale;
+    raw.reduce((acc, s) => acc + s.rawW + s.heroPadX * 2, 0) +
+    Math.max(0, raw.length - 1) * interSegGap;
+  let fitScale = rawTotalW > options.maxWidth ? options.maxWidth / Math.max(1, rawTotalW) : 1;
+
+  let measured = raw.map((seg) => ({
+    ...seg,
+    scaledPx: seg.segPx * fitScale,
+    scaledFont: seg.font,
+    scaledW: seg.rawW * fitScale,
+    scaledPad: seg.heroPadX * fitScale,
+  }));
+
+  if (fitScale < 0.99) {
+    // Pass 1 re-measure with actual scaled fonts (font rendering isn't strictly linear at small sizes)
+    measured = raw.map((seg) => {
+      const scaledPx = seg.segPx * fitScale;
+      const scaledFont = buildArkFont(
+        cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
+        scaledPx,
+        seg.isHero ? heroWeight : baseWeight,
+        !cjk && style.fontItalicHero
+      );
+      const scaledW = measureTrackedText(ctx, cache, scaledFont, seg.text, seg.segTrack, scaledPx);
+      return {
+        ...seg,
+        scaledPx,
+        scaledFont,
+        scaledW,
+        scaledPad: seg.heroPadX * fitScale,
+      };
+    });
+
+    const actualTotal =
+      measured.reduce((acc, s) => acc + s.scaledW + s.scaledPad * 2, 0) +
+      Math.max(0, measured.length - 1) * interSegGap * fitScale;
+
+    // Pass 2 verified shrink if actual re-measured total exceeds maxWidth
+    if (actualTotal > options.maxWidth) {
+      const shrink2 = (options.maxWidth / Math.max(1, actualTotal)) * 0.995;
+      fitScale *= shrink2;
+      measured = raw.map((seg) => {
+        const scaledPx = seg.segPx * fitScale;
+        const scaledFont = buildArkFont(
+          cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
+          scaledPx,
+          seg.isHero ? heroWeight : baseWeight,
+          !cjk && style.fontItalicHero
+        );
+        const scaledW = measureTrackedText(
+          ctx,
+          cache,
+          scaledFont,
+          seg.text,
+          seg.segTrack,
+          scaledPx
+        );
+        return {
+          ...seg,
+          scaledPx,
+          scaledFont,
+          scaledW,
+          scaledPad: seg.heroPadX * fitScale,
+        };
+      });
+    }
+  }
+
+  const totalWidth =
+    measured.reduce((acc, s) => acc + s.scaledW + s.scaledPad * 2, 0) +
+    Math.max(0, measured.length - 1) * interSegGap * fitScale;
   const startX = options.align === "center" ? options.x - totalWidth * 0.5 : options.x;
 
   let cursorX = startX;
-  const segments: KineticLineSegmentBound[] = raw.map((seg, i) => {
-    const width = seg.rawW * fitScale;
-    const scaledPx = seg.segPx * fitScale;
-    const font =
-      fitScale < 0.99
-        ? buildArkFont(
-            cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
-            scaledPx,
-            seg.isHero ? heroWeight : baseWeight,
-            !cjk && style.fontItalicHero
-          )
-        : seg.font;
+  const segments: KineticLineSegmentBound[] = measured.map((seg, i) => {
+    cursorX += seg.scaledPad;
     const bound: KineticLineSegmentBound = {
       text: seg.text,
       isHero: seg.isHero,
       progress: seg.progress,
-      font,
+      font: seg.scaledFont,
       segPx: seg.segPx,
       segTrack: seg.segTrack,
       x: cursorX,
-      width,
-      scaledPx,
+      width: seg.scaledW,
+      scaledPx: seg.scaledPx,
     };
-    if (i < raw.length - 1) {
-      cursorX += width + interSegGap * fitScale;
-    } else {
-      cursorX += width;
-    }
+    cursorX += seg.scaledW + seg.scaledPad + (i < measured.length - 1 ? interSegGap * fitScale : 0);
     return bound;
   });
 
@@ -748,30 +807,58 @@ export function drawWordUnitKineticLine(
     ctx.save();
     ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.45, p);
 
-    // PRTS-01 (0): 12fps cipher decode lock + blinking terminal cursor
+    // PRTS-01 (0): 12fps cipher decode lock in anchored per-grapheme slots + blinking cursor
     if (style.id === 0) {
       const dy = reducedMotion ? 0 : (1 - eased) * 14;
-      const displayTxt =
-        p < 0.88 && !reducedMotion
-          ? decodeArkStreamText(
-              segmentLyricFilmGraphemes(seg.text),
-              p,
-              node.seed + i * 17,
-              stepIdx
-            ) || seg.text
-          : seg.text;
-      drawSeparatedKineticText(
-        ctx,
-        measureCache,
-        palette,
-        drawFont,
-        displayTxt,
-        cursorX,
-        options.y + dy,
-        segTrack,
-        scaledPx,
-        seg.isHero ? palette.accent : palette.ink
-      );
+      const fillCol = seg.isHero ? palette.accent : palette.ink;
+      if (p < 0.88 && !reducedMotion) {
+        const origGraphemes = segmentLyricFilmGraphemes(seg.text);
+        const decodedStr = decodeArkStreamText(origGraphemes, p, node.seed + i * 17, stepIdx);
+        const decGraphemes = segmentLyricFilmGraphemes(decodedStr || seg.text);
+        const trackPx = Math.abs(segTrack) > 0.015 ? segTrack * scaledPx : 0;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cursorX - 2, options.y - scaledPx * 0.9, segW + 4, scaledPx * 1.8);
+        ctx.clip();
+        let gx = cursorX;
+        const gWidths = origGraphemes.map((og) => measureCached(ctx, measureCache, drawFont, og));
+        const rawSlotSum =
+          gWidths.reduce((s, w) => s + w, 0) + Math.max(0, origGraphemes.length - 1) * trackPx;
+        const slotScale = rawSlotSum > 0 ? segW / rawSlotSum : 1;
+        for (let gi = 0; gi < decGraphemes.length; gi += 1) {
+          const slotW = (gWidths[gi] ?? scaledPx * 0.6) * slotScale;
+          const ch = decGraphemes[gi] ?? "";
+          if (ch) {
+            drawSeparatedKineticText(
+              ctx,
+              measureCache,
+              palette,
+              drawFont,
+              ch,
+              gx,
+              options.y + dy,
+              0,
+              scaledPx,
+              fillCol
+            );
+          }
+          gx += slotW + trackPx * slotScale;
+        }
+        ctx.restore();
+      } else {
+        drawSeparatedKineticText(
+          ctx,
+          measureCache,
+          palette,
+          drawFont,
+          seg.text,
+          cursorX,
+          options.y + dy,
+          segTrack,
+          scaledPx,
+          fillCol
+        );
+      }
       if (p > 0.04 && p < 0.96 && !reducedMotion && Math.floor(t60 * 6) % 2 === 0) {
         ctx.fillStyle = palette.accent;
         ctx.fillRect(
@@ -809,11 +896,16 @@ export function drawWordUnitKineticLine(
         );
       }
     }
-    // EF-04 (3): Brutalist electric-volt (#FFE600) offset slap + hard stamp lock
+    // EF-04 (3): Brutalist electric-volt (#FFE600) offset slap + hard stamp lock (per-slot clipped)
     else if (style.id === 3) {
       const hardSnap = smoothstep(0, 0.52, p);
       const slapX = reducedMotion ? 0 : (1 - hardSnap) * 16;
       const slapY = reducedMotion ? 0 : (1 - hardSnap) * -8;
+      const slotPad = layout.segments.length > 1 ? 6 : 24;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(cursorX - slotPad, options.y - scaledPx, segW + slotPad * 2, scaledPx * 2);
+      ctx.clip();
       if (seg.isHero) {
         const boxH = scaledPx * 1.1;
         ctx.fillStyle = "#FFE600";
@@ -864,16 +956,18 @@ export function drawWordUnitKineticLine(
           palette.ink
         );
       }
+      ctx.restore();
     }
-    // SRC-04 (4): Crisp horizontal razor split-recombine reveal + subtle drop-cap cue
+    // SRC-04 (4): Crisp horizontal razor split-recombine reveal + subtle drop-cap cue (per-slot clipped)
     else if (style.id === 4) {
       const splitOffset = reducedMotion ? 0 : (1 - eased) * 18;
       const halfH = scaledPx * 0.78;
       const fillCol = seg.isHero ? palette.accent : palette.ink;
+      const slotPad = layout.segments.length > 1 ? 4 : 24;
 
       ctx.save();
       ctx.beginPath();
-      ctx.rect(cursorX - 24, options.y - halfH, segW + 48, halfH);
+      ctx.rect(cursorX - slotPad, options.y - halfH, segW + slotPad * 2, halfH);
       ctx.clip();
       drawSeparatedKineticText(
         ctx,
@@ -891,7 +985,7 @@ export function drawWordUnitKineticLine(
 
       ctx.save();
       ctx.beginPath();
-      ctx.rect(cursorX - 24, options.y, segW + 48, halfH);
+      ctx.rect(cursorX - slotPad, options.y, segW + slotPad * 2, halfH);
       ctx.clip();
       drawSeparatedKineticText(
         ctx,
@@ -1101,10 +1195,15 @@ export function drawWordUnitKineticLine(
         }
       );
     }
-    // KZM-11 (11): Knight-lance dash slap + dual neon amber/magenta velocity bars on hero
+    // KZM-11 (11): Knight-lance dash slap + dual neon amber/magenta velocity bars on hero (per-slot clipped)
     else if (style.id === 11) {
       const hardSnap = smoothstep(0, 0.5, p);
       const dashX = reducedMotion ? 0 : (1 - hardSnap) * -22;
+      const slotPad = layout.segments.length > 1 ? 6 : 24;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(cursorX - slotPad, options.y - scaledPx, segW + slotPad * 2, scaledPx * 2);
+      ctx.clip();
       if (seg.isHero && p > 0.25) {
         ctx.fillStyle = hexToRgba(palette.accent2, 0.3);
         ctx.fillRect(cursorX - 6 + dashX, options.y - scaledPx * 0.48, segW + 12, scaledPx * 0.96);
@@ -1123,6 +1222,7 @@ export function drawWordUnitKineticLine(
         scaledPx,
         seg.isHero ? palette.accent : palette.ink
       );
+      ctx.restore();
     }
     // AEG-07 (7): Sonar wavefront sweep passing across characters (cyan edge flash settling to crisp ink)
     else {
@@ -1633,9 +1733,54 @@ function drawPlateContent(
   drawArchitecturalStyleArtwork(ctx, x, y, w, h, style, node.seed, audio, t60);
 }
 
+function drawCornerGoldStar(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  color: string
+): void {
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i += 1) {
+    const a = (i / 8) * Math.PI * 2;
+    const rad = i % 2 === 0 ? r : r * 0.34;
+    const px = cx + Math.cos(a) * rad;
+    const py = cy + Math.sin(a) * rad;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawTiltedMaskingTape(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  angleRad: number,
+  w = 34,
+  h = 10
+): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angleRad);
+  ctx.fillStyle = "rgba(36, 26, 18, 0.16)";
+  ctx.fillRect(-w * 0.5 + 2, -h * 0.5 + 2, w, h);
+  ctx.fillStyle = "rgba(235, 224, 198, 0.78)";
+  ctx.fillRect(-w * 0.5, -h * 0.5, w, h);
+  ctx.strokeStyle = "rgba(120, 102, 78, 0.28)";
+  ctx.lineWidth = 0.6;
+  ctx.strokeRect(-w * 0.5, -h * 0.5, w, h);
+  ctx.restore();
+}
+
 /**
  * Draw cover plate or architectural artwork clipped inside the style's signature aperture geometry
- * (supports Babel ±2° photo tilt, Yan moon-gate ice-crackle mullions, Aegir rivets, etc.).
+ * (supports Babel 45° masking tape, Siracusa 35mm counter, Laterano gilded corner stars,
+ * Aegir riveted bezel, PRTS/Endfield/Kazimierz corner precision brackets & crop marks).
  */
 export function drawApertureMediaPlate(
   rc: ArkPrototypeRenderContext,
@@ -1646,16 +1791,17 @@ export function drawApertureMediaPlate(
   h: number
 ): void {
   const { ctx } = rc;
+  const frameKind: string = style.frameKind;
   ctx.save();
 
-  if (style.frameKind === "babel-folio") {
-    // Physical ±2° tilted cotton-paper photo mount with corner tape
+  if (frameKind === "babel-folio") {
+    // Physical ±2° tilted cotton-paper photo mount with soft shadow
     const cx = x + w * 0.5;
     const cy = y + h * 0.5;
     ctx.translate(cx, cy);
     ctx.rotate(rc.node.index % 2 === 0 ? -0.032 : 0.028);
     ctx.translate(-cx, -cy);
-    ctx.fillStyle = hexToRgba(style.ink, 0.14);
+    ctx.fillStyle = "rgba(36, 26, 18, 0.16)";
     ctx.fillRect(x + 8, y + 10, w, h);
   }
 
@@ -1665,7 +1811,7 @@ export function drawApertureMediaPlate(
   drawPlateContent(ctx, x, y, w, h, style, rc);
 
   // Yan Moon-Gate ice-crackle mullion overlay
-  if (style.frameKind === "yan-cartography") {
+  if (frameKind === "yan-cartography") {
     ctx.strokeStyle = hexToRgba(style.ink, 0.35);
     ctx.lineWidth = 1.2;
     ctx.beginPath();
@@ -1683,24 +1829,59 @@ export function drawApertureMediaPlate(
   ctx.lineWidth = ARK_LINE_WIDTHS.rule * 1.4;
   ctx.stroke();
 
-  if (style.frameKind === "apollo-orbital") {
+  if (frameKind === "apollo-orbital") {
     drawRegistrationCross(ctx, x + w * 0.5, y + h * 0.5, 16, 5, hexToRgba(style.accent, 0.7), 1.1);
-  } else if (style.frameKind === "aegir-abyssal") {
+  } else if (frameKind === "aegir-abyssal") {
+    // Double riveted bathyscaphe bezel
     const cx = x + w * 0.5;
     const cy = y + h * 0.5;
     const r = Math.min(w, h) * 0.48;
+    ctx.strokeStyle = hexToRgba(style.accent2, 0.58);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 5, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.fillStyle = style.accent2;
     for (let k = 0; k < 8; k += 1) {
       const a = (k / 8) * Math.PI * 2;
       ctx.beginPath();
-      ctx.arc(cx + Math.cos(a) * (r + 6), cy + Math.sin(a) * (r + 6), 2.2, 0, Math.PI * 2);
+      ctx.arc(cx + Math.cos(a) * (r + 5), cy + Math.sin(a) * (r + 5), 2.3, 0, Math.PI * 2);
       ctx.fill();
     }
-  } else if (style.frameKind === "babel-folio") {
-    // Corner archival tape strips
-    ctx.fillStyle = hexToRgba(style.accent, 0.55);
-    ctx.fillRect(x - 6, y + 10, 26, 8);
-    ctx.fillRect(x + w - 20, y + h - 18, 26, 8);
+  } else if (frameKind === "babel-folio") {
+    // Translucent 45° masking tape strips with soft shadow
+    drawTiltedMaskingTape(ctx, x + 8, y + 6, -0.78);
+    drawTiltedMaskingTape(ctx, x + w - 8, y + h - 6, -0.78);
+  } else if (frameKind === "laterano-liturgical") {
+    // Gilded corner stars flanking the Gothic lancet
+    drawCornerGoldStar(ctx, x + 10, y + h - 10, 5.5, style.accent);
+    drawCornerGoldStar(ctx, x + w - 10, y + h - 10, 5.5, style.accent);
+    drawCornerGoldStar(ctx, x + w * 0.5, y - 6, 5.5, style.accent);
+  } else if (
+    frameKind === "prts-tactical" ||
+    frameKind === "endfield-industrial" ||
+    frameKind === "kazimierz-arena"
+  ) {
+    drawCornerBrackets(ctx, x - 5, y - 5, w + 10, h + 10, 14, hexToRgba(style.accent, 0.78), 1.3);
+    drawCropMarks(ctx, x, y, w, h, 4, 9, hexToRgba(style.muted, 0.55), 0.9);
+  } else if (frameKind === "siracusa-noir") {
+    ctx.fillStyle = hexToRgba(style.accent, 0.88);
+    ctx.font = buildArkFont("MONO_DATA", 9.5, 700);
+    ctx.textAlign = "right";
+    ctx.textBaseline = "top";
+    ctx.fillText(`35MM · ${20 + (rc.node.index % 16)}A`, x + w - 6, y + 6);
+  } else if (frameKind === "victoria-brass") {
+    ctx.fillStyle = style.accent;
+    for (const [sx, sy] of [
+      [x + 6, y + 6],
+      [x + w - 6, y + 6],
+      [x + 6, y + h - 6],
+      [x + w - 6, y + h - 6],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   ctx.restore();
@@ -1722,6 +1903,7 @@ export function drawCollageStripMediaPlate(
   const { ctx } = rc;
   const slotW = w / strips;
   const gap = 5;
+  const frameKind: string = style.frameKind;
 
   for (let i = 0; i < strips; i += 1) {
     const localP = smoothstep(i * 0.1, Math.min(1, i * 0.1 + 0.65), revealProgress);
@@ -1740,6 +1922,22 @@ export function drawCollageStripMediaPlate(
     ctx.strokeStyle = hexToRgba(i === 0 ? style.accent : style.ink, 0.45);
     ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
     ctx.strokeRect(sx, y + offsetY, sw, h);
+  }
+
+  if (frameKind === "siracusa-noir") {
+    ctx.save();
+    ctx.fillStyle = hexToRgba(style.accent, 0.9);
+    ctx.font = buildArkFont("MONO_DATA", 9.5, 700);
+    ctx.textAlign = "right";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(`35MM · ${20 + (rc.node.index % 16)}A`, x + w - 8, y + h + 14);
+    ctx.restore();
+  } else if (
+    frameKind === "prts-tactical" ||
+    frameKind === "endfield-industrial" ||
+    frameKind === "kazimierz-arena"
+  ) {
+    drawCornerBrackets(ctx, x - 6, y - 6, w + 12, h + 12, 14, hexToRgba(style.accent, 0.72), 1.2);
   }
 }
 

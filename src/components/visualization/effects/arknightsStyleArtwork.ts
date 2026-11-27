@@ -1208,6 +1208,23 @@ export function renderCameraAnchoredFarPlane(
   const farArch: string = style.farArchitecture;
   switch (farArch) {
     case "octahedron": {
+      // PRTS-01: Megastructure command grid + rotating 3D Originium octahedra
+      const gridStep = 950;
+      const gx0 = Math.floor((cam.x - 2800) / gridStep) * gridStep;
+      const gy0 = Math.floor((cam.y - 1900) / gridStep) * gridStep;
+      ctx.strokeStyle = hexToRgba(style.muted, 0.09);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (let x = gx0; x <= cam.x + 2800; x += gridStep) {
+        ctx.moveTo(x, cam.y - 1900);
+        ctx.lineTo(x, cam.y + 1900);
+      }
+      for (let y = gy0; y <= cam.y + 1900; y += gridStep) {
+        ctx.moveTo(cam.x - 2800, y);
+        ctx.lineTo(cam.x + 2800, y);
+      }
+      ctx.stroke();
+
       const wire = hexToRgba(style.muted, 0.28);
       const acc = hexToRgba(style.accent2, 0.34);
       for (let gx = baseCellX - 1; gx <= baseCellX + 1; gx += 1) {
@@ -1245,23 +1262,28 @@ export function renderCameraAnchoredFarPlane(
     }
 
     case "orbital-rings": {
-      // RL-02: Multi-depth starfield + polar deep-space astrolabe + double planetary horizon rim
-      const starCell = 760;
+      // RL-02: 3-tier parallax starfield + polar deep-space astrolabe + double planetary horizon rim
+      const starCell = 720;
       const sx0 = Math.floor(cam.x / starCell);
       const sy0 = Math.floor(cam.y / starCell);
       for (let gx = sx0 - 2; gx <= sx0 + 2; gx += 1) {
         for (let gy = sy0 - 2; gy <= sy0 + 2; gy += 1) {
-          for (let k = 0; k < 5; k += 1) {
+          for (let k = 0; k < 7; k += 1) {
             const h1 = hash2D(gx * 41 + k * 13, gy * 73 + 7);
             const h2 = hash2D(gx * 29 + 11, gy * 53 + k * 19);
             const sx = (gx + h1) * starCell;
             const sy = (gy + h2) * starCell;
-            const isHeroStar = k === 0 && h1 > 0.58;
-            ctx.fillStyle = isHeroStar
-              ? hexToRgba(h2 > 0.5 ? style.accent : style.accent2, 0.45)
-              : hexToRgba(style.ink, 0.24 + h1 * 0.22);
-            const starSize = isHeroStar ? 2.6 : 1.3;
-            ctx.fillRect(sx - starSize * 0.5, sy - starSize * 0.5, starSize, starSize);
+            const tier = k % 3;
+            if (tier === 0 && h1 > 0.56) {
+              ctx.fillStyle = hexToRgba(h2 > 0.5 ? style.accent : style.accent2, 0.5);
+              ctx.fillRect(sx - 1.5, sy - 1.5, 3, 3);
+            } else if (tier === 1) {
+              ctx.fillStyle = hexToRgba(style.ink, 0.28 + h1 * 0.18);
+              ctx.fillRect(sx - 0.9, sy - 0.9, 1.8, 1.8);
+            } else {
+              ctx.fillStyle = hexToRgba(style.muted, 0.22);
+              ctx.fillRect(sx, sy, 1.1, 1.1);
+            }
           }
         }
       }
@@ -1299,7 +1321,7 @@ export function renderCameraAnchoredFarPlane(
         }
       }
       // Double luminous planetary horizon rim
-      ctx.strokeStyle = hexToRgba(style.accent, 0.24);
+      ctx.strokeStyle = hexToRgba(style.accent, 0.26);
       ctx.lineWidth = 3.2;
       ctx.beginPath();
       ctx.arc(cam.x, cam.y + 3780, 3200 * breath, Math.PI * 1.28, Math.PI * 1.72);
@@ -1313,12 +1335,22 @@ export function renderCameraAnchoredFarPlane(
     }
 
     case "redacted-archive": {
-      // BBL-03: Warm light-safe layered archival folio shadow planes + classified bars
+      // BBL-03: Sunlit archival skylight beams (source-over light-safe) + stacked folio columns
+      for (let b = -2; b <= 2; b += 1) {
+        const bx = cam.x + b * 780;
+        ctx.fillStyle = hexToRgba(style.bg, 0.36);
+        ctx.beginPath();
+        ctx.moveTo(bx - 120, cam.y - 1600);
+        ctx.lineTo(bx + 120, cam.y - 1600);
+        ctx.lineTo(bx + 420, cam.y + 1800);
+        ctx.lineTo(bx - 60, cam.y + 1800);
+        ctx.closePath();
+        ctx.fill();
+      }
       for (let gx = baseCellX - 1; gx <= baseCellX + 1; gx += 1) {
         for (let gy = baseCellY - 1; gy <= baseCellY + 1; gy += 1) {
           const cx = gx * tile;
           const cy = gy * tile;
-          // Warm archival paper shadow depth plane (source-over safe)
           ctx.fillStyle = hexToRgba(style.surface, 0.42);
           ctx.fillRect(cx - 520, cy - 320, 1040, 640);
           ctx.strokeStyle = hexToRgba(style.accent, 0.16);
@@ -1342,7 +1374,7 @@ export function renderCameraAnchoredFarPlane(
     }
 
     case "holo-grid": {
-      // Camera-anchored 3D perspective holographic floor plane & tiled pylons
+      // EF-04: 3D perspective floor + gantry truss silhouettes & pulsing beacons
       const horizonY = cam.y - 260;
       const floorBottom = cam.y + 1650;
       const startLineX = Math.floor((cam.x - 3600) / 360) * 360;
@@ -1363,16 +1395,28 @@ export function renderCameraAnchoredFarPlane(
       }
       ctx.stroke();
 
-      ctx.fillStyle = hexToRgba(style.accent, 0.18);
       for (let gx = baseCellX - 1; gx <= baseCellX + 1; gx += 1) {
         const px = gx * tile + 420;
-        ctx.fillRect(px - 14, horizonY - 260 * breath, 28, 260 * breath);
+        const topY = horizonY - 280 * breath;
+        ctx.fillStyle = hexToRgba(style.accent, 0.16);
+        ctx.fillRect(px - 14, topY, 28, 280 * breath);
+        ctx.strokeStyle = hexToRgba(style.accent2, 0.26);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(px - 42, horizonY);
+        ctx.lineTo(px, topY);
+        ctx.lineTo(px + 42, horizonY);
+        ctx.stroke();
+        ctx.fillStyle = hexToRgba(style.danger, 0.45 + beatPulse * 0.35);
+        ctx.beginPath();
+        ctx.arc(px, topY - 12, 6, 0, Math.PI * 2);
+        ctx.fill();
       }
       break;
     }
 
     case "noir-curtain": {
-      // Camera-anchored 45° venetian cinema light shafts & classical colonnade silhouettes
+      // SRC-04: Venetian blind light/shadow shafts + noir spotlight sweep cone
       const span = 3400;
       const startIdx = Math.floor((cam.x - span) / 340);
       const endIdx = Math.ceil((cam.x + span) / 340);
@@ -1387,6 +1431,16 @@ export function renderCameraAnchoredFarPlane(
         ctx.closePath();
         ctx.fill();
       }
+      const spotX = cam.x + Math.sin(t60 * 0.22) * 520;
+      ctx.fillStyle = hexToRgba(style.accent2, 0.035);
+      ctx.beginPath();
+      ctx.moveTo(spotX - 180, cam.y - 1600);
+      ctx.lineTo(spotX + 180, cam.y - 1600);
+      ctx.lineTo(spotX + 740, cam.y + 1600);
+      ctx.lineTo(spotX - 480, cam.y + 1600);
+      ctx.closePath();
+      ctx.fill();
+
       ctx.strokeStyle = hexToRgba(style.accent, 0.28 + beatPulse * 0.16);
       ctx.lineWidth = 3.2;
       ctx.beginPath();
@@ -1397,7 +1451,7 @@ export function renderCameraAnchoredFarPlane(
     }
 
     case "topo-contours": {
-      // Camera-anchored multi-ridge watercolor mountains & terraced hydrological contours
+      // YAN-05: Multi-ridge watercolor mountains + drifting mist gaps + terraced hydrological contours
       for (let layer = 0; layer < 4; layer += 1) {
         const ridgeY = cam.y + (layer - 1.2) * 340;
         ctx.fillStyle = hexToRgba(
@@ -1416,6 +1470,9 @@ export function renderCameraAnchoredFarPlane(
         ctx.lineTo(x1, cam.y + 2200);
         ctx.closePath();
         ctx.fill();
+
+        ctx.fillStyle = hexToRgba(style.bg, 0.26);
+        ctx.fillRect(x0, ridgeY + 95 + Math.sin(t60 * 0.18 + layer) * 28, 6400, 64);
       }
 
       // Tiled concentric elevation hills
@@ -1447,13 +1504,24 @@ export function renderCameraAnchoredFarPlane(
     }
 
     case "stained-glass-cathedral": {
-      // LTR-06: Light-safe translucent stained-glass faceted shards + rose tracery & golden meridian rays
+      // LTR-06: Gothic pointed lancet arches + light-safe jewel rays + rose tracery
       for (let gx = baseCellX - 1; gx <= baseCellX + 1; gx += 1) {
         for (let gy = baseCellY - 1; gy <= baseCellY + 1; gy += 1) {
           if ((gx + gy) % 2 !== 0) continue;
           const cx = (gx + 0.5) * tile;
           const cy = (gy + 0.5) * tile;
           const rad = 640 * breath;
+          // Gothic pointed lancet arch framing each rose
+          ctx.strokeStyle = hexToRgba(style.ink, 0.12);
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.moveTo(cx - rad * 0.9, cy + rad * 1.15);
+          ctx.lineTo(cx - rad * 0.9, cy - rad * 0.15);
+          ctx.quadraticCurveTo(cx - rad * 0.65, cy - rad * 1.05, cx, cy - rad * 1.25);
+          ctx.quadraticCurveTo(cx + rad * 0.65, cy - rad * 1.05, cx + rad * 0.9, cy - rad * 0.15);
+          ctx.lineTo(cx + rad * 0.9, cy + rad * 1.15);
+          ctx.stroke();
+
           // Translucent stained-glass shards (source-over light-safe!)
           for (let s = 0; s < 6; s += 1) {
             const a0 = (s / 6) * Math.PI * 2 + t60 * 0.025;
@@ -1492,7 +1560,18 @@ export function renderCameraAnchoredFarPlane(
     }
 
     case "abyssal-sonar": {
-      // AEG-07: Volumetric descending sunbeam caustics + abyssal mist + deep-sea sonar rings
+      // AEG-07: Trench cliff silhouettes + descending sunbeam caustics + rising bubbles + sonar rings
+      ctx.fillStyle = hexToRgba(style.ink, 0.045);
+      ctx.beginPath();
+      ctx.moveTo(cam.x - 3200, cam.y + 1800);
+      ctx.lineTo(cam.x - 2100, cam.y - 420);
+      ctx.lineTo(cam.x - 1400, cam.y + 720);
+      ctx.lineTo(cam.x + 1500, cam.y + 840);
+      ctx.lineTo(cam.x + 2250, cam.y - 360);
+      ctx.lineTo(cam.x + 3200, cam.y + 1800);
+      ctx.closePath();
+      ctx.fill();
+
       for (let b = -3; b <= 3; b += 1) {
         const bx = cam.x + b * 680 + Math.sin(t60 * 0.22 + b) * 90;
         ctx.fillStyle = hexToRgba(style.accent, 0.032 + (b % 2 === 0 ? 0.014 : 0));
@@ -1508,7 +1587,6 @@ export function renderCameraAnchoredFarPlane(
         for (let gy = baseCellY - 1; gy <= baseCellY + 1; gy += 1) {
           const cx = (gx + 0.5) * tile;
           const cy = (gy + 0.5) * tile;
-          // Glowing abyssal mist pocket
           ctx.fillStyle = hexToRgba(style.accent2, 0.035);
           ctx.beginPath();
           ctx.arc(cx, cy, 420 * breath, 0, Math.PI * 2);
@@ -1521,9 +1599,17 @@ export function renderCameraAnchoredFarPlane(
             ctx.arc(cx, cy, ring * 210 * breath, 0, Math.PI * 2);
             ctx.stroke();
           }
+          // Rising bioluminescent bubbles
+          ctx.strokeStyle = hexToRgba(style.accent, 0.24);
+          ctx.lineWidth = 1.1;
+          for (let bb = 0; bb < 4; bb += 1) {
+            const byOff = ((t60 * 65 + bb * 380 + gy * 210) % 1400) - 700;
+            ctx.beginPath();
+            ctx.arc(cx + (bb - 1.5) * 240, cy - byOff, 8 + bb * 3, 0, Math.PI * 2);
+            ctx.stroke();
+          }
         }
       }
-      // Rotating sonar ping anchored near chorusHub or cam
       const sonarX = Math.abs(cam.x - chorusHub.x) < 2800 ? chorusHub.x : cam.x;
       const sonarY = Math.abs(cam.y - chorusHub.y) < 2800 ? chorusHub.y : cam.y;
       const ang = t60 * 0.42;
@@ -1537,7 +1623,7 @@ export function renderCameraAnchoredFarPlane(
     }
 
     case "glacier-peaks": {
-      // KJR-08: Camera-anchored alpine woodcut glacier ridges + pale winter sun halos (light-safe)
+      // KJR-08: Snowy Karlan mountain ridges + drifting cold mist + pale winter sun halos (light-safe)
       for (let layer = 0; layer < 3; layer += 1) {
         const ridgeY = cam.y + (layer - 0.6) * 420;
         ctx.fillStyle = hexToRgba(layer === 0 ? style.accent : style.ink, 0.045 + layer * 0.02);
@@ -1552,6 +1638,9 @@ export function renderCameraAnchoredFarPlane(
         ctx.lineTo(x1, cam.y + 2200);
         ctx.closePath();
         ctx.fill();
+
+        ctx.fillStyle = hexToRgba(style.bg, 0.34);
+        ctx.fillRect(x0, ridgeY - 30 + Math.cos(t60 * 0.2 + layer) * 24, 6400, 52);
       }
       ctx.strokeStyle = hexToRgba(style.accent, 0.18);
       ctx.lineWidth = 1.6;
@@ -1562,7 +1651,7 @@ export function renderCameraAnchoredFarPlane(
     }
 
     case "clockwork-cathedral": {
-      // VIC-09: Camera-anchored giant brass escapement rings & royal velvet diagonal curtains
+      // VIC-09: Interlocking brass clockwork gears & Gothic velvet arches
       for (let gx = baseCellX - 1; gx <= baseCellX + 1; gx += 1) {
         for (let gy = baseCellY - 1; gy <= baseCellY + 1; gy += 1) {
           if ((gx + gy) % 2 !== 0) continue;
@@ -1599,7 +1688,7 @@ export function renderCameraAnchoredFarPlane(
     }
 
     case "boreal-aurora": {
-      // SAM-10: Camera-anchored sweeping emerald & amethyst aurora curtains
+      // SAM-10: Multi-band emerald & amethyst aurora curtains + Nordic pine horizon
       for (let b = 0; b < 4; b += 1) {
         const yBase = cam.y - 520 + b * 240;
         ctx.strokeStyle = hexToRgba(b % 2 === 0 ? style.accent : style.accent2, 0.14 - b * 0.02);
@@ -1618,7 +1707,7 @@ export function renderCameraAnchoredFarPlane(
     }
 
     case "arena-beams": {
-      // KZM-11: Sweeping stadium searchlight cones & tiled neon chevron markers
+      // KZM-11: Sweeping stadium searchlights & heraldic arena truss girders
       const sweep = Math.sin(t60 * 0.35) * 420;
       ctx.fillStyle = hexToRgba(style.accent, 0.065 + beatPulse * 0.03);
       ctx.beginPath();
@@ -1635,6 +1724,21 @@ export function renderCameraAnchoredFarPlane(
       ctx.lineTo(cam.x + 200 - sweep, cam.y - 1600);
       ctx.closePath();
       ctx.fill();
+
+      ctx.strokeStyle = hexToRgba(style.muted, 0.14);
+      ctx.lineWidth = 1.6;
+      const trussY = cam.y - 820;
+      ctx.beginPath();
+      ctx.moveTo(cam.x - 2800, trussY);
+      ctx.lineTo(cam.x + 2800, trussY);
+      ctx.moveTo(cam.x - 2800, trussY + 90);
+      ctx.lineTo(cam.x + 2800, trussY + 90);
+      for (let tx = -2400; tx <= 2400; tx += 180) {
+        ctx.moveTo(cam.x + tx, trussY);
+        ctx.lineTo(cam.x + tx + 90, trussY + 90);
+        ctx.lineTo(cam.x + tx + 180, trussY);
+      }
+      ctx.stroke();
       break;
     }
   }
@@ -1844,6 +1948,24 @@ export function renderStyleMidPlane(
     default: {
       drawAdaptiveBlueprintGrid(ctx, cam.x, cam.y, effectiveScale, width, height, style, density);
       break;
+    }
+  }
+
+  // Numbered sector/latitude world grid coordinates at major intersections
+  if (frameKind !== "siracusa-noir" && effectiveScale >= 0.25) {
+    const coordStep = 1024;
+    const cxStart = Math.floor((cam.x - halfW) / coordStep) * coordStep;
+    const cyStart = Math.floor((cam.y - halfH) / coordStep) * coordStep;
+    ctx.font = buildArkFont("MONO_DATA", 14 / Math.max(0.35, effectiveScale), 500);
+    ctx.fillStyle = hexToRgba(style.muted, style.isLight ? 0.3 : 0.22);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    for (let gx = cxStart; gx <= cam.x + halfW; gx += coordStep) {
+      for (let gy = cyStart; gy <= cam.y + halfH; gy += coordStep) {
+        const ix = Math.round(gx / coordStep);
+        const iy = Math.round(gy / coordStep);
+        ctx.fillText(`${style.codePrefix}-${ix}:${iy}`, gx + 10, gy + 8);
+      }
     }
   }
 
