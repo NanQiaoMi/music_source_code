@@ -5,6 +5,7 @@
  */
 
 import {
+  type ArkArtStyleSpec,
   type ArkPalette,
   buildArkFont,
   clamp,
@@ -952,4 +953,536 @@ export function drawAdaptiveBlueprintGrid(
   drawOctave(stepFine, (1 - frac) * 0.65, false);
   drawOctave(stepCoarse, 0.85, true);
   drawOctave(stepMacro, 0.45 + frac * 0.55, true);
+}
+
+// ---------------------------------------------------------------------------
+// Pre-Baked 256×256 Film Grain & Cotton Archival Paper Tiles (Zero-GC Look Dev)
+// ---------------------------------------------------------------------------
+
+let filmGrainDarkTile: HTMLCanvasElement | null = null;
+let filmGrainLightTile: HTMLCanvasElement | null = null;
+let cottonPaperTile: HTMLCanvasElement | null = null;
+
+const texturePatternCache = new WeakMap<
+  CanvasRenderingContext2D,
+  Map<string, CanvasPattern | null>
+>();
+
+function getOrCreateFilmGrainTile(isLight: boolean): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  if (isLight && filmGrainLightTile) return filmGrainLightTile;
+  if (!isLight && filmGrainDarkTile) return filmGrainDarkTile;
+
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const tctx = canvas.getContext("2d");
+  if (!tctx || typeof tctx.fillRect !== "function") return null;
+
+  tctx.clearRect(0, 0, size, size);
+  // Sparse organic micro-grain dots (fast to bake once, zero ImageData dependency in jsdom)
+  for (let i = 0; i < 2400; i += 1) {
+    const x = Math.floor(hash2D(i * 19 + 3, isLight ? 71 : 13) * size);
+    const y = Math.floor(hash2D(i * 31 + 7, isLight ? 97 : 29) * size);
+    const v = hash2D(i * 47 + 11, 53);
+    const alpha = (0.14 + v * 0.36).toFixed(2);
+    tctx.fillStyle = isLight
+      ? `rgba(42, 36, 27, ${alpha})`
+      : v > 0.5
+        ? `rgba(255, 255, 255, ${alpha})`
+        : `rgba(0, 0, 0, ${alpha})`;
+    const s = v > 0.86 ? 2 : 1;
+    tctx.fillRect(x, y, s, s);
+  }
+
+  if (isLight) filmGrainLightTile = canvas;
+  else filmGrainDarkTile = canvas;
+  return canvas;
+}
+
+function getOrCreateCottonPaperTile(): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  if (cottonPaperTile) return cottonPaperTile;
+
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const tctx = canvas.getContext("2d");
+  if (!tctx || typeof tctx.beginPath !== "function") return null;
+
+  tctx.clearRect(0, 0, size, size);
+  // Subtle organic cotton rag fibers & archival paper flecks
+  tctx.lineWidth = 0.7;
+  for (let i = 0; i < 220; i += 1) {
+    const x = hash2D(i * 23 + 5, 19) * size;
+    const y = hash2D(i * 41 + 9, 67) * size;
+    const angle = hash2D(i * 17, 103) * Math.PI * 2;
+    const len = 6 + hash2D(i * 59, 43) * 18;
+    const warm = i % 3 === 0;
+    tctx.strokeStyle = warm ? "rgba(128, 108, 82, 0.24)" : "rgba(48, 42, 34, 0.16)";
+    tctx.beginPath();
+    tctx.moveTo(x, y);
+    tctx.lineTo(x + Math.cos(angle) * len, y + Math.sin(angle) * len);
+    tctx.stroke();
+  }
+  for (let i = 0; i < 420; i += 1) {
+    const x = Math.floor(hash2D(i * 73, 211) * size);
+    const y = Math.floor(hash2D(i * 89, 157) * size);
+    tctx.fillStyle = "rgba(60, 52, 40, 0.18)";
+    tctx.fillRect(x, y, 1.2, 1.2);
+  }
+
+  cottonPaperTile = canvas;
+  return canvas;
+}
+
+function getCachedTexturePattern(
+  ctx: CanvasRenderingContext2D,
+  key: string,
+  tileFactory: () => HTMLCanvasElement | null
+): CanvasPattern | null {
+  let map = texturePatternCache.get(ctx);
+  if (!map) {
+    map = new Map();
+    texturePatternCache.set(ctx, map);
+  }
+  const existing = map.get(key);
+  if (existing !== undefined) return existing;
+  const tile = tileFactory();
+  let pattern: CanvasPattern | null = null;
+  if (tile && typeof ctx.createPattern === "function") {
+    try {
+      pattern = ctx.createPattern(tile, "repeat");
+    } catch {
+      pattern = null;
+    }
+  }
+  map.set(key, pattern);
+  return pattern;
+}
+
+export function fillFilmGrainOverlay(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  isLight: boolean,
+  alpha: number,
+  stepIdx: number
+): void {
+  const safeAlpha = clamp(alpha, 0, 0.35);
+  if (safeAlpha <= 0.004) return;
+
+  const pattern = getCachedTexturePattern(ctx, isLight ? "grain-light" : "grain-dark", () =>
+    getOrCreateFilmGrainTile(isLight)
+  );
+  if (!pattern) return;
+
+  const ox = Math.floor(hash2D(stepIdx * 17, 3) * 128);
+  const oy = Math.floor(hash2D(stepIdx * 29, 11) * 128);
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = safeAlpha;
+  ctx.translate(-ox, -oy);
+  ctx.fillStyle = pattern;
+  ctx.fillRect(ox, oy, width + 128, height + 128);
+  ctx.restore();
+}
+
+export function fillCottonPaperTexture(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  alpha: number
+): void {
+  const safeAlpha = clamp(alpha, 0, 0.4);
+  if (safeAlpha <= 0.004) return;
+  const pattern = getCachedTexturePattern(ctx, "cotton-paper", getOrCreateCottonPaperTile);
+  if (!pattern) return;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = safeAlpha;
+  ctx.fillStyle = pattern;
+  ctx.fillRect(0, 0, width, height);
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
+// 6-Style Bespoke Far Architectural Space Renderers
+// ---------------------------------------------------------------------------
+
+export function drawStyleFarArchitecture(
+  ctx: CanvasRenderingContext2D,
+  style: ArkArtStyleSpec,
+  bounds: { centerX: number; centerY: number; width: number; height: number },
+  chorusHub: { x: number; y: number; radius: number },
+  t60: number,
+  subBass: number,
+  beatPulse: number,
+  clipAlpha: number
+): void {
+  ctx.save();
+  ctx.globalAlpha = clipAlpha;
+  const { centerX, centerY, width: bw, height: bh } = bounds;
+  const maxR = Math.max(bw, bh) * 0.55;
+  const breath = 1 + subBass * 0.065 + beatPulse * 0.035;
+
+  switch (style.farArchitecture) {
+    case "octahedron": {
+      ctx.strokeStyle = hexToRgba(style.muted, 0.12);
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([18, 14]);
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, maxR * 0.55, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, maxR * 0.9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const anchors = [
+        { x: chorusHub.x, y: chorusHub.y, r: 420, speed: 0.24 },
+        { x: centerX - bw * 0.32, y: centerY - bh * 0.24, r: 280, speed: -0.19 },
+        { x: centerX + bw * 0.34, y: centerY + bh * 0.22, r: 310, speed: 0.17 },
+      ];
+      const wire = hexToRgba(style.muted, 0.28);
+      const acc = hexToRgba(style.accent2, 0.34);
+      anchors.forEach((c, idx) => {
+        drawOriginiumOctahedron3D(
+          ctx,
+          c.x,
+          c.y,
+          c.r * breath,
+          t60 * c.speed + idx * 0.8,
+          t60 * (c.speed * 1.4) + idx * 1.3,
+          idx * 0.5,
+          wire,
+          acc,
+          0.85
+        );
+      });
+      break;
+    }
+    case "orbital-rings": {
+      // Rhine Lab Lone Trail: celestial inclined orbital ellipses & meridian ticks
+      ctx.strokeStyle = hexToRgba(style.accent, 0.24);
+      ctx.lineWidth = 1.6;
+      for (let i = 0; i < 4; i += 1) {
+        ctx.beginPath();
+        ctx.ellipse(
+          chorusHub.x,
+          chorusHub.y,
+          maxR * (0.28 + i * 0.18) * breath,
+          maxR * (0.12 + i * 0.09) * breath,
+          (i % 2 === 0 ? 1 : -1) * (0.28 + t60 * 0.04) + i * 0.42,
+          0,
+          Math.PI * 2
+        );
+        ctx.stroke();
+      }
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.22);
+      ctx.setLineDash([6, 12]);
+      ctx.beginPath();
+      ctx.arc(chorusHub.x, chorusHub.y, maxR * 0.64, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Orbital beacon satellites
+      for (let k = 0; k < 6; k += 1) {
+        const a = t60 * (0.14 + k * 0.03) + k * 1.05;
+        const rx = chorusHub.x + Math.cos(a) * maxR * (0.32 + (k % 3) * 0.16);
+        const ry = chorusHub.y + Math.sin(a) * maxR * (0.18 + (k % 3) * 0.1);
+        drawRegistrationCross(ctx, rx, ry, 18, 6, hexToRgba(style.accent, 0.55), 1.4);
+      }
+      break;
+    }
+    case "redacted-archive": {
+      // Babel Cotton Archive: monumental editorial redaction bars + crimson rule lines
+      const bandCount = 8;
+      for (let i = 0; i < bandCount; i += 1) {
+        const ry = centerY - bh * 0.45 + i * (bh * 0.13);
+        const rx = centerX - bw * 0.42 + hash2D(i * 17, 5) * bw * 0.22;
+        const rw = bw * (0.24 + hash2D(i * 29, 13) * 0.34);
+        const rh = i % 3 === 0 ? 34 : 18;
+        ctx.fillStyle =
+          i === 2 || i === 6 ? hexToRgba(style.accent, 0.16) : hexToRgba(style.ink, 0.085);
+        ctx.fillRect(rx, ry, rw, rh);
+      }
+      ctx.strokeStyle = hexToRgba(style.accent, 0.24);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(centerX - bw * 0.5, centerY);
+      ctx.lineTo(centerX + bw * 0.5, centerY);
+      ctx.stroke();
+      break;
+    }
+    case "holo-grid": {
+      // Endfield Talos-II: 3D perspective holographic floor plane & pylons
+      const horizonY = centerY - bh * 0.12;
+      const floorBottom = centerY + bh * 0.58;
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.22);
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let i = -8; i <= 8; i += 1) {
+        ctx.moveTo(centerX + i * 160, horizonY);
+        ctx.lineTo(centerX + i * 520, floorBottom);
+      }
+      for (let r = 0; r < 9; r += 1) {
+        const p = Math.pow(r / 8, 1.85);
+        const gy = horizonY + (floorBottom - horizonY) * p;
+        ctx.moveTo(centerX - bw * 0.6, gy);
+        ctx.lineTo(centerX + bw * 0.6, gy);
+      }
+      ctx.stroke();
+      // Volt-yellow industrial pylon markers
+      ctx.fillStyle = hexToRgba(style.accent, 0.22);
+      for (let p = -2; p <= 2; p += 2) {
+        ctx.fillRect(centerX + p * 680 - 12, horizonY - 260 * breath, 24, 260 * breath);
+      }
+      break;
+    }
+    case "noir-curtain": {
+      // Siracusa Neo-Noir: 45° diagonal light/shadow curtain shafts + crimson razor slice
+      const span = Math.max(bw, bh) * 1.1;
+      ctx.fillStyle = hexToRgba(style.ink, 0.036);
+      for (let i = -7; i <= 7; i += 1) {
+        const sx = centerX + i * 280 + Math.sin(t60 * 0.15) * 24;
+        ctx.beginPath();
+        ctx.moveTo(sx, centerY - span * 0.5);
+        ctx.lineTo(sx + 108, centerY - span * 0.5);
+        ctx.lineTo(sx - span * 0.55 + 108, centerY + span * 0.5);
+        ctx.lineTo(sx - span * 0.55, centerY + span * 0.5);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.strokeStyle = hexToRgba(style.accent, 0.34 + beatPulse * 0.18);
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(centerX - bw * 0.42, centerY + bh * 0.44);
+      ctx.lineTo(centerX + bw * 0.44, centerY - bh * 0.42);
+      ctx.stroke();
+      break;
+    }
+    case "topo-contours": {
+      // Yan Dahuang Survey: organic concentric topographic elevation contours
+      const peaks = [
+        { x: chorusHub.x, y: chorusHub.y, baseR: 220 },
+        { x: centerX - bw * 0.28, y: centerY + bh * 0.18, baseR: 170 },
+        { x: centerX + bw * 0.3, y: centerY - bh * 0.22, baseR: 190 },
+      ];
+      peaks.forEach((pk, pIdx) => {
+        for (let ring = 1; ring <= 6; ring += 1) {
+          const rad = pk.baseR * ring * 0.62 * (ring === 6 ? breath : 1);
+          ctx.strokeStyle =
+            ring % 3 === 0 ? hexToRgba(style.accent2, 0.28) : hexToRgba(style.muted, 0.16);
+          ctx.lineWidth = ring % 3 === 0 ? 1.8 : 1.1;
+          ctx.beginPath();
+          for (let s = 0; s <= 48; s += 1) {
+            const theta = (s / 48) * Math.PI * 2;
+            const n =
+              1 +
+              0.12 * Math.sin(theta * 3 + pIdx * 1.9 + ring * 0.5) +
+              0.07 * Math.cos(theta * 5 - pIdx);
+            const px = pk.x + Math.cos(theta) * rad * n;
+            const py = pk.y + Math.sin(theta) * rad * 0.72 * n;
+            if (s === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.stroke();
+        }
+      });
+      break;
+    }
+  }
+
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
+// 6-Style Trace Grammar Renderer (Always Preserves 0°/90°/45° Geometry)
+// ---------------------------------------------------------------------------
+
+export function drawStyledTrace(
+  ctx: CanvasRenderingContext2D,
+  points: readonly [number, number][],
+  style: ArkArtStyleSpec,
+  isLit: boolean,
+  pulseProgress: number | undefined
+): void {
+  if (points.length < 2) return;
+
+  let stroke = isLit
+    ? hexToRgba(style.ink, style.isLight ? 0.45 : 0.36)
+    : hexToRgba(style.muted, style.isLight ? 0.22 : 0.15);
+  let lineWidth = isLit ? 2.0 : 1.3;
+  let nodeRadius = isLit ? 4.0 : 2.5;
+  let dashed = !isLit;
+  let pulseColor = style.accent;
+
+  switch (style.traceStyle) {
+    case "red-ink-rule":
+      stroke = isLit ? hexToRgba(style.accent, 0.55) : hexToRgba(style.muted, 0.25);
+      lineWidth = isLit ? 1.8 : 1.0;
+      nodeRadius = isLit ? 3.0 : 0;
+      pulseColor = style.accent;
+      break;
+    case "orbital-arc":
+      stroke = isLit ? hexToRgba(style.accent, 0.46) : hexToRgba(style.muted, 0.2);
+      lineWidth = isLit ? 1.6 : 1.1;
+      nodeRadius = isLit ? 3.5 : 2.0;
+      pulseColor = style.accent2;
+      break;
+    case "hazard-bus":
+      stroke = isLit ? hexToRgba(style.accent, 0.5) : hexToRgba(style.muted, 0.2);
+      lineWidth = isLit ? 2.6 : 1.4;
+      nodeRadius = isLit ? 5.0 : 3.0;
+      pulseColor = style.accent2;
+      break;
+    case "noir-hairline":
+      stroke = isLit ? hexToRgba(style.ink, 0.34) : hexToRgba(style.muted, 0.14);
+      lineWidth = isLit ? 1.2 : 0.8;
+      nodeRadius = 0;
+      dashed = false;
+      pulseColor = style.accent;
+      break;
+    case "survey-elevation":
+      stroke = isLit ? hexToRgba(style.accent2, 0.48) : hexToRgba(style.muted, 0.2);
+      lineWidth = isLit ? 1.6 : 1.0;
+      nodeRadius = isLit ? 3.0 : 1.5;
+      dashed = true;
+      pulseColor = style.accent;
+      break;
+    case "pcb-welded":
+    default:
+      break;
+  }
+
+  drawWeldedTrace(ctx, points, {
+    stroke,
+    lineWidth,
+    nodeRadius,
+    pulseProgress,
+    pulseColor,
+    dashed,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// W1 & W2 Real-Time 60fps Dual-Clip Transition Path Builders (Zero Artifacts)
+// ---------------------------------------------------------------------------
+
+/**
+ * W1: Trace expanding Originium Rhombus aperture path centered on screen.
+ * Used with `ctx.clip()` for the incoming act and `ctx.clip("evenodd")` (after `ctx.rect`)
+ * for the outgoing act — zero static screenshots, native DPR crispness!
+ */
+export function traceW1RhombusAperturePath(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  progress: number,
+  includeOuterRectForEvenOdd = false
+): void {
+  const eased = smoothstep(0, 1, clamp(progress, 0, 1));
+  // Radius expands from 0 to full half-Manhattan diagonal (width/2 + height/2) + margin
+  const maxRadius = (width + height) * 0.56;
+  const r = Math.max(0.5, eased * maxRadius);
+  const cx = width * 0.5;
+  const cy = height * 0.5;
+
+  ctx.beginPath();
+  if (includeOuterRectForEvenOdd) {
+    ctx.rect(0, 0, width, height);
+  }
+  ctx.moveTo(cx, cy - r);
+  ctx.lineTo(cx + r, cy);
+  ctx.lineTo(cx, cy + r);
+  ctx.lineTo(cx - r, cy);
+  ctx.closePath();
+}
+
+export function strokeW1LaserSeam(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  progress: number,
+  accentColor: string,
+  inkColor: string
+): void {
+  if (progress <= 0.01 || progress >= 0.99) return;
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  traceW1RhombusAperturePath(ctx, width, height, progress, false);
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 3.2;
+  ctx.stroke();
+
+  // Secondary crisp inner registration hairline
+  const innerP = Math.max(0.01, progress - 0.035);
+  traceW1RhombusAperturePath(ctx, width, height, innerP, false);
+  ctx.strokeStyle = hexToRgba(inkColor, 0.55);
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * W2: Trace 4 staggered 45° industrial diagonal shutter strips revealing the incoming act.
+ */
+export function traceW2DiagonalCurtainPath(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  progress: number
+): void {
+  const bands = 4;
+  const diagSpan = width + height;
+  const bandW = diagSpan / bands;
+
+  ctx.beginPath();
+  for (let i = 0; i < bands; i += 1) {
+    const stagger = i * 0.11;
+    const localP = smoothstep(stagger, Math.min(1, stagger + 0.67), clamp(progress, 0, 1));
+    if (localP <= 0.002) continue;
+
+    const x0 = -height + i * bandW;
+    const curW = (bandW + 2) * localP;
+    ctx.moveTo(x0, height);
+    ctx.lineTo(x0 + curW, height);
+    ctx.lineTo(x0 + curW + height, 0);
+    ctx.lineTo(x0 + height, 0);
+    ctx.closePath();
+  }
+}
+
+export function strokeW2ShutterEdges(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  progress: number,
+  accentColor: string
+): void {
+  if (progress <= 0.01 || progress >= 0.99) return;
+  const bands = 4;
+  const diagSpan = width + height;
+  const bandW = diagSpan / bands;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  for (let i = 0; i < bands; i += 1) {
+    const stagger = i * 0.11;
+    const localP = smoothstep(stagger, Math.min(1, stagger + 0.67), clamp(progress, 0, 1));
+    if (localP <= 0.01 || localP >= 0.99) continue;
+    const xEdge = -height + i * bandW + bandW * localP;
+    ctx.moveTo(xEdge, height);
+    ctx.lineTo(xEdge + height, 0);
+  }
+  ctx.stroke();
+  ctx.restore();
 }

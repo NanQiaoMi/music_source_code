@@ -1,21 +1,39 @@
 /**
- * Arknights / Hypergryph Infinite Poster World Planner.
+ * Arknights / Hypergryph Infinite Poster World Planner V2 (Act Islands + 13 Prototypes).
  *
- * Layer 1: Reuses `lyricTimeline.ts`, `lyricFilmProgram.ts`, and `lyricFilmLyrics.ts`
- *          to deterministically partition `intro / lyrics / interlude(>=4s) / instrumental / outro`.
- * Layer 2: Runs 2-gram Jaccard chorus repetition detection (>= 0.55) and lyrical density
- *          analysis inside `lyrics` to classify `verse / pre-chorus / chorus / bridge`.
- * World:   Arranges all nodes onto a single permanent infinite architectural poster using
- *          rotated OBB/SAT anti-overlap placement, 0°/90°/45° welded traces (G9), sector
- *          T0 watermarks, Chorus Originium hub, and full 12–18 node instrumental survey mode.
+ * Layer 1: Four-layer zero-drop lyrics engine (`arknightsLyricsEngine.ts`) fusing
+ *          `useLyricsCoverStore`, `song.lyrics/translation/transliteration`, enhanced LRC
+ *          (`[m:ss.xx]`, `[mm:ss:xx]`, `[offset:±ms]`, `<mm:ss.xx>`, same-timestamp bilingual split),
+ *          and plain-text weighted distribution; or 4.8s–7.2s/shot poetic MV storyboard when no lyrics.
+ * Layer 2: 2-gram Jaccard chorus repetition detection (>= 0.55) and lyrical density analysis
+ *          to classify `verse / pre-chorus / chorus / bridge`, plus >= 1.8s intro title &
+ *          >= 4.0s Refrain-Echo / chapter-epigraph interludes.
+ * World:   Arranges nodes into Act Island clusters on a single permanent infinite poster using
+ *          rotated OBB/SAT anti-overlap placement, 0°/90°/45° welded traces (G9), sector T0
+ *          watermarks, Chorus Originium hub, and 13 weighted kinetic typography prototypes.
  */
 
-import { groupLyricsByStart, parseTimedLyrics, type LyricLineGroup } from "./lyricTimeline";
+import type { LyricData } from "@/store/lyricsCoverStore";
+import { parseTimedLyrics, type LyricLineGroup, type TimedLyricUnit } from "./lyricTimeline";
 import { compileLyricFilmProgram, type LyricFilmProgram } from "./lyricFilmProgram";
-import { resolveLyricFilmTranslation } from "./lyricFilmLyrics";
 import { segmentLyricFilmGraphemes } from "./lyricFilmComposition";
-import { ARK_GRID, clamp, hashString, isCjkDominant } from "./arknightsTheme";
+import { ARK_GRID, clamp, hashString, isCjkDominant, resolveArkArtStyle } from "./arknightsTheme";
 import { buildWeldedTracePoints } from "./arknightsGraphics";
+import {
+  buildPoeticMvDraftLines,
+  extractHeroKeyword,
+  pickStylePoeticEntry,
+  resolveArknightsLyrics,
+  type ArkLyricsResolutionResult,
+  type ArkResolvedLyricLine,
+} from "./arknightsLyricsEngine";
+import {
+  buildStyleDirectorSchedule,
+  findActForTime,
+  type ArkActCueCandidate,
+  type ArkEmotionHint,
+  type ArkStyleSchedule,
+} from "./arknightsStyleDirector";
 
 export type ArkSectionKind =
   | "intro"
@@ -35,7 +53,12 @@ export type ArkNodePrototype =
   | "PORTAL_THROUGH_LETTER"
   | "LONE_TRAIL_TELEMETRY"
   | "PRTS_DECODE_STREAM"
-  | "MSR_SYNESTHESIA_WAVE";
+  | "MSR_SYNESTHESIA_WAVE"
+  | "CONSTRUCTIVIST_SLASH"
+  | "MONUMENTAL_MASK_REVEAL"
+  | "SPLIT_EDITORIAL_SPREAD"
+  | "TOPOGRAPHIC_INK_STELE"
+  | "KINETIC_TRACKING_RING";
 
 export type ArkTransitionKind = "T1" | "T2" | "T3" | "T4" | "T5" | "T6";
 
@@ -43,13 +66,17 @@ export interface ArkCanvasNode {
   id: string;
   index: number;
   seed: number;
+  actIndex: number;
+  styleId: number;
   section: ArkSectionKind;
   prototype: ArkNodePrototype;
   tStart: number;
   tEnd: number;
   tRevealEnd: number;
   text: string;
+  heroKeyword: string;
   translation: string | null;
+  wordUnits?: readonly TimedLyricUnit[];
   codeTag: string;
   subLabel: string;
   x: number;
@@ -70,6 +97,7 @@ export interface ArkTraceEdge {
   toIndex: number;
   points: readonly [number, number][];
   tActivate: number;
+  isActBridge?: boolean;
 }
 
 export interface ArkSectorWatermark {
@@ -79,6 +107,7 @@ export interface ArkSectorWatermark {
   subtext: string;
   section: ArkSectionKind;
   rot: number;
+  actIndex: number;
 }
 
 export interface ArkPosterBounds {
@@ -96,10 +125,12 @@ export interface ArkWorldPlan {
   seed: string;
   duration: number;
   instrumental: boolean;
+  lyricsSourceKind: ArkLyricsResolutionResult["sourceKind"];
   title: string;
   artist: string;
   album: string;
   program: LyricFilmProgram;
+  styleSchedule: ArkStyleSchedule;
   nodes: ArkCanvasNode[];
   edges: ArkTraceEdge[];
   watermarks: ArkSectorWatermark[];
@@ -114,6 +145,13 @@ export interface ArkPlanInput {
   album: string;
   lyricsText: string;
   translationLyricsText: string;
+  transliterationLyricsText?: string;
+  storedLyric?: LyricData | null;
+  lyricFillMode?: number;
+  cachedLinerNote?: string | null;
+  emotion?: ArkEmotionHint | null;
+  styleMode?: number;
+  colorScheme?: number;
   duration: number;
 }
 
@@ -126,6 +164,11 @@ export const ALL_ARK_PROTOTYPES: readonly ArkNodePrototype[] = [
   "LONE_TRAIL_TELEMETRY",
   "PRTS_DECODE_STREAM",
   "MSR_SYNESTHESIA_WAVE",
+  "CONSTRUCTIVIST_SLASH",
+  "MONUMENTAL_MASK_REVEAL",
+  "SPLIT_EDITORIAL_SPREAD",
+  "TOPOGRAPHIC_INK_STELE",
+  "KINETIC_TRACKING_RING",
 ];
 
 // ---------------------------------------------------------------------------
@@ -164,29 +207,23 @@ export interface ClassifiedLyricLine {
   tRevealEnd: number;
   text: string;
   translation: string | null;
+  wordUnits?: readonly TimedLyricUnit[];
   section: ArkSectionKind;
 }
 
-export function classifyLyricSections(
-  groups: readonly LyricLineGroup[],
-  translationGroups: readonly LyricLineGroup[],
+function classifyResolvedLines(
+  lines: readonly ArkResolvedLyricLine[],
   duration: number
 ): ClassifiedLyricLine[] {
-  if (groups.length === 0) return [];
+  if (lines.length === 0) return [];
 
-  const rawTexts = groups.map((g) =>
-    g.lines
-      .map((l) => l.text.trim())
-      .filter(Boolean)
-      .join(" / ")
-  );
-  const bigrams = rawTexts.map((t) => buildTextBigrams(t));
+  const bigrams = lines.map((l) => buildTextBigrams(l.text));
 
   // Detect repeated chorus lines (Jaccard >= 0.55 against a non-adjacent line >= 3 lines away)
-  const isRepeated = new Array<boolean>(groups.length).fill(false);
-  for (let i = 0; i < groups.length; i += 1) {
+  const isRepeated = new Array<boolean>(lines.length).fill(false);
+  for (let i = 0; i < lines.length; i += 1) {
     if (bigrams[i]!.size < 2) continue;
-    for (let j = i + 3; j < groups.length; j += 1) {
+    for (let j = i + 3; j < lines.length; j += 1) {
       if (bigrams[j]!.size < 2) continue;
       if (computeJaccardSimilarity(bigrams[i]!, bigrams[j]!) >= 0.55) {
         isRepeated[i] = true;
@@ -203,31 +240,27 @@ export function classifyLyricSections(
     }
   }
 
-  // Compute lyrical character density (chars/sec) for pre-chorus / energy jump detection
-  const densities = groups.map((g, i) => {
-    const nextStart = groups[i + 1]?.start ?? duration;
-    const span = Math.max(0.6, Math.min(8, nextStart - g.start));
-    const chars = segmentLyricFilmGraphemes(rawTexts[i]!.replace(/\s+/g, "")).length;
+  const densities = lines.map((l) => {
+    const span = Math.max(0.6, Math.min(8, l.tEnd - l.tStart));
+    const chars = segmentLyricFilmGraphemes(l.text.replace(/\s+/g, "")).length;
     return chars / span;
   });
   const sortedDensities = [...densities].sort((a, b) => a - b);
   const medianDensity = sortedDensities[Math.floor(sortedDensities.length / 2)] ?? 3;
 
-  // Fallback chorus band if song has no verbatim repeated lyrics: pick peak density region in 30%–75%
   const anyChorus = isChorus.some(Boolean);
-  if (!anyChorus && groups.length >= 6) {
-    for (let i = 0; i < groups.length; i += 1) {
-      const ratio = groups[i]!.start / Math.max(1, duration);
+  if (!anyChorus && lines.length >= 6) {
+    for (let i = 0; i < lines.length; i += 1) {
+      const ratio = lines[i]!.tStart / Math.max(1, duration);
       if (ratio >= 0.32 && ratio <= 0.72 && densities[i]! >= medianDensity * 1.15) {
         isChorus[i] = true;
       }
     }
   }
 
-  // Label verse / pre-chorus / chorus / bridge
-  const sections: ArkSectionKind[] = new Array(groups.length).fill("verse");
+  const sections: ArkSectionKind[] = new Array(lines.length).fill("verse");
   let seenFirstChorus = false;
-  for (let i = 0; i < groups.length; i += 1) {
+  for (let i = 0; i < lines.length; i += 1) {
     if (isChorus[i]) {
       sections[i] = "chorus";
       seenFirstChorus = true;
@@ -235,7 +268,7 @@ export function classifyLyricSections(
     }
     const nextIsChorus = Boolean(isChorus[i + 1] || isChorus[i + 2]);
     const densityJump = densities[i]! >= medianDensity * 1.2;
-    const ratio = groups[i]!.start / Math.max(1, duration);
+    const ratio = lines[i]!.tStart / Math.max(1, duration);
     if (nextIsChorus && (densityJump || i >= 2)) {
       sections[i] = "pre-chorus";
     } else if (seenFirstChorus && ratio >= 0.58 && ratio <= 0.85) {
@@ -245,23 +278,59 @@ export function classifyLyricSections(
     }
   }
 
-  return groups.map((g, i) => {
-    const text = rawTexts[i]!;
-    const nextStart = groups[i + 1]?.start ?? duration;
+  return lines.map((line, i) => ({
+    groupIndex: i,
+    tStart: line.tStart,
+    tEnd: line.tEnd,
+    tRevealEnd: line.tRevealEnd,
+    text: line.text,
+    translation: line.translation,
+    wordUnits: line.wordUnits,
+    section: sections[i]!,
+  }));
+}
+
+/** Legacy exported helper preserved for backward compatibility. */
+export function classifyLyricSections(
+  groups: readonly LyricLineGroup[],
+  translationGroups: readonly LyricLineGroup[],
+  duration: number
+): ClassifiedLyricLine[] {
+  const resolved: ArkResolvedLyricLine[] = groups.map((g, idx) => {
+    const first = g.lines[0]?.text.trim() ?? "";
+    const second =
+      g.lines.length > 1
+        ? g.lines
+            .slice(1)
+            .map((l) => l.text.trim())
+            .filter(Boolean)
+            .join(" · ")
+        : null;
+    const nextStart = groups[idx + 1]?.start ?? duration;
     const tEnd = Math.max(g.start + 0.35, Math.min(duration, nextStart));
-    const visibleChars = segmentLyricFilmGraphemes(text.replace(/\s+/g, "")).length;
+    const transMatch = translationGroups.find((tg) => Math.abs(tg.start - g.start) <= 0.65);
+    const transText =
+      second ||
+      (transMatch
+        ? transMatch.lines
+            .map((l) => l.text.trim())
+            .filter(Boolean)
+            .join(" · ")
+        : null);
+    const visibleChars = segmentLyricFilmGraphemes(first.replace(/\s+/g, "")).length;
     const revealSpan = clamp(visibleChars * 0.16, 0.45, Math.max(0.45, (tEnd - g.start) * 0.86));
-    const transLines = resolveLyricFilmTranslation(translationGroups, groups, g.start);
     return {
-      groupIndex: i,
+      index: idx,
       tStart: g.start,
       tEnd,
       tRevealEnd: Math.min(tEnd, g.start + revealSpan),
-      text,
-      translation: transLines ? transLines.join(" · ") : null,
-      section: sections[i]!,
+      text: first,
+      translation: transText,
+      wordUnits: [],
+      source: "song-lrc",
     };
   });
+  return classifyResolvedLines(resolved, duration);
 }
 
 // ---------------------------------------------------------------------------
@@ -308,7 +377,7 @@ export function obbIntersects(a: OrientedBox, b: OrientedBox, padding = 120): bo
 }
 
 // ---------------------------------------------------------------------------
-// Prototype & Transition Selection with Anti-Vertigo Rules
+// Prototype & Transition Selection (13 Prototypes + Style-Weighted Selection)
 // ---------------------------------------------------------------------------
 
 interface DraftNode {
@@ -318,39 +387,71 @@ interface DraftNode {
   tRevealEnd: number;
   text: string;
   translation: string | null;
+  wordUnits?: readonly TimedLyricUnit[];
   subLabel: string;
 }
 
 const SECTION_PROTOTYPE_POOL: Record<ArkSectionKind, readonly ArkNodePrototype[]> = {
-  intro: ["PRTS_DOSSIER", "LONE_TRAIL_TELEMETRY"],
+  intro: [
+    "SPLIT_EDITORIAL_SPREAD",
+    "MONUMENTAL_MASK_REVEAL",
+    "PRTS_DOSSIER",
+    "LONE_TRAIL_TELEMETRY",
+  ],
   verse: [
+    "CONSTRUCTIVIST_SLASH",
+    "MONUMENTAL_MASK_REVEAL",
+    "SPLIT_EDITORIAL_SPREAD",
+    "TOPOGRAPHIC_INK_STELE",
+    "KINETIC_TRACKING_RING",
+    "SWISS_STAIRCASE",
     "PRTS_DOSSIER",
     "LONE_TRAIL_TELEMETRY",
+    "PRTS_DECODE_STREAM",
+    "VERTICAL_STELE",
+  ],
+  "pre-chorus": [
+    "CONSTRUCTIVIST_SLASH",
+    "KINETIC_TRACKING_RING",
+    "MONUMENTAL_MASK_REVEAL",
+    "MSR_SYNESTHESIA_WAVE",
     "PRTS_DECODE_STREAM",
     "SWISS_STAIRCASE",
     "VERTICAL_STELE",
   ],
-  "pre-chorus": ["VERTICAL_STELE", "MSR_SYNESTHESIA_WAVE", "PRTS_DECODE_STREAM", "SWISS_STAIRCASE"],
   chorus: [
-    "POLARITY_SLAM",
+    "CONSTRUCTIVIST_SLASH",
+    "MONUMENTAL_MASK_REVEAL",
     "PORTAL_THROUGH_LETTER",
+    "POLARITY_SLAM",
+    "KINETIC_TRACKING_RING",
+    "SPLIT_EDITORIAL_SPREAD",
     "SWISS_STAIRCASE",
     "MSR_SYNESTHESIA_WAVE",
+    "TOPOGRAPHIC_INK_STELE",
+  ],
+  bridge: [
+    "SPLIT_EDITORIAL_SPREAD",
+    "TOPOGRAPHIC_INK_STELE",
+    "LONE_TRAIL_TELEMETRY",
+    "KINETIC_TRACKING_RING",
+    "PORTAL_THROUGH_LETTER",
     "VERTICAL_STELE",
   ],
-  bridge: ["LONE_TRAIL_TELEMETRY", "VERTICAL_STELE", "PORTAL_THROUGH_LETTER", "PRTS_DOSSIER"],
-  interlude: ["LONE_TRAIL_TELEMETRY", "MSR_SYNESTHESIA_WAVE", "PORTAL_THROUGH_LETTER"],
-  instrumental: [
-    "PRTS_DOSSIER",
+  interlude: [
+    "SPLIT_EDITORIAL_SPREAD",
+    "KINETIC_TRACKING_RING",
+    "MONUMENTAL_MASK_REVEAL",
     "LONE_TRAIL_TELEMETRY",
     "MSR_SYNESTHESIA_WAVE",
-    "SWISS_STAIRCASE",
-    "VERTICAL_STELE",
-    "POLARITY_SLAM",
-    "PORTAL_THROUGH_LETTER",
-    "PRTS_DECODE_STREAM",
   ],
-  outro: ["PRTS_DOSSIER", "LONE_TRAIL_TELEMETRY"],
+  instrumental: ALL_ARK_PROTOTYPES,
+  outro: [
+    "SPLIT_EDITORIAL_SPREAD",
+    "MONUMENTAL_MASK_REVEAL",
+    "TOPOGRAPHIC_INK_STELE",
+    "PRTS_DOSSIER",
+  ],
 };
 
 function prototypeDimensions(
@@ -375,221 +476,242 @@ function prototypeDimensions(
       return { w: clamp(920 + len * 12, 920, 1260), h: 440, zoom: 1.04 };
     case "MSR_SYNESTHESIA_WAVE":
       return { w: 1220, h: 540, zoom: 0.96 };
+    case "CONSTRUCTIVIST_SLASH":
+      return { w: clamp(1060 + len * 14, 1060, 1420), h: 560, zoom: 0.98 };
+    case "MONUMENTAL_MASK_REVEAL":
+      return { w: clamp(1040 + len * 16, 1040, 1440), h: 520, zoom: 1.02 };
+    case "SPLIT_EDITORIAL_SPREAD":
+      return { w: 1280, h: 580, zoom: 0.94 };
+    case "TOPOGRAPHIC_INK_STELE":
+      return { w: 760, h: clamp(680 + len * 12, 680, 900), zoom: 0.94 };
+    case "KINETIC_TRACKING_RING":
+      return { w: 1140, h: 580, zoom: 1.0 };
   }
 }
 
-function buildInstrumentalDrafts(
-  title: string,
-  artist: string,
-  album: string,
-  duration: number,
-  seed: string
-): DraftNode[] {
-  const safeDuration = Math.max(24, duration);
-  const nodeCount = clamp(Math.round(safeDuration / 14), 12, 18);
-  const step = safeDuration / nodeCount;
-  const safeTitle = title.trim() || "TERRA ACOUSTIC SURVEY";
-  const safeArtist = artist.trim() || "MONSTER SIREN RECORDS";
-  const safeAlbum = album.trim() || "RHODES ISLAND ARCHIVE";
-
-  const labels: readonly { text: string; sub: string; section: ArkSectionKind }[] = [
-    { text: safeTitle, sub: `FILE INIT // ${safeArtist}`, section: "intro" },
-    { text: "PRTS // NEURAL ACOUSTIC LINK", sub: "SIGNAL CALIBRATION", section: "instrumental" },
-    { text: "ORIGINIUM HARMONIC ARRAY", sub: "SECTOR 01 // LOW BAND", section: "instrumental" },
-    { text: "ORBITAL TELEMETRY LOCK", sub: "TRIMOUNT AZIMUTH", section: "instrumental" },
-    { text: safeArtist, sub: "OPERATOR SIGNATURE", section: "instrumental" },
-    { text: "RESONANCE SURGE // 01", sub: "SPECTRAL PEAK", section: "chorus" },
-    { text: "RHODES ISLAND // DECK 04", sub: "LONGITUDINAL SCAN", section: "instrumental" },
-    { text: "KAZDEL ARCHIVAL TRACE", sub: "BABEL PROTOCOL", section: "instrumental" },
-    { text: "SYNESTHESIA WAVEFORM", sub: "MSR // 32-CH MONITOR", section: "chorus" },
-    { text: safeAlbum, sub: "CATALOG RECORD", section: "instrumental" },
-    { text: "ENDFIELD TALOS-II RELAY", sub: "INDUSTRIAL BUS", section: "instrumental" },
-    { text: "PHASE COHERENCE // MAX", sub: "CHORUS CORE", section: "chorus" },
-    { text: "SUB-HARMONIC DRIFT", sub: "DEEP FIELD", section: "bridge" },
-    { text: "TELEMETRY CONVERGENCE", sub: "VECTOR ALIGNMENT", section: "instrumental" },
-    { text: "SIGNAL DECODE // COMPLETE", sub: "CHECKSUM VERIFIED", section: "instrumental" },
-    { text: "FINAL RESONANCE", sub: "CLIMAX PEAK", section: "chorus" },
-    { text: "STANDBY // DATA SEALED", sub: "PRTS SHUTDOWN", section: "instrumental" },
-    { text: safeTitle, sub: `ARCHIVE CLOSED // ${safeArtist}`, section: "outro" },
-  ];
-
-  const baseHash = hashString(seed);
-  return Array.from({ length: nodeCount }, (_, idx) => {
-    const tStart = idx * step;
-    const tEnd = idx === nodeCount - 1 ? safeDuration : (idx + 1) * step;
-    const pick =
-      idx === 0
-        ? labels[0]!
-        : idx === nodeCount - 1
-          ? labels[labels.length - 1]!
-          : labels[((idx + (baseHash % 3)) % (labels.length - 2)) + 1]!;
-    return {
-      section: idx === 0 ? "intro" : idx === nodeCount - 1 ? "outro" : pick.section,
-      tStart,
-      tEnd,
-      tRevealEnd: tStart + Math.min(2.2, step * 0.55),
-      text: pick.text,
-      translation: idx === 0 || idx === nodeCount - 1 ? `${safeArtist} · ${safeAlbum}` : null,
-      subLabel: pick.sub,
-    };
+function selectWeightedPrototype(
+  candidates: readonly ArkNodePrototype[],
+  styleId: number,
+  seed: number
+): ArkNodePrototype {
+  const style = resolveArkArtStyle(styleId);
+  let totalWeight = 0;
+  const weights = candidates.map((p) => {
+    const w = style.prototypeWeights[p] ?? 0.9;
+    totalWeight += w;
+    return w;
   });
+  if (totalWeight <= 0) return candidates[seed % candidates.length]!;
+  let r = ((seed >>> 0) / 4294967296) * totalWeight;
+  for (let i = 0; i < candidates.length; i += 1) {
+    r -= weights[i]!;
+    if (r <= 0) return candidates[i]!;
+  }
+  return candidates[candidates.length - 1]!;
 }
 
-function buildSongDrafts(
-  program: LyricFilmProgram,
-  translationGroups: readonly LyricLineGroup[],
+// ---------------------------------------------------------------------------
+// Draft Node Assembly (Real Lyrics + >=1.8s Intro + Refrain Echo Interludes)
+// ---------------------------------------------------------------------------
+
+function buildDraftsFromRealLyrics(
+  resolved: readonly ArkResolvedLyricLine[],
+  duration: number,
   title: string,
   artist: string,
   album: string,
-  seed: string
+  seed: string,
+  resolveStyleIdAtTime: (t: number) => number
 ): DraftNode[] {
-  if (program.instrumental || program.lineGroups.length === 0) {
-    return buildInstrumentalDrafts(title, artist, album, program.duration, seed);
-  }
-
-  const classified = classifyLyricSections(program.lineGroups, translationGroups, program.duration);
-  const classifiedByGroup = new Map<number, ClassifiedLyricLine>();
-  for (const item of classified) {
-    classifiedByGroup.set(item.groupIndex, item);
-  }
+  const classified = classifyResolvedLines(resolved, duration);
+  const safeTitle = title.trim() || "UNTITLED RECORD";
+  const safeArtist = artist.trim() || "MONSTER SIREN RECORDS";
+  const chorusRefrains = classified.filter((c) => c.section === "chorus");
 
   const drafts: DraftNode[] = [];
-  const safeTitle = title.trim() || "UNTITLED RECORD";
-  const safeArtist = artist.trim() || "RHODES ISLAND";
+  let interludeCount = 0;
 
-  // Walk Layer-1 `program.shots` from `compileLyricFilmProgram` so intro / lyrics / interlude(>=4s) / outro
-  // stay deterministically aligned with the shared LyricFilm timeline, while expanding every lyric group
-  // into its own infinite-canvas node classified by Layer-2 (verse / pre-chorus / chorus / bridge).
-  const shots = program.shots;
-  let shotIdx = 0;
-  const emittedGroupIndices = new Set<number>();
-
-  while (shotIdx < shots.length) {
-    const shot = shots[shotIdx]!;
-
-    if (shot.kind === "intro" || shot.kind === "interlude" || shot.kind === "outro") {
-      // Merge contiguous empty-range shots of the same Layer-1 kind into one cohesive architectural card
-      const startTime = shot.startTime;
-      let endTime = shot.endTime;
-      while (shotIdx + 1 < shots.length && shots[shotIdx + 1]!.kind === shot.kind) {
-        shotIdx += 1;
-        endTime = shots[shotIdx]!.endTime;
-      }
-
-      if (endTime > startTime + 0.25) {
-        if (shot.kind === "intro") {
-          drafts.push({
-            section: "intro",
-            tStart: startTime,
-            tEnd: endTime,
-            tRevealEnd: Math.min(endTime, startTime + 1.8),
-            text: safeTitle,
-            translation: album ? `${safeArtist} // ${album}` : safeArtist,
-            subLabel: "PRTS // OPENING DOSSIER",
-          });
-        } else if (shot.kind === "interlude") {
-          drafts.push({
-            section: "interlude",
-            tStart: startTime,
-            tEnd: endTime,
-            tRevealEnd: Math.min(endTime, startTime + 2.0),
-            text: "INTERLUDE // SIGNAL BRIDGE",
-            translation: `${safeTitle} · ACOUSTIC TELEMETRY`,
-            subLabel: "PRTS // INTERLUDE SCAN",
-          });
-        } else {
-          drafts.push({
-            section: "outro",
-            tStart: startTime,
-            tEnd: endTime,
-            tRevealEnd: Math.min(endTime, startTime + 2.0),
-            text: safeTitle,
-            translation: `${safeArtist}${album ? ` // ${album}` : ""}`,
-            subLabel: "ARCHIVE // END OF TRANSMISSION",
-          });
-        }
-      }
-      shotIdx += 1;
-      continue;
-    }
-
-    if (shot.kind === "lyrics") {
-      const indices = [...shot.lineGroupIndices].sort((a, b) => a - b);
-      for (let k = 0; k < indices.length; k += 1) {
-        const gIdx = indices[k]!;
-        if (emittedGroupIndices.has(gIdx)) continue;
-        emittedGroupIndices.add(gIdx);
-
-        const line = classifiedByGroup.get(gIdx);
-        if (!line) continue;
-
-        const nextGroupInShot =
-          indices[k + 1] !== undefined ? classifiedByGroup.get(indices[k + 1]!) : undefined;
-        const tStart = drafts.length === 0 ? 0 : line.tStart;
-        const naturalEnd = nextGroupInShot ? nextGroupInShot.tStart : shot.endTime;
-        const tEnd = Math.max(tStart + 0.35, Math.min(program.duration, naturalEnd));
-
-        drafts.push({
-          section: line.section,
-          tStart,
-          tEnd,
-          tRevealEnd: Math.min(tEnd, line.tRevealEnd),
-          text: line.text,
-          translation: line.translation,
-          subLabel: `${line.section.toUpperCase()} // L${String(gIdx + 1).padStart(2, "0")}`,
-        });
-      }
-    }
-
-    shotIdx += 1;
+  // Opening title sequence whenever first lyric starts >= 1.8s
+  const firstStart = classified[0]?.tStart ?? 0;
+  if (firstStart >= 1.8) {
+    drafts.push({
+      section: "intro",
+      tStart: 0,
+      tEnd: firstStart,
+      tRevealEnd: Math.min(firstStart, 1.8),
+      text: safeTitle,
+      translation: album ? `${safeArtist} // ${album}` : safeArtist,
+      subLabel: "OPENING // TITLE CARD",
+    });
   }
 
-  // Fallback if shots yielded nothing (e.g. malformed timeline): emit classified lines directly
-  if (drafts.length === 0) {
-    for (const line of classified) {
+  for (let i = 0; i < classified.length; i += 1) {
+    const line = classified[i]!;
+    const nextLine = classified[i + 1];
+    const isFirst = drafts.length === 0;
+    const tStart = isFirst ? 0 : line.tStart;
+
+    // Detect >= 4.0s interlude gaps between vocal lines (after a reasonable line dwell)
+    const gapToNext = nextLine ? nextLine.tStart - line.tStart : duration - line.tStart;
+    const vocalDwell = clamp(
+      segmentLyricFilmGraphemes(line.text).length * 0.24 + 1.4,
+      2.2,
+      Math.max(2.2, gapToNext - 4.0)
+    );
+    const hasInterludeAfter = Boolean(nextLine) && gapToNext >= 7.2;
+    const tEnd = hasInterludeAfter
+      ? Math.min(nextLine!.tStart - 4.0, line.tStart + vocalDwell)
+      : nextLine
+        ? Math.max(tStart + 0.35, Math.min(duration, nextLine.tStart))
+        : Math.min(
+            duration,
+            Math.max(tStart + 0.35, duration - (duration - line.tStart >= 6.5 ? 4.5 : 0))
+          );
+
+    drafts.push({
+      section: line.section,
+      tStart,
+      tEnd,
+      tRevealEnd: Math.min(tEnd, line.tRevealEnd),
+      text: line.text,
+      translation: line.translation,
+      wordUnits: line.wordUnits,
+      subLabel: `${line.section.toUpperCase()} // L${String(i + 1).padStart(2, "0")}`,
+    });
+
+    if (hasInterludeAfter && nextLine && nextLine.tStart - tEnd >= 3.8) {
+      const styleId = resolveStyleIdAtTime(tEnd);
+      const refrain =
+        chorusRefrains.length > 0 ? chorusRefrains[interludeCount % chorusRefrains.length]! : null;
+      const poetic = pickStylePoeticEntry(
+        styleId,
+        hashString(`${seed}:interlude:${interludeCount}`)
+      );
+      interludeCount += 1;
+
       drafts.push({
-        section: line.section,
-        tStart: drafts.length === 0 ? 0 : line.tStart,
-        tEnd: line.tEnd,
-        tRevealEnd: line.tRevealEnd,
-        text: line.text,
-        translation: line.translation,
-        subLabel: `${line.section.toUpperCase()} // L${String(line.groupIndex + 1).padStart(2, "0")}`,
+        section: "interlude",
+        tStart: tEnd,
+        tEnd: nextLine.tStart,
+        tRevealEnd: Math.min(nextLine.tStart, tEnd + 2.2),
+        text: refrain ? refrain.text : poetic.text,
+        translation: refrain
+          ? (refrain.translation ?? `${safeTitle} · REFRAIN ECHO`)
+          : poetic.translation,
+        subLabel: refrain ? "REFRAIN ECHO // INTERLUDE" : `EPIGRAPH // ${poetic.code}`,
       });
     }
   }
 
-  // Ensure exact contiguous coverage with no time gaps between adjacent nodes
+  // Outro title card if final lyric leaves >= 4.0s tail
+  const lastDraft = drafts[drafts.length - 1];
+  if (lastDraft && duration - lastDraft.tEnd >= 3.5) {
+    drafts.push({
+      section: "outro",
+      tStart: lastDraft.tEnd,
+      tEnd: duration,
+      tRevealEnd: Math.min(duration, lastDraft.tEnd + 2.0),
+      text: safeTitle,
+      translation: `${safeArtist}${album ? ` // ${album}` : ""}`,
+      subLabel: "FINALE // END OF TRANSMISSION",
+    });
+  }
+
+  // Ensure exact contiguous coverage with zero time gaps
   for (let i = 0; i < drafts.length - 1; i += 1) {
     const cur = drafts[i]!;
     const nxt = drafts[i + 1]!;
-    if (nxt.tStart > cur.tStart + 0.2) {
+    if (nxt.tStart > cur.tStart + 0.15) {
       cur.tEnd = nxt.tStart;
       cur.tRevealEnd = Math.min(cur.tEnd, cur.tRevealEnd);
     }
+  }
+  if (drafts.length > 0) {
+    drafts[drafts.length - 1]!.tEnd = Math.max(drafts[drafts.length - 1]!.tStart + 0.5, duration);
   }
 
   return drafts;
 }
 
 /**
- * Compile a complete deterministic infinite-canvas world plan for a song.
+ * Compile a complete deterministic infinite-canvas V2 world plan for a song.
  */
 export function buildArknightsWorldPlan(input: ArkPlanInput): ArkWorldPlan {
   const safeDuration = Number.isFinite(input.duration) && input.duration > 0 ? input.duration : 180;
   const seed = `${input.songId ?? "ark"}:${input.title}:${Math.round(safeDuration)}`;
-  const parsedLyrics = parseTimedLyrics(input.lyricsText);
-  const translationGroups = groupLyricsByStart(parseTimedLyrics(input.translationLyricsText));
-  const program = compileLyricFilmProgram(parsedLyrics, seed, safeDuration);
-  const drafts = buildSongDrafts(
-    program,
-    translationGroups,
-    input.title,
-    input.artist,
-    input.album,
-    seed
-  );
 
+  // 1. Resolve lyrics via the 4-layer zero-drop engine
+  const lyricsRes = resolveArknightsLyrics({
+    songId: input.songId,
+    title: input.title,
+    artist: input.artist,
+    album: input.album,
+    duration: safeDuration,
+    storedLyric: input.storedLyric,
+    lyricsText: input.lyricsText,
+    translationLyricsText: input.translationLyricsText,
+    transliterationLyricsText: input.transliterationLyricsText,
+    lyricFillMode: input.lyricFillMode,
+    cachedLinerNote: input.cachedLinerNote,
+    emotion: input.emotion,
+  });
+
+  // Preserve LyricFilmProgram on plan for backward compatibility with downstream diagnostics
+  const legacyParsed = parseTimedLyrics(input.lyricsText);
+  const program = compileLyricFilmProgram(legacyParsed, seed, safeDuration);
+
+  // 2. Build preliminary style schedule to supply style IDs for poetic MV / interlude epigraphs
+  const prelimSchedule = buildStyleDirectorSchedule({
+    seed,
+    duration: safeDuration,
+    emotion: input.emotion,
+    styleMode: input.styleMode,
+    colorScheme: input.colorScheme,
+  });
+  const prelimStyleAt = (t: number) => findActForTime(prelimSchedule, t).styleId;
+
+  // 3. Build drafts (real lyrics OR poetic 4.8s–7.2s/shot MV storyboard)
+  const drafts: DraftNode[] = lyricsRes.hasRealLyrics
+    ? buildDraftsFromRealLyrics(
+        lyricsRes.lines,
+        safeDuration,
+        input.title,
+        input.artist,
+        input.album,
+        seed,
+        prelimStyleAt
+      )
+    : buildPoeticMvDraftLines({
+        title: input.title,
+        artist: input.artist,
+        album: input.album,
+        duration: safeDuration,
+        seed,
+        minimalMode: lyricsRes.sourceKind === "minimal-instrumental",
+        cachedLinerNote: input.cachedLinerNote,
+        emotion: input.emotion,
+        resolveStyleIdAtTime: prelimStyleAt,
+      });
+
+  // 4. Build final cue-aligned Multi-Act Style Schedule (never cuts on <0.75s short lines!)
+  const cueCandidates: ArkActCueCandidate[] = drafts.map((d, idx) => ({
+    index: idx,
+    tStart: d.tStart,
+    tEnd: d.tEnd,
+    section: d.section,
+    isShortLine: d.tEnd - d.tStart < 0.75,
+  }));
+
+  const styleSchedule = buildStyleDirectorSchedule({
+    seed,
+    duration: safeDuration,
+    cues: cueCandidates,
+    emotion: input.emotion,
+    styleMode: input.styleMode,
+    colorScheme: input.colorScheme,
+  });
+
+  // 5. Place nodes in Act Island clusters with OBB/SAT anti-overlap guarantee
   const nodes: ArkCanvasNode[] = [];
   const placedBoxes: OrientedBox[] = [];
   const edges: ArkTraceEdge[] = [];
@@ -603,15 +725,15 @@ export function buildArknightsWorldPlan(input: ArkPlanInput): ArkWorldPlan {
   let lastT6Time = -99;
   let prevPrototype: ArkNodePrototype | null = null;
   let prevSection: ArkSectionKind | null = null;
+  let prevActIndex = -1;
 
-  // Candidate travel directions (architectural Swiss street grid + 45° diagonal)
   const STEP_VECTORS: Record<ArkTransitionKind, readonly [number, number]> = {
-    T1: [1, 0], // Horizontal Whip Pan
-    T2: [0, 1], // Vertical Slide Rail
-    T3: [0.85, 0.55], // 90° Wing Rotation corner turn
-    T4: [0.92, -0.35], // Portal Through-Letter Z-Dive
-    T5: [0.7071, 0.7071], // 45° Diagonal Slash Dash
-    T6: [1.15, -0.62], // Tactical Eagle-Eye macro leap
+    T1: [1, 0],
+    T2: [0, 1],
+    T3: [0.85, 0.55],
+    T4: [0.92, -0.35],
+    T5: [0.7071, 0.7071],
+    T6: [1.15, -0.62],
   };
 
   const FALLBACK_DIRS: readonly [number, number][] = [
@@ -627,40 +749,44 @@ export function buildArknightsWorldPlan(input: ArkPlanInput): ArkWorldPlan {
 
   for (let i = 0; i < drafts.length; i += 1) {
     const draft = drafts[i]!;
-    const nodeSeed = hashString(`${seed}:node:${i}:${draft.text.slice(0, 16)}`);
+    const act = findActForTime(styleSchedule, draft.tStart);
+    const actStyle = resolveArkArtStyle(act.styleId);
+    const enteringNewAct = prevActIndex >= 0 && act.actIndex !== prevActIndex;
+    const nodeSeed = hashString(`${seed}:node:${i}:${act.styleId}:${draft.text.slice(0, 16)}`);
     const lineDuration = Math.max(0.25, draft.tEnd - draft.tStart);
     const isShortLine = lineDuration < 0.75;
 
-    // 1. Choose prototype deterministically without back-to-back repeats
+    // 5a. Choose prototype weighted by active act's art style without back-to-back repeats
     const nextDraft = drafts[i + 1];
     const nextIsShortLine = nextDraft ? nextDraft.tEnd - nextDraft.tStart < 0.75 : true;
     const pool = SECTION_PROTOTYPE_POOL[draft.section] ?? ALL_ARK_PROTOTYPES;
     const filteredPool = pool.filter((p) => {
       if (p === prevPrototype && pool.length > 1) return false;
-      // Vertical Stele reads best for CJK or compact lines
-      if (p === "VERTICAL_STELE" && !isCjkDominant(draft.text) && draft.text.length > 22) {
+      if (
+        (p === "VERTICAL_STELE" || p === "TOPOGRAPHIC_INK_STELE") &&
+        !isCjkDominant(draft.text) &&
+        draft.text.length > 22
+      ) {
         return false;
       }
-      // Portal Through-Letter needs a follow-up non-short node to punch through via T4
       if (p === "PORTAL_THROUGH_LETTER" && (i === drafts.length - 1 || nextIsShortLine)) {
         return false;
       }
       return true;
     });
     const candidates = filteredPool.length > 0 ? filteredPool : pool;
-    const prototype = candidates[nodeSeed % candidates.length]!;
+    const prototype = selectWeightedPrototype(candidates, act.styleId, nodeSeed);
     prevPrototype = prototype;
 
-    // 2. Choose AE camera transition & enforce anti-vertigo hard limits
+    // 5b. Choose AE camera transition & enforce anti-vertigo hard limits
     let transitionIn: ArkTransitionKind = "T1";
     let nextRot = currentRot;
     let steleMode: "A" | "B" | undefined;
 
     if (i === 0) {
-      transitionIn = "T6"; // Opening eagle-eye push into first dossier
+      transitionIn = "T6";
       nextRot = 0;
     } else if (isShortLine) {
-      // Rapid short lines (<0.75s): stay in gentle T1/T2 linear glide, no rotation/dive twitch
       transitionIn = i % 2 === 0 ? "T1" : "T2";
       nextRot = currentRot;
     } else {
@@ -669,9 +795,17 @@ export function buildArknightsWorldPlan(input: ArkPlanInput): ArkWorldPlan {
       const enteringChorus = draft.section === "chorus" && prevSection !== "chorus";
       const prevWasPortal = nodes[i - 1]?.prototype === "PORTAL_THROUGH_LETTER";
 
-      if (draft.section === "interlude" || draft.section === "outro" || (enteringChorus && canT6)) {
+      if (prevWasPortal) {
+        // T4 Portal Z-Dive punches strictly OUT OF the giant portal glyph into this node
+        transitionIn = "T4";
+        nextRot = currentRot;
+      } else if (
+        draft.section === "interlude" ||
+        draft.section === "outro" ||
+        (enteringNewAct && canT6) ||
+        (enteringChorus && canT6)
+      ) {
         transitionIn = "T6";
-        // Respect 12s anti-vertigo roll limit even on T6 horizon resets
         if (currentRot !== 0 && (canRoll90 || draft.section === "outro")) {
           nextRot = 0;
           lastT3Time = draft.tStart;
@@ -679,13 +813,8 @@ export function buildArknightsWorldPlan(input: ArkPlanInput): ArkWorldPlan {
           nextRot = currentRot;
         }
         lastT6Time = draft.tStart;
-      } else if (prevWasPortal) {
-        // T4 Portal Z-Dive punches strictly OUT OF the giant portal glyph into this node
-        transitionIn = "T4";
-        nextRot = currentRot;
       } else if (prototype === "VERTICAL_STELE") {
         if (currentRot === 0 && canRoll90) {
-          // State B: node.rot = +-90 deg paired with T3 90 deg camera roll (locked-on upright!)
           transitionIn = "T3";
           steleMode = "B";
           const dir = -lastT3Dir;
@@ -693,13 +822,11 @@ export function buildArknightsWorldPlan(input: ArkPlanInput): ArkWorldPlan {
           lastT3Dir = dir;
           lastT3Time = draft.tStart;
         } else if (currentRot !== 0 && canRoll90) {
-          // Return to horizon -> State A (node.rot = 0 deg) with T3 roll back
           transitionIn = "T3";
           steleMode = "A";
           nextRot = 0;
           lastT3Time = draft.tStart;
         } else {
-          // State A/B aligned with current orientation via T2 vertical slide (no rapid roll)
           transitionIn = "T2";
           nextRot = currentRot;
           steleMode = Math.abs(nextRot) > 0.1 ? "B" : "A";
@@ -714,7 +841,11 @@ export function buildArknightsWorldPlan(input: ArkPlanInput): ArkWorldPlan {
           nextRot = 0;
         }
         lastT3Time = draft.tStart;
-      } else if (prototype === "POLARITY_SLAM" || draft.section === "pre-chorus") {
+      } else if (
+        prototype === "POLARITY_SLAM" ||
+        prototype === "CONSTRUCTIVIST_SLASH" ||
+        draft.section === "pre-chorus"
+      ) {
         transitionIn = nodeSeed % 2 === 0 ? "T5" : "T1";
       } else {
         const roll = nodeSeed % 3;
@@ -741,20 +872,27 @@ export function buildArknightsWorldPlan(input: ArkPlanInput): ArkWorldPlan {
                 ? clamp(lineDuration * 0.44, 0.52, 0.85)
                 : clamp(lineDuration * 0.38, 0.36, 0.68);
 
-    // 3. Place node on infinite poster with OBB/SAT anti-overlap guarantee
+    // 5c. Act Island placement with strict OBB/SAT anti-overlap guarantee
     let nx = 0;
     let ny = 0;
 
     if (i > 0) {
       const prev = nodes[i - 1]!;
       const [vx, vy] = STEP_VECTORS[transitionIn];
-      // Align step direction subtly with previous rotation so camera glides feel spatial
       const dirFlip = (nodeSeed & 1) === 0 ? 1 : -1;
       const baseDx = transitionIn === "T1" ? Math.abs(vx) : vx;
       const baseDy = transitionIn === "T2" ? vy * dirFlip : vy * (i % 3 === 0 ? -1 : 1);
-      const baseSpacing =
-        (Math.max(prev.w, prev.h) + Math.max(dims.w, dims.h)) * 0.5 +
-        (transitionIn === "T6" ? 560 : isShortLine ? 220 : 340);
+
+      // Act Island spacing: tighter editorial clustering within the same act so neighboring
+      // typography peeks organically at viewport edges; bold macro leap across act boundaries!
+      const marginGap = enteringNewAct
+        ? 580
+        : transitionIn === "T6"
+          ? 520
+          : isShortLine
+            ? 170
+            : 210;
+      const baseSpacing = (Math.max(prev.w, prev.h) + Math.max(dims.w, dims.h)) * 0.5 + marginGap;
 
       let placed = false;
       const dirsToTry: [number, number][] = [
@@ -762,8 +900,8 @@ export function buildArknightsWorldPlan(input: ArkPlanInput): ArkWorldPlan {
         ...FALLBACK_DIRS.map(([fx, fy]): [number, number] => [fx, fy]),
       ];
 
-      outer: for (let ring = 0; ring < 6; ring += 1) {
-        const dist = baseSpacing + ring * 380;
+      outer: for (let ring = 0; ring < 7; ring += 1) {
+        const dist = baseSpacing + ring * 340;
         for (const [dx, dy] of dirsToTry) {
           const norm = Math.hypot(dx, dy) || 1;
           const candX = Math.round((cursorX + (dx / norm) * dist) / ARK_GRID.unit) * ARK_GRID.unit;
@@ -793,7 +931,6 @@ export function buildArknightsWorldPlan(input: ArkPlanInput): ArkWorldPlan {
       }
 
       if (!placed) {
-        // Deterministic spiral far-out guarantee: never overlap even on 200+ line songs
         let maxX = cursorX;
         for (const box of placedBoxes) {
           maxX = Math.max(maxX, box.x + Math.max(box.hw, box.hh));
@@ -810,14 +947,18 @@ export function buildArknightsWorldPlan(input: ArkPlanInput): ArkWorldPlan {
       id: `ark-node-${i}`,
       index: i,
       seed: nodeSeed,
+      actIndex: act.actIndex,
+      styleId: act.styleId,
       section: draft.section,
       prototype,
       tStart: draft.tStart,
       tEnd: draft.tEnd,
       tRevealEnd: draft.tRevealEnd,
       text: draft.text,
+      heroKeyword: extractHeroKeyword(draft.text),
       translation: draft.translation,
-      codeTag: `PRTS-${String(i + 1).padStart(3, "0")} // ${draft.section.toUpperCase()}`,
+      wordUnits: draft.wordUnits,
+      codeTag: `${actStyle.codePrefix}-${String(i + 1).padStart(3, "0")} // ${draft.section.toUpperCase()}`,
       subLabel: draft.subLabel,
       x: nx,
       y: ny,
@@ -840,7 +981,6 @@ export function buildArknightsWorldPlan(input: ArkPlanInput): ArkWorldPlan {
       rot: nextRot,
     });
 
-    // 4. Weld G9 0°/90°/45° trace edge from previous node to this node
     if (i > 0) {
       const prev = nodes[i - 1]!;
       const pts = buildWeldedTracePoints(prev.x, prev.y, node.x, node.y, i % 2 === 0);
@@ -849,21 +989,25 @@ export function buildArknightsWorldPlan(input: ArkPlanInput): ArkWorldPlan {
         toIndex: i,
         points: pts,
         tActivate: node.tStart,
+        isActBridge: enteringNewAct,
       });
     }
 
-    // 5. Stamp giant architectural sector watermark whenever section changes
-    if (draft.section !== prevSection) {
+    if (draft.section !== prevSection || enteringNewAct) {
       watermarks.push({
         x: nx - dims.w * 0.35,
         y: ny - dims.h * 0.72,
-        text: `SEC-${String(watermarks.length + 1).padStart(2, "0")} // ${draft.section.toUpperCase()}`,
-        subtext: `${input.title.trim() || "TERRA"} :: NODE ${String(i + 1).padStart(2, "0")}`,
+        text: enteringNewAct
+          ? `ACT-${String(act.actIndex + 1).padStart(2, "0")} // ${actStyle.shortName}`
+          : `SEC-${String(watermarks.length + 1).padStart(2, "0")} // ${draft.section.toUpperCase()}`,
+        subtext: `${input.title.trim() || "TERRA"} :: ${actStyle.codePrefix}-${String(i + 1).padStart(2, "0")}`,
         section: draft.section,
         rot: 0,
+        actIndex: act.actIndex,
       });
       prevSection = draft.section;
     }
+    prevActIndex = act.actIndex;
   }
 
   // Compute global poster bounds + Chorus Originium Hub
@@ -916,11 +1060,13 @@ export function buildArknightsWorldPlan(input: ArkPlanInput): ArkWorldPlan {
   return {
     seed,
     duration: safeDuration,
-    instrumental: program.instrumental,
+    instrumental: !lyricsRes.hasRealLyrics,
+    lyricsSourceKind: lyricsRes.sourceKind,
     title: input.title,
     artist: input.artist,
     album: input.album,
     program,
+    styleSchedule,
     nodes,
     edges,
     watermarks,
