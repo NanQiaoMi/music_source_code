@@ -17,10 +17,7 @@ export type VisualizationEffect =
   | "cinematicLyricDrift"
   | "animeHandwrittenMV"
   | "kiroSignalMotion"
-  | "kiroCosmicVoyage"
-  | "kiroSunnyCollage"
   | "kiroHoloLyricMV"
-  | "kiroChromeTribal"
   | "kiroCinemaShowcase"
   | "arknightsKineticCanvas";
 
@@ -157,21 +154,6 @@ const defaultEffectSettings: EffectSettings = {
     hudDetail: 1.0,
     chromaAmount: 1.0,
   },
-  kiroCosmicVoyage: {
-    sceneMode: 0,
-    starDensity: 1.0,
-    chromeSheen: 1.2,
-    warpSpeed: 1.0,
-    glitchIntensity: 1.0,
-    hudDetail: 1.0,
-  },
-  kiroSunnyCollage: {
-    sceneMode: 0,
-    stopMotionFps: 12,
-    glitchContrast: 1.0,
-    doodleDensity: 1.0,
-    warmBloom: 1.0,
-  },
   kiroHoloLyricMV: {
     sceneMode: 0,
     colorScheme: 0,
@@ -179,13 +161,6 @@ const defaultEffectSettings: EffectSettings = {
     letterbox: 1.0,
     glowIntensity: 1.0,
     glitchIntensity: 0.8,
-  },
-  kiroChromeTribal: {
-    sceneMode: 0,
-    accentTheme: 0,
-    glintIntensity: 1.2,
-    cameraEnergy: 1.0,
-    chromeContrast: 1.2,
   },
   kiroCinemaShowcase: {
     sceneMode: 0,
@@ -286,31 +261,6 @@ const defaultPresets: VisualizationPreset[] = [
     },
   },
   {
-    id: "preset-kiro-cosmic-vj",
-    name: "KIRO 星海铬金 VJ (Cosmic Voyage)",
-    effect: "kiroCosmicVoyage",
-    settings: {
-      sceneMode: 0,
-      starDensity: 1.2,
-      chromeSheen: 1.35,
-      warpSpeed: 1.1,
-      glitchIntensity: 1.0,
-      hudDetail: 1.0,
-    },
-  },
-  {
-    id: "preset-kiro-sunny-loop",
-    name: "KIRO 阳光拼贴循环 (Sunny Collage)",
-    effect: "kiroSunnyCollage",
-    settings: {
-      sceneMode: 0,
-      stopMotionFps: 12,
-      glitchContrast: 1.1,
-      doodleDensity: 1.0,
-      warmBloom: 1.0,
-    },
-  },
-  {
     id: "preset-kiro-holo-mv",
     name: "KIRO 全息恋人歌词 MV (Holo MV)",
     effect: "kiroHoloLyricMV",
@@ -321,18 +271,6 @@ const defaultPresets: VisualizationPreset[] = [
       letterbox: 1.0,
       glowIntensity: 1.1,
       glitchIntensity: 0.85,
-    },
-  },
-  {
-    id: "preset-kiro-chrome-lime",
-    name: "KIRO 酸性部落铬金 (Acid Tribal Chrome)",
-    effect: "kiroChromeTribal",
-    settings: {
-      sceneMode: 0,
-      accentTheme: 0,
-      glintIntensity: 1.3,
-      cameraEnergy: 1.1,
-      chromeContrast: 1.3,
     },
   },
   {

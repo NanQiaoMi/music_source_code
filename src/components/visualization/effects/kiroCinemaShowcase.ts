@@ -13,10 +13,12 @@ import {
   drawRosette,
   drawRoundedRect,
   drawShutterTransition,
+  drawStarGlint,
   drawTicks,
   drawWedge,
   drawWirePoly,
   drawWord,
+  dtSmoothFactor,
   ensureHiDpiOffscreen,
   ensureOffscreen,
   fontCJK,
@@ -36,6 +38,7 @@ import {
   KIRO_PK,
   KIRO_WHITE,
   lerp,
+  measureCachedText,
   oB,
   oC,
   oE,
@@ -78,6 +81,7 @@ interface ShowcasePalette {
   ink: string;
   paper: string;
   accent: string;
+  paperAccent: string;
   secondary: string;
   deep: string;
   white: string;
@@ -93,6 +97,7 @@ function resolveShowcasePalette(colorScheme: number, themeHue: number): Showcase
       ink: "#050712",
       paper: "#eef7ff",
       accent: "#00b8ff",
+      paperAccent: "#0066b2",
       secondary: KIRO_PK,
       deep: "#0e2260",
       white: KIRO_WHITE,
@@ -106,6 +111,7 @@ function resolveShowcasePalette(colorScheme: number, themeHue: number): Showcase
       ink: "#060806",
       paper: "#f3f5ec",
       accent: KIRO_LIME,
+      paperAccent: "#182400",
       secondary: "#a8e030",
       deep: "#2a3b00",
       white: KIRO_WHITE,
@@ -116,12 +122,14 @@ function resolveShowcasePalette(colorScheme: number, themeHue: number): Showcase
   }
   if (mode === 3) {
     const accent = hslToHex(themeHue, 84, 54);
+    const paperAccent = hslToHex(themeHue, 80, 36);
     const secondary = hslToHex((themeHue + 36) % 360, 74, 76);
     const deep = hslToHex(themeHue, 72, 24);
     return {
       ink: "#07070d",
       paper: "#f2f1fa",
       accent,
+      paperAccent,
       secondary,
       deep,
       white: KIRO_WHITE,
@@ -135,6 +143,7 @@ function resolveShowcasePalette(colorScheme: number, themeHue: number): Showcase
     ink: KIRO_INK,
     paper: KIRO_PAPER,
     accent: KIRO_BLUE,
+    paperAccent: KIRO_BLUE,
     secondary: KIRO_LAV,
     deep: KIRO_DEEP,
     white: KIRO_WHITE,
@@ -228,7 +237,7 @@ function fillBg(ctx: CanvasRenderingContext2D, W: number, H: number, col: string
   ctx.fillRect(-40, -40, W + 80, H + 80);
 }
 
-/** 12-beam rotating stage sunburst rays (show_body.js rays()). */
+/** 12-beam rotating stage sunburst rays (single shared gradient across all 12 beams). */
 function drawSunburstRays(
   ctx: CanvasRenderingContext2D,
   W: number,
@@ -242,12 +251,12 @@ function drawSunburstRays(
   ctx.save();
   ctx.translate(W / 2, H / 2);
   ctx.rotate(lt * 0.4);
+  const g = ctx.createLinearGradient(0, 0, reach, 0);
+  g.addColorStop(0, `rgba(${pal.accentRgb},${alpha})`);
+  g.addColorStop(1, `rgba(${pal.accentRgb},0)`);
+  ctx.fillStyle = g;
   for (let i = 0; i < 12; i++) {
     ctx.rotate(Math.PI / 6);
-    const g = ctx.createLinearGradient(0, 0, reach, 0);
-    g.addColorStop(0, `rgba(${pal.accentRgb},${alpha})`);
-    g.addColorStop(1, `rgba(${pal.accentRgb},0)`);
-    ctx.fillStyle = g;
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.lineTo(reach, -halfBeam);
@@ -258,7 +267,7 @@ function drawSunburstRays(
   ctx.restore();
 }
 
-/** 3D perspective floor + optional ceiling cyber grid (show_body.js floorGrid()). */
+/** 3D perspective floor + optional ceiling cyber grid (batched into minimal stroke calls). */
 function drawFloorGrid(
   ctx: CanvasRenderingContext2D,
   W: number,
@@ -283,24 +292,29 @@ function drawFloorGrid(
     ctx.save();
     ctx.strokeStyle = fy > 0 ? pal.secondary : pal.accent;
     ctx.lineWidth = Math.max(1, 1.2 * sc);
+    ctx.globalAlpha = 0.42;
+    ctx.beginPath();
     for (let g = -3500; g <= 3500; g += 250) {
       const p1 = proj3D([g, fy, 60], f, W / 2, H / 2);
       const p2 = proj3D([g, fy, 7000], f, W / 2, H / 2);
-      ctx.globalAlpha = 0.42;
-      ctx.beginPath();
       ctx.moveTo(p1[0], p1[1]);
       ctx.lineTo(p2[0], p2[1]);
-      ctx.stroke();
     }
-    for (let k = 0; k < 28; k++) {
-      const z = k * 250 - (travel % 250) + 60;
-      if (z < 60) continue;
-      const p1 = proj3D([-3500, fy, z], f, W / 2, H / 2);
-      const p2 = proj3D([3500, fy, z], f, W / 2, H / 2);
-      ctx.globalAlpha = clamp(1 - z / 7000) * 0.72;
+    ctx.stroke();
+
+    for (let band = 0; band < 3; band++) {
+      ctx.globalAlpha = band === 0 ? 0.68 : band === 1 ? 0.42 : 0.18;
       ctx.beginPath();
-      ctx.moveTo(p1[0], p1[1]);
-      ctx.lineTo(p2[0], p2[1]);
+      for (let k = 0; k < 28; k++) {
+        const z = k * 250 - (travel % 250) + 60;
+        if (z < 60) continue;
+        const bi = z < 2200 ? 0 : z < 4600 ? 1 : 2;
+        if (bi !== band) continue;
+        const p1 = proj3D([-3500, fy, z], f, W / 2, H / 2);
+        const p2 = proj3D([3500, fy, z], f, W / 2, H / 2);
+        ctx.moveTo(p1[0], p1[1]);
+        ctx.lineTo(p2[0], p2[1]);
+      }
       ctx.stroke();
     }
     ctx.restore();
@@ -613,9 +627,19 @@ function drawTermPanel(
   ctx.restore();
 }
 
-// ---------- Embedded Mini-Scene Renderer (show_body.js mini() / miniFrame()) ----------
+// ---------- Cached 9-Slot Mini-Scene Tile Pool (eliminates 9x full-frame render stutter) ----------
 
-let miniCanvas: HTMLCanvasElement | null = null;
+interface MiniTileSlot {
+  canvas: HTMLCanvasElement | null;
+  lastRenderedAt: number;
+  lastPalKey: string;
+}
+
+const MINI_POOL: MiniTileSlot[] = Array.from({ length: 9 }, () => ({
+  canvas: null,
+  lastRenderedAt: -999,
+  lastPalKey: "",
+}));
 
 function drawProceduralMiniContent(
   m: CanvasRenderingContext2D,
@@ -704,10 +728,11 @@ function drawProceduralMiniContent(
     m.save();
     m.translate(cx, cy);
     m.rotate(-0.14);
-    m.font = fontDisplay(900, 74 * sc);
+    const mFont = fontDisplay(900, 74 * sc);
+    m.font = mFont;
     m.fillStyle = pal.white;
     const tag = `${audio.shortTag.toUpperCase()}  //  LIVE  //  `;
-    const unit = Math.max(80, m.measureText(tag).width);
+    const unit = Math.max(80, measureCachedText(m, tag, mFont));
     for (let row = -3; row <= 3; row++) {
       const dir = row % 2 ? 1 : -1;
       const off = (((dir * tt * 260 + row * 90) % unit) + unit) % unit;
@@ -765,17 +790,30 @@ function drawMiniFrame(
   borderCol: string,
   lw: number,
   audio: KiroAudioFrame,
-  pal: ShowcasePalette
+  pal: ShowcasePalette,
+  isPriority = true
 ): void {
-  const MW = 480;
-  const MH = 270;
-  const off = ensureOffscreen(miniCanvas, MW, MH);
+  const MW = 320;
+  const MH = 180;
+  const slotIdx = ((variant % MINI_POOL.length) + MINI_POOL.length) % MINI_POOL.length;
+  const slot = MINI_POOL[slotIdx];
+  const palKey = `${pal.accent}:${pal.secondary}:${audio.shortTag}`;
+  const off = ensureOffscreen(slot.canvas, MW, MH);
+
   if (off) {
-    miniCanvas = off.canvas;
-    off.ctx.setTransform(1, 0, 0, 1, 0, 0);
-    off.ctx.globalAlpha = 1;
-    off.ctx.globalCompositeOperation = "source-over";
-    drawProceduralMiniContent(off.ctx, MW, MH, variant, tt, audio, pal);
+    slot.canvas = off.canvas;
+    const elapsed = Math.abs(tt - slot.lastRenderedAt);
+    const needsRedraw =
+      isPriority || slot.lastPalKey !== palKey || slot.lastRenderedAt < -900 || elapsed >= 0.042;
+    if (needsRedraw) {
+      off.ctx.setTransform(1, 0, 0, 1, 0, 0);
+      off.ctx.globalAlpha = 1;
+      off.ctx.globalCompositeOperation = "source-over";
+      drawProceduralMiniContent(off.ctx, MW, MH, variant, tt, audio, pal);
+      slot.lastRenderedAt = tt;
+      slot.lastPalKey = palKey;
+    }
+
     const a = w / Math.max(1, h);
     let sw = MW;
     let sh = MW / a;
@@ -784,6 +822,19 @@ function drawMiniFrame(
       sw = MH * a;
     }
     ctx.drawImage(off.canvas, (MW - sw) / 2, (MH - sh) / 2, sw, sh, X, Y, w, h);
+
+    // Subtle top-left cinema monitor glass sheen
+    ctx.save();
+    ctx.globalAlpha = 0.07;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.moveTo(X, Y);
+    ctx.lineTo(X + w * 0.42, Y);
+    ctx.lineTo(X + w * 0.16, Y + h);
+    ctx.lineTo(X, Y + h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   } else {
     // Direct clipped fallback when offscreen canvas isn't available (e.g. headless jsdom)
     ctx.save();
@@ -1024,20 +1075,22 @@ function sceneSplitScreen(
   const fl = lt >= bp * 3 && lt < bp * 3 + 0.14;
 
   // Left half: Paper / Accent
+  const leftInk = pal.paperAccent;
+  const onAccentInk = pal.accent === KIRO_LIME ? pal.ink : pal.white;
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, 0, W / 2, H);
   ctx.clip();
   fillBg(ctx, W, H, fl ? pal.accent : pal.paper);
   drawGrid(ctx, W, H, 60 * sc, pal.secondary, 0.3, lt * 40);
-  drawRosette(ctx, W / 2, H / 2, 12, 5, 8, 460 * sc, lt * 0.5, 1, pal.accent, 1.2 * sc, 0.35);
+  drawRosette(ctx, W / 2, H / 2, 12, 5, 8, 460 * sc, lt * 0.5, 1, leftInk, 1.2 * sc, 0.35);
   drawWord(ctx, "原始信号", W * 0.25, H / 2, fontCJK(900, 128 * sc), 128 * sc, {
-    col: fl ? pal.white : pal.accent,
+    col: fl ? onAccentInk : leftInk,
     reveal: (i) => oE(pr(lt, i * 0.05, 0.3 + i * 0.05)),
   });
   const su = oE(pr(lt, bp, bp + 0.26));
   if (su > 0) {
-    ctx.fillStyle = fl ? pal.white : pal.accent;
+    ctx.fillStyle = fl ? onAccentInk : leftInk;
     ctx.save();
     ctx.translate(W * 0.25, H / 2);
     ctx.rotate(-0.055);
@@ -1051,7 +1104,7 @@ function sceneSplitScreen(
     H / 2 + 132 * sc,
     pr(lt, bp, bp + 0.38),
     audio.t,
-    fl ? pal.white : pal.accent,
+    fl ? onAccentInk : leftInk,
     24 * sc,
     "center"
   );
@@ -1136,6 +1189,7 @@ function sceneIsoStack(
   audio: KiroAudioFrame,
   pal: ShowcasePalette
 ): SceneResult {
+  const inkFg = pal.paperAccent;
   fillBg(ctx, W, H, pal.paper);
   drawWedge(ctx, W, H, pal.wedgeRgb);
   drawGrid(ctx, W, H, 60 * sc, pal.secondary, 0.3, -lt * 40);
@@ -1143,7 +1197,7 @@ function sceneIsoStack(
   const vx = W * 0.72;
   const vy = H * 0.52;
   drawWord(ctx, "STACK", vx, vy, fontDisplay(900, 270 * sc), 270 * sc, {
-    col: pal.accent,
+    col: inkFg,
     stroke: true,
     lw: 1.2 * sc,
     scale: 1 + lt * 0.025,
@@ -1189,11 +1243,11 @@ function sceneIsoStack(
     vy - 220 * sc,
     pr(lt, 0.5, 0.9),
     audio.t,
-    pal.accent,
+    inkFg,
     20 * sc,
     "center"
   );
-  drawDashedRing(ctx, vx, vy + 20 * sc, 310 * sc, lt * 0.6, pal.accent, 0.52, 1.6 * sc, 28, 0.5);
+  drawDashedRing(ctx, vx, vy + 20 * sc, 310 * sc, lt * 0.6, inkFg, 0.52, 1.6 * sc, 28, 0.5);
   drawDecodeLabel(
     ctx,
     `LAYERS  ×${Math.max(1, Math.floor(14 + audio.rms * 64))}`,
@@ -1201,7 +1255,7 @@ function sceneIsoStack(
     vy + 245 * sc,
     1,
     audio.t,
-    pal.accent,
+    inkFg,
     15 * sc,
     "center"
   );
@@ -1215,7 +1269,7 @@ function sceneIsoStack(
     H * 0.26,
     pr(lt, 0, 0.3),
     audio.t,
-    pal.accent,
+    inkFg,
     17 * sc
   );
   drawWord(
@@ -1227,7 +1281,7 @@ function sceneIsoStack(
     118 * sc,
     {
       align: "left",
-      col: pal.accent,
+      col: inkFg,
       reveal: (i) => oE(pr(lt, i * 0.03, 0.24 + i * 0.03)),
     }
   );
@@ -1243,7 +1297,7 @@ function sceneIsoStack(
       118 * sc,
       {
         align: "left",
-        col: pal.accent,
+        col: inkFg,
         stroke: true,
         lw: 2 * sc,
         scale: pop,
@@ -1253,7 +1307,7 @@ function sceneIsoStack(
   }
   ctx.save();
   ctx.font = fontCJK(700, 40 * sc);
-  ctx.fillStyle = pal.accent;
+  ctx.fillStyle = inkFg;
   ctx.textAlign = "left";
   ctx.fillText("声部堆叠 · 等距空间律动", 108 * sc, H * 0.52);
   ctx.restore();
@@ -1263,29 +1317,19 @@ function sceneIsoStack(
   const activeChip = Math.min(2, Math.floor(lt / Math.max(0.25, audio.bp)));
   chips.forEach((c, idx) => {
     const u = oB(pr(lt, idx * audio.bp * 0.55, idx * audio.bp * 0.55 + 0.3));
-    const w = drawPillChip(
-      ctx,
-      cxp,
-      H * 0.6,
-      c,
-      u,
-      pal.accent,
-      pal.paper,
-      idx === activeChip,
-      26 * sc
-    );
+    const w = drawPillChip(ctx, cxp, H * 0.6, c, u, inkFg, pal.paper, idx === activeChip, 26 * sc);
     cxp += (w || 180 * sc) + 18 * sc;
   });
 
   for (let i = 0; i < 4; i++) {
-    ctx.fillStyle = pal.accent;
+    ctx.fillStyle = inkFg;
     ctx.globalAlpha = i === audio.beatInBar ? 1 : 0.25;
     ctx.fillRect(108 * sc + i * 34 * sc, H * 0.76, 24 * sc, 6 * sc);
   }
   ctx.globalAlpha = 1;
 
   return {
-    fg: pal.accent,
+    fg: inkFg,
     label: "CH.01 — ISOMETRIC STACK",
     tgt: { x: vx, y: vy, r: 310 * sc },
     dark: false,
@@ -1362,7 +1406,7 @@ function scenePremiereTitle(
     scale
   );
 
-  // Horizontal anamorphic cinema lens flare
+  // Horizontal anamorphic cinema lens flare + central beat glint
   drawAnamorphicFlare(
     ctx,
     W / 2,
@@ -1372,6 +1416,16 @@ function scenePremiereTitle(
     0.88,
     pal
   );
+  if (audio.beatPulse > 0.2) {
+    drawStarGlint(
+      ctx,
+      W / 2,
+      H / 2 - 18 * sc,
+      (44 + audio.beatPulse * 46) * sc,
+      lt * 0.35,
+      audio.beatPulse * 0.78
+    );
+  }
 
   drawWord(
     ctx,
@@ -1661,7 +1715,8 @@ function sceneFilmstrip(
       pal.secondary,
       1.2 * sc,
       audio,
-      pal
+      pal,
+      k === 1
     );
     drawDecodeLabel(
       ctx,
@@ -1775,7 +1830,8 @@ function sceneStoryboard(
       cur ? pal.white : pal.secondary,
       cur ? 3.5 * sc : 1.1 * sc,
       audio,
-      pal
+      pal,
+      cur
     );
     ctx.fillStyle = "rgba(0,0,0,0.62)";
     ctx.fillRect(px, py + fh - 28 * sc, fw, 28 * sc);
@@ -1925,6 +1981,7 @@ function sceneFlipClock(
   audio: KiroAudioFrame,
   pal: ShowcasePalette
 ): SceneResult {
+  const inkFg = pal.paperAccent;
   fillBg(ctx, W, H, pal.paper);
   drawWedge(ctx, W, H, pal.wedgeRgb);
   drawGrid(ctx, W, H, 60 * sc, pal.secondary, 0.28, -lt * 20);
@@ -1937,14 +1994,14 @@ function sceneFlipClock(
   const beforeStr = `${Math.round(audio.bpm)}`;
   const afterStr = `${mm}:${ss}`;
 
-  drawTicks(ctx, cxp, cyp, 350 * sc, 120, 6 * sc, lt * 0.3, pal.accent, 0.42);
+  drawTicks(ctx, cxp, cyp, 350 * sc, 120, 6 * sc, lt * 0.3, inkFg, 0.42);
 
   // Split-flap mechanical clock card
   ctx.save();
   ctx.translate(cxp, cyp);
   ctx.scale(1, Math.max(0.02, Math.abs(Math.cos(flip * Math.PI))));
   drawRoundedRect(ctx, -280 * sc, -185 * sc, 560 * sc, 370 * sc, 24 * sc);
-  ctx.fillStyle = pal.accent;
+  ctx.fillStyle = inkFg;
   ctx.fill();
   // Mechanical center split seam & hinge notches
   ctx.fillStyle = pal.paper;
@@ -1967,7 +2024,7 @@ function sceneFlipClock(
     cyp + 235 * sc,
     1,
     audio.t,
-    pal.accent,
+    inkFg,
     20 * sc,
     "center"
   );
@@ -1975,18 +2032,18 @@ function sceneFlipClock(
   // Right kinetic editorial stack
   drawWord(ctx, "节拍锁定", W * 0.56, H * 0.36, fontCJK(900, 108 * sc), 108 * sc, {
     align: "left",
-    col: pal.accent,
+    col: inkFg,
     reveal: (i) => oE(pr(lt, i * 0.05, 0.3 + i * 0.05)),
   });
   drawWord(ctx, "机械翻页时码", W * 0.56, H * 0.36 + 128 * sc, fontCJK(900, 96 * sc), 96 * sc, {
     align: "left",
-    col: pal.accent,
+    col: inkFg,
     reveal: (i) => oE(pr(lt, audio.bp + i * 0.05, audio.bp + 0.3 + i * 0.05)),
   });
 
   ctx.save();
   ctx.font = fontCJK(700, 28 * sc);
-  ctx.fillStyle = pal.accent;
+  ctx.fillStyle = inkFg;
   ctx.textAlign = "left";
   ctx.fillText(
     `${audio.songTitle.slice(0, 18)}  ·  BAR ${String(audio.barIdx + 1).padStart(2, "0")}.${audio.beatInBar + 1}`,
@@ -2002,12 +2059,12 @@ function sceneFlipClock(
     H * 0.36 + 288 * sc,
     pr(lt, 0.4, 0.8),
     audio.t,
-    pal.accent,
+    inkFg,
     17 * sc
   );
 
   return {
-    fg: pal.accent,
+    fg: inkFg,
     label: "CH.03 — SPLIT-FLAP CLOCK",
     tgt: { x: cxp, y: cyp, r: 300 * sc },
     dark: false,
@@ -2035,64 +2092,110 @@ function sceneLaserScanner(
   const ry = lt * 0.65;
   const f = 1100 * sc;
 
-  const projectSphere = (a: number, b: number) => {
-    let p: Vec3 = [Math.cos(b) * Math.cos(a), Math.sin(b), Math.cos(b) * Math.sin(a)];
-    const y = p[1];
-    p = rotX(rotY(p, ry), 0.35);
-    return { q: proj3D([p[0] * R, p[1] * R, p[2] * R + 1200 * sc], f, cxp, cyp), y };
+  const cosRy = Math.cos(ry);
+  const sinRy = Math.sin(ry);
+  const cosRx = Math.cos(0.35);
+  const sinRx = Math.sin(0.35);
+
+  const projectSphere = (a: number, b: number): [number, number, number] => {
+    const cb = Math.cos(b);
+    const lx = cb * Math.cos(a);
+    const ly = Math.sin(b);
+    const lz = cb * Math.sin(a);
+    const rx1 = lx * cosRy + lz * sinRy;
+    const rz1 = -lx * sinRy + lz * cosRy;
+    const ry2 = ly * cosRx - rz1 * sinRx;
+    const rz2 = ly * sinRx + rz1 * cosRx;
+    const pz = Math.max(10, rz2 * R + 1200 * sc);
+    const invZ = f / pz;
+    return [cxp + rx1 * R * invZ, cyp + ry2 * R * invZ, ly];
   };
 
-  const drawSeg = (
-    A: { q: [number, number]; y: number },
-    B: { q: [number, number]; y: number }
-  ) => {
-    const built = A.y > sl && B.y > sl;
-    ctx.strokeStyle = built ? pal.white : pal.secondary;
-    ctx.globalAlpha = built ? 0.9 : 0.18;
-    ctx.lineWidth = built ? 1.5 * sc : 1;
-    ctx.beginPath();
-    ctx.moveTo(A.q[0], A.q[1]);
-    ctx.lineTo(B.q[0], B.q[1]);
-    ctx.stroke();
+  // Batch all 800 sphere wireframe segments into 2 draw calls (built vs unbuilt)
+  const builtSegs: number[] = [];
+  const rawSegs: number[] = [];
+  const pushSeg = (A: [number, number, number], B: [number, number, number]) => {
+    const target = A[2] > sl && B[2] > sl ? builtSegs : rawSegs;
+    target.push(A[0], A[1], B[0], B[1]);
   };
 
   // 12 latitude parallels
   for (let i = 1; i < 12; i++) {
     const b = -Math.PI / 2 + (i * Math.PI) / 12;
-    let prev: { q: [number, number]; y: number } | null = null;
-    for (let k = 0; k <= 40; k++) {
-      const cur = projectSphere((k / 40) * Math.PI * 2, b);
-      if (prev) drawSeg(prev, cur);
+    let prev = projectSphere(0, b);
+    for (let k = 1; k <= 36; k++) {
+      const cur = projectSphere((k / 36) * Math.PI * 2, b);
+      pushSeg(prev, cur);
       prev = cur;
     }
   }
   // 16 longitude meridians
   for (let k = 0; k < 16; k++) {
-    let prev: { q: [number, number]; y: number } | null = null;
-    for (let i = 0; i <= 20; i++) {
-      const cur = projectSphere((k / 16) * Math.PI * 2, -Math.PI / 2 + (i * Math.PI) / 20);
-      if (prev) drawSeg(prev, cur);
+    const a = (k / 16) * Math.PI * 2;
+    let prev = projectSphere(a, -Math.PI / 2);
+    for (let i = 1; i <= 18; i++) {
+      const cur = projectSphere(a, -Math.PI / 2 + (i * Math.PI) / 18);
+      pushSeg(prev, cur);
       prev = cur;
     }
   }
-  ctx.globalAlpha = 1;
 
-  // Glowing laser scan ring
-  const rs = Math.sqrt(Math.max(0, 1 - sl * sl));
   ctx.save();
-  ctx.strokeStyle = pal.accent;
-  ctx.lineWidth = Math.max(2.5, 3.2 * sc);
+  ctx.strokeStyle = pal.secondary;
+  ctx.globalAlpha = 0.18;
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  for (let k = 0; k <= 56; k++) {
-    const ang = (k / 56) * Math.PI * 2;
-    let p: Vec3 = [Math.cos(ang) * rs * 1.24, sl, Math.sin(ang) * rs * 1.24];
-    p = rotX(rotY(p, ry), 0.35);
-    const q = proj3D([p[0] * R, p[1] * R, p[2] * R + 1200 * sc], f, cxp, cyp);
-    if (k === 0) ctx.moveTo(q[0], q[1]);
-    else ctx.lineTo(q[0], q[1]);
+  for (let i = 0; i < rawSegs.length; i += 4) {
+    ctx.moveTo(rawSegs[i], rawSegs[i + 1]);
+    ctx.lineTo(rawSegs[i + 2], rawSegs[i + 3]);
+  }
+  ctx.stroke();
+
+  ctx.strokeStyle = pal.white;
+  ctx.globalAlpha = 0.9;
+  ctx.lineWidth = 1.5 * sc;
+  ctx.beginPath();
+  for (let i = 0; i < builtSegs.length; i += 4) {
+    ctx.moveTo(builtSegs[i], builtSegs[i + 1]);
+    ctx.lineTo(builtSegs[i + 2], builtSegs[i + 3]);
   }
   ctx.stroke();
   ctx.restore();
+
+  // Glowing laser scan ring + traveling laser head spark
+  const rs = Math.sqrt(Math.max(0, 1 - sl * sl));
+  const traceLaserRing = () => {
+    ctx.beginPath();
+    for (let k = 0; k <= 56; k++) {
+      const ang = (k / 56) * Math.PI * 2;
+      let p: Vec3 = [Math.cos(ang) * rs * 1.24, sl, Math.sin(ang) * rs * 1.24];
+      p = rotX(rotY(p, ry), 0.35);
+      const q = proj3D([p[0] * R, p[1] * R, p[2] * R + 1200 * sc], f, cxp, cyp);
+      if (k === 0) ctx.moveTo(q[0], q[1]);
+      else ctx.lineTo(q[0], q[1]);
+    }
+  };
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.strokeStyle = pal.accent;
+  ctx.globalAlpha = 0.35;
+  ctx.lineWidth = Math.max(6, 9 * sc);
+  traceLaserRing();
+  ctx.stroke();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 0.96;
+  ctx.lineWidth = Math.max(2.4, 3 * sc);
+  traceLaserRing();
+  ctx.stroke();
+  ctx.restore();
+
+  if (rs > 0.08) {
+    const sparkAng = lt * 4.2;
+    let sp3: Vec3 = [Math.cos(sparkAng) * rs * 1.24, sl, Math.sin(sparkAng) * rs * 1.24];
+    sp3 = rotX(rotY(sp3, ry), 0.35);
+    const spQ = proj3D([sp3[0] * R, sp3[1] * R, sp3[2] * R + 1200 * sc], f, cxp, cyp);
+    drawStarGlint(ctx, spQ[0], spQ[1], (20 + audio.beatPulse * 14) * sc, lt * 1.2, 0.9);
+  }
 
   const layer = clamp(Math.floor(((1.05 - sl) / 2.1) * 240), 0, 240);
   drawDecodeLabel(
@@ -2168,6 +2271,8 @@ function sceneLaserScanner(
   };
 }
 
+let smoothedSpeedVal = 0;
+
 /** 12. Hyperspace Star-Streak Speedometer / Tachometer Dial Gauge Driven by Audio Energy & BPM (kSpeed). */
 function sceneSpeedometer(
   ctx: CanvasRenderingContext2D,
@@ -2180,20 +2285,24 @@ function sceneSpeedometer(
 ): SceneResult {
   fillBg(ctx, W, H, pal.ink);
 
-  // Hyperspace star-streak field
+  // Batched hyperspace star-streak field (2 depth strokes instead of 180)
   const travel = lt * (2600 + audio.rms * 1800);
   const f = 800 * sc;
   ctx.save();
   ctx.strokeStyle = pal.white;
   ctx.lineWidth = Math.max(1.2, 1.8 * sc);
-  for (const s of WARP_STARS) {
-    const z = ((((s[2] - travel) % 4000) + 4000) % 4000) + 30;
-    const p1 = proj3D([s[0], s[1], z], f, W / 2, H / 2);
-    const p2 = proj3D([s[0], s[1], z + 480], f, W / 2, H / 2);
-    ctx.globalAlpha = clamp(1 - z / 4000);
+  for (let band = 0; band < 2; band++) {
+    ctx.globalAlpha = band === 0 ? 0.85 : 0.32;
     ctx.beginPath();
-    ctx.moveTo(p1[0], p1[1]);
-    ctx.lineTo(p2[0], p2[1]);
+    for (let i = 0; i < WARP_STARS.length; i++) {
+      const s = WARP_STARS[i];
+      const z = ((((s[2] - travel) % 4000) + 4000) % 4000) + 30;
+      if ((z < 2000 ? 0 : 1) !== band) continue;
+      const p1 = proj3D([s[0], s[1], z], f, W / 2, H / 2);
+      const p2 = proj3D([s[0], s[1], z + 480], f, W / 2, H / 2);
+      ctx.moveTo(p1[0], p1[1]);
+      ctx.lineTo(p2[0], p2[1]);
+    }
     ctx.stroke();
   }
   ctx.restore();
@@ -2204,20 +2313,23 @@ function sceneSpeedometer(
   const a0 = Math.PI * 0.8;
   const a1 = Math.PI * 2.2;
 
-  // Audio-energy & BPM-driven speed multiplier (0.0x .. 3.0x)
+  // Audio-energy & BPM-driven speed multiplier (0.0x .. 3.0x) with dt-smoothed mechanical inertia
   const ramp = oE(pr(lt, 0, audio.bp * 2));
   const bpmNorm = clamp((audio.bpm - 60) / 120, 0.25, 1.0);
   const energyBoost = 0.55 + audio.rms * 0.45 + audio.beatPulse * 0.28;
-  const val = clamp(
+  const targetVal = clamp(
     ramp *
       3.0 *
       clamp(bpmNorm * 0.55 + energyBoost * 0.52, 0.2, 1.0) *
-      (1 + 0.03 * Math.sin(lt * 26)),
+      (1 + 0.025 * Math.sin(lt * 18)),
     0,
     3.0
   );
+  const kNeedle = dtSmoothFactor(0.8, audio.dt);
+  smoothedSpeedVal = lt < 0.05 ? targetVal : smoothedSpeedVal * kNeedle + targetVal * (1 - kNeedle);
+  const val = clamp(smoothedSpeedVal, 0, 3.0);
 
-  ctx.fillStyle = "rgba(7,7,12,0.82)";
+  ctx.fillStyle = "rgba(7,7,12,0.84)";
   ctx.beginPath();
   ctx.arc(gx0, gy0, R + 18 * sc, 0, Math.PI * 2);
   ctx.fill();
@@ -2228,37 +2340,53 @@ function sceneSpeedometer(
   ctx.arc(gx0, gy0, R, a0, a1);
   ctx.stroke();
 
+  // Soft additive glow beneath active tachometer arc
+  const activeEnd = a0 + ((a1 - a0) * val) / 3;
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.strokeStyle = pal.accent;
+  ctx.globalAlpha = 0.28;
+  ctx.lineWidth = 24 * sc;
+  ctx.beginPath();
+  ctx.arc(gx0, gy0, R - 18 * sc, a0, activeEnd);
+  ctx.stroke();
+  ctx.restore();
+
   ctx.strokeStyle = pal.accent;
   ctx.lineWidth = 15 * sc;
   ctx.beginPath();
-  ctx.arc(gx0, gy0, R - 18 * sc, a0, a0 + ((a1 - a0) * val) / 3);
+  ctx.arc(gx0, gy0, R - 18 * sc, a0, activeEnd);
   ctx.stroke();
 
+  // Batched dial tick marks (1 stroke instead of 31)
+  ctx.save();
+  ctx.strokeStyle = pal.white;
+  ctx.lineWidth = 2 * sc;
+  ctx.beginPath();
   for (let i = 0; i <= 30; i++) {
     const a = a0 + ((a1 - a0) * i) / 30;
     const len = (i % 10 ? 13 : 28) * sc;
-    ctx.strokeStyle = pal.white;
-    ctx.lineWidth = 2 * sc;
-    ctx.beginPath();
     ctx.moveTo(gx0 + Math.cos(a) * (R - 38 * sc), gy0 + Math.sin(a) * (R - 38 * sc));
     ctx.lineTo(gx0 + Math.cos(a) * (R - 38 * sc - len), gy0 + Math.sin(a) * (R - 38 * sc - len));
-    ctx.stroke();
-    if (i % 10 === 0) {
-      drawDecodeLabel(
-        ctx,
-        `${i / 10}×`,
-        gx0 + Math.cos(a) * (R - 92 * sc),
-        gy0 + Math.sin(a) * (R - 92 * sc) + 6 * sc,
-        1,
-        audio.t,
-        pal.white,
-        17 * sc,
-        "center"
-      );
-    }
+  }
+  ctx.stroke();
+  ctx.restore();
+  for (let i = 0; i <= 30; i += 10) {
+    const a = a0 + ((a1 - a0) * i) / 30;
+    drawDecodeLabel(
+      ctx,
+      `${i / 10}×`,
+      gx0 + Math.cos(a) * (R - 92 * sc),
+      gy0 + Math.sin(a) * (R - 92 * sc) + 6 * sc,
+      1,
+      audio.t,
+      pal.white,
+      17 * sc,
+      "center"
+    );
   }
 
-  // Needle
+  // Needle + specular pivot glint
   const na = a0 + ((a1 - a0) * val) / 3;
   ctx.strokeStyle = pal.white;
   ctx.lineWidth = 5.5 * sc;
@@ -2267,6 +2395,7 @@ function sceneSpeedometer(
   ctx.moveTo(gx0, gy0);
   ctx.lineTo(gx0 + Math.cos(na) * (R - 56 * sc), gy0 + Math.sin(na) * (R - 56 * sc));
   ctx.stroke();
+  drawStarGlint(ctx, gx0, gy0, (22 + audio.beatPulse * 14) * sc, lt * 0.6, 0.72);
 
   drawWord(ctx, `${val.toFixed(1)}×`, gx0, gy0 + 135 * sc, fontDisplay(900, 82 * sc), 82 * sc, {
     col: pal.white,
@@ -2379,6 +2508,8 @@ function scenePadlockUnlock(
   };
 }
 
+const smoothedBarVals = [32, 28, 24, 36];
+
 /** 14. Audio-Reactive Racing Bar Spectrum / Telemetry (barRace / kAgent). */
 function sceneBarRace(
   ctx: CanvasRenderingContext2D,
@@ -2401,11 +2532,22 @@ function sceneBarRace(
     reveal: (i) => oE(pr(lt, i * 0.015, 0.25 + i * 0.015)),
   });
 
+  const rawTargets = [
+    clamp(audio.bass * 100 + audio.beatPulse * 22, 12, 99),
+    clamp(audio.mid * 100 + audio.snarePulse * 18, 12, 99),
+    clamp(audio.treble * 100 + 18, 10, 99),
+    clamp(audio.rms * 115 + audio.hit * 25, 16, 99),
+  ];
+  const kBar = dtSmoothFactor(0.78, audio.dt);
+  for (let i = 0; i < 4; i++) {
+    smoothedBarVals[i] = smoothedBarVals[i] * kBar + rawTargets[i] * (1 - kBar);
+  }
+
   const rows: [string, number][] = [
-    ["SUB BASS 低频", clamp(audio.bass * 100 + audio.beatPulse * 22, 12, 99)],
-    ["VOCAL MID 中频", clamp(audio.mid * 100 + audio.snarePulse * 18, 12, 99)],
-    ["AIR HIGH 高频", clamp(audio.treble * 100 + 18, 10, 99)],
-    ["RMS PEAK 能量", clamp(audio.rms * 115 + audio.hit * 25, 16, 99)],
+    ["SUB BASS 低频", smoothedBarVals[0]],
+    ["VOCAL MID 中频", smoothedBarVals[1]],
+    ["AIR HIGH 高频", smoothedBarVals[2]],
+    ["RMS PEAK 能量", smoothedBarVals[3]],
   ];
   let maxVal = -1;
   let leaderIdx = 0;
@@ -2634,16 +2776,16 @@ export function drawKiroCinemaShowcase(effectCtx: EffectContext): void {
   const h = audio.hit;
   if (off) {
     applyKiroPostFX(ctx, off.canvas, W, H, {
-      chromaPx: 1.4 + h * 7.5 * glitchIntensity,
-      shakePx: h * 9 * glitchIntensity,
-      zoomKick: 1 + 0.018 * audio.beatPulse,
-      glitchSlices: h > 0.55 && glitchIntensity > 0.15 ? 3 + h * 4 * glitchIntensity : 0,
-      glitchAmt: 145 * h * glitchIntensity,
+      chromaPx: (0.85 + h * 7.2) * glitchIntensity,
+      shakePx: h * 8 * glitchIntensity,
+      zoomKick: 1 + 0.016 * audio.beatPulse,
+      glitchSlices: h > 0.56 && glitchIntensity > 0.15 ? 3 + h * 4 * glitchIntensity : 0,
+      glitchAmt: 135 * h * glitchIntensity,
       glitchDiff: true,
       flash: res.flash ?? 0,
-      grain: 0.06,
-      vignette: res.dark ? 0.34 : 0.16,
-      bloomAlpha: res.dark ? 0.16 + 0.1 * audio.beatPulse : 0.04,
+      grain: 0.048,
+      vignette: res.dark ? 0.32 : 0.14,
+      bloomAlpha: res.dark ? 0.14 + 0.08 * audio.beatPulse : 0,
       frameIdx: Math.floor(audio.t * 60),
     });
   }

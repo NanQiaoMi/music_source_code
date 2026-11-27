@@ -77,9 +77,6 @@ const EFFECTS_LIST: { id: VisualizationEffect; name: string }[] = [
   { id: "cinematicLyricDrift", name: "温光浮字" },
   { id: "kiroHoloLyricMV", name: "全息恋人 MV" },
   { id: "kiroSignalMotion", name: "AE 动力矩阵" },
-  { id: "kiroCosmicVoyage", name: "星海铬金" },
-  { id: "kiroSunnyCollage", name: "阳光拼贴" },
-  { id: "kiroChromeTribal", name: "部落铬金" },
   { id: "kiroCinemaShowcase", name: "影院展映台" },
   // 暂时关闭: 动画手书 MV
   // { id: "animeHandwrittenMV", name: "动漫手书 MV" },
@@ -558,17 +555,8 @@ export function VisualizationView() {
           case "kiroSignalMotion":
             Effects.drawKiroSignalMotion(effectCtx);
             break;
-          case "kiroCosmicVoyage":
-            Effects.drawKiroCosmicVoyage(effectCtx);
-            break;
-          case "kiroSunnyCollage":
-            Effects.drawKiroSunnyCollage(effectCtx);
-            break;
           case "kiroHoloLyricMV":
             Effects.drawKiroHoloLyricMV(effectCtx);
-            break;
-          case "kiroChromeTribal":
-            Effects.drawKiroChromeTribal(effectCtx);
             break;
           case "kiroCinemaShowcase":
             Effects.drawKiroCinemaShowcase(effectCtx);

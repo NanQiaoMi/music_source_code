@@ -16,6 +16,7 @@ import {
   drawRosette,
   drawRoundedRect,
   drawSpiroRig,
+  drawStarGlint,
   drawTicks,
   drawWord,
   ensureHiDpiOffscreen,
@@ -31,6 +32,8 @@ import {
   KIRO_VI,
   KIRO_WHITE,
   lerp,
+  measureCachedText,
+  measureWordChars,
   mixHex,
   oB,
   oC,
@@ -245,35 +248,56 @@ function drawHoloText(
 ): void {
   const { align = "center", alpha = 1, glow = 0.65, scale = 1, track = 0, solid = 0 } = opts;
   if (alpha <= 0.01) return;
-  const jitter = (hash(Math.floor(t * 24)) - 0.5) * 4 * (1 - solid);
+  const jitter = (Math.sin(t * 29.3) * 0.6 + Math.cos(t * 53.7) * 0.4) * 1.6 * (1 - solid);
   const grad =
     solid > 0.99
       ? pal.white
       : makeHoloGrad(ctx, px - size * 3, py - size, px + size * 3, py + size, t, pal);
 
   ctx.save();
+  // Fast zero-shadowBlur prismatic holographic glow (chromatic offset ghosts + soft core bloom)
   if (glow > 0.05) {
+    const split = Math.max(1.5, size * 0.022) * (1 - solid * 0.65);
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = alpha * glow * 0.45;
-    ctx.shadowColor = pal.cy;
-    ctx.shadowBlur = 18;
-    drawWord(ctx, str, px + jitter, py, font, size, { align, col: grad, track, scale });
+    ctx.globalAlpha = alpha * glow * 0.24;
+    drawWord(ctx, str, px + jitter - split, py, font, size, { align, col: pal.cy, track, scale });
+    ctx.globalAlpha = alpha * glow * 0.2;
+    drawWord(ctx, str, px + jitter + split, py, font, size, { align, col: pal.pk, track, scale });
+    ctx.globalAlpha = alpha * glow * 0.22;
+    drawWord(ctx, str, px + jitter, py, font, size, {
+      align,
+      col: pal.cy,
+      stroke: true,
+      lw: Math.max(2.5, size * 0.045),
+      track,
+      scale,
+    });
     ctx.restore();
   }
+
   ctx.globalAlpha = alpha;
   drawWord(ctx, str, px + jitter, py, font, size, { align, col: grad, track, scale });
 
-  // Signature holographic scanline slits across text
+  // Sleek feathered holographic laser shimmer sweep + specular core rim (zero hard rectangular stripe box)
   if (solid < 0.95) {
+    const { total } = measureWordChars(ctx, str, font, track);
+    const spanW = total * scale + size * 0.4;
+    const x0 = align === "center" ? px - spanW / 2 : align === "right" ? px - spanW : px;
+    const hBand = size * scale * 0.9;
+    const sweepPhase = (t * 0.65) % 1;
+    const beamY = py - hBand * 0.45 + sweepPhase * hBand * 0.9;
     ctx.save();
-    ctx.globalCompositeOperation = "source-atop";
-    ctx.fillStyle = `rgba(3,5,15,${0.36 * (1 - solid)})`;
-    const off = (t * 28) % 5;
-    const hBand = size * scale * 1.25;
-    for (let y = py - hBand * 0.6; y < py + hBand * 0.6; y += 5) {
-      ctx.fillRect(0, y + off, ctx.canvas.width, 1.8);
-    }
+    ctx.globalCompositeOperation = "lighter";
+    const bg = ctx.createLinearGradient(x0, 0, x0 + spanW, 0);
+    const beamA = 0.28 * alpha * (1 - solid) * Math.sin(sweepPhase * Math.PI);
+    bg.addColorStop(0, `rgba(${pal.cyRgb},0)`);
+    bg.addColorStop(0.25, `rgba(${pal.cyRgb},${beamA * 0.7})`);
+    bg.addColorStop(0.5, `rgba(255,255,255,${beamA})`);
+    bg.addColorStop(0.75, `rgba(${pal.pkRgb},${beamA * 0.7})`);
+    bg.addColorStop(1, `rgba(${pal.pkRgb},0)`);
+    ctx.fillStyle = bg;
+    ctx.fillRect(x0, beamY - 1.2, spanW, 2.4);
     ctx.restore();
   }
   ctx.restore();
@@ -303,6 +327,7 @@ function drawVignetteGlow(
   rgb: string,
   a: number
 ): void {
+  if (a <= 0.005 || r <= 2) return;
   const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
   g.addColorStop(0, `rgba(${rgb},${a})`);
   g.addColorStop(1, `rgba(${rgb},0)`);
@@ -320,14 +345,20 @@ function drawDust(
   seed = 0,
   a = 0.45
 ): void {
+  // Batched into 3 alpha layers to avoid N per-particle state transitions
   ctx.save();
   ctx.fillStyle = col;
-  for (let i = 0; i < n; i++) {
-    const px = (hash(i + seed) * W + t * (10 + hash(i * 2) * 28)) % W;
-    const py = (((hash(i * 5 + seed) * H - t * (6 + hash(i * 3) * 18)) % H) + H) % H;
-    ctx.globalAlpha = a * (0.3 + 0.7 * Math.abs(Math.sin(t * (0.5 + hash(i)) + i)));
-    const s = 1 + hash(i * 7) * 2.4;
-    ctx.fillRect(px, py, s, s);
+  const alphas = [a * 0.35, a * 0.65, a];
+  for (let band = 0; band < 3; band++) {
+    ctx.globalAlpha = alphas[band];
+    for (let i = band; i < n; i += 3) {
+      const h1 = hash(i + seed);
+      const h2 = hash(i * 5 + seed);
+      const px = (h1 * W + t * (10 + hash(i * 2) * 28)) % W;
+      const py = (((h2 * H - t * (6 + hash(i * 3) * 18)) % H) + H) % H;
+      const s = 1.1 + hash(i * 7) * 2.2;
+      ctx.fillRect(px, py, s, s);
+    }
   }
   ctx.restore();
 }
@@ -343,19 +374,23 @@ function drawBubbles(
   seed = 0,
   area: [number, number, number, number] = [0, 0, W, H]
 ): void {
+  // Batched into 2 paths (2 stroke() calls instead of N individual arc strokes)
   ctx.save();
   ctx.strokeStyle = col;
-  ctx.lineWidth = 1.4;
-  for (let i = 0; i < n; i++) {
-    const r = 3 + hash(i + seed) * 12;
-    const yy =
-      area[1] +
-      area[3] -
-      ((hash(i * 3 + seed) * area[3] + t * speed * (0.6 + hash(i + 5) * 0.8)) % (area[3] + 60));
-    const xx = area[0] + hash(i * 7 + seed) * area[2] + Math.sin(t * 2 + i) * 12;
-    ctx.globalAlpha = 0.25 + 0.48 * hash(i + 9);
+  ctx.lineWidth = 1.35;
+  for (let layer = 0; layer < 2; layer++) {
+    ctx.globalAlpha = layer === 0 ? 0.32 : 0.62;
     ctx.beginPath();
-    ctx.arc(xx, yy, r, 0, Math.PI * 2);
+    for (let i = layer; i < n; i += 2) {
+      const r = 3 + hash(i + seed) * 11;
+      const yy =
+        area[1] +
+        area[3] -
+        ((hash(i * 3 + seed) * area[3] + t * speed * (0.6 + hash(i + 5) * 0.8)) % (area[3] + 60));
+      const xx = area[0] + hash(i * 7 + seed) * area[2] + Math.sin(t * 2 + i) * 12;
+      ctx.moveTo(xx + r, yy);
+      ctx.arc(xx, yy, r, 0, Math.PI * 2);
+    }
     ctx.stroke();
   }
   ctx.restore();
@@ -445,6 +480,17 @@ function drawHoloProfile(
   const P: [number, number][] = PROFILE_PTS.map((p) => [cxp + p[0] * s * dir, cyp + p[1] * s]);
   ctx.save();
   ctx.globalAlpha = alpha;
+  // Echo silhouettes render crisp contour + soft wash without expensive per-scanline clipping
+  if (alpha < 0.5) {
+    drawSmoothPath(ctx, P);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.5;
+    ctx.globalAlpha = alpha * 0.78;
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
   drawSmoothPath(ctx, P);
   ctx.save();
   ctx.clip();
@@ -452,17 +498,19 @@ function drawHoloProfile(
   g.addColorStop(0, col);
   g.addColorStop(1, vi);
   ctx.fillStyle = g;
-  const off = (t * 40) % 6;
-  for (let y = cyp - s * 1.2; y < cyp + s * 1.2; y += 6) {
-    ctx.globalAlpha = alpha * (0.34 + 0.34 * Math.sin(y * 0.05 + t * 4));
-    ctx.fillRect(cxp - s, y + off, s * 2, 2.2);
+  ctx.globalAlpha = alpha * 0.14;
+  ctx.fillRect(cxp - s, cyp - s * 1.2, s * 2, s * 2.4);
+  const off = (t * 40) % 8;
+  ctx.globalAlpha = alpha * 0.46;
+  for (let y = cyp - s * 1.2; y < cyp + s * 1.2; y += 8) {
+    ctx.fillRect(cxp - s, y + off, s * 2, 2.4);
   }
   ctx.restore();
   drawGlowStroke(ctx, () => drawSmoothPath(ctx, P), col, 2.2, 14, alpha * 0.92);
-  for (let i = 0; i < 18; i++) {
+  ctx.fillStyle = KIRO_WHITE;
+  ctx.globalAlpha = alpha * 0.75;
+  for (let i = 0; i < 16; i++) {
     const p = P[Math.floor(hash(i) * P.length)];
-    ctx.fillStyle = KIRO_WHITE;
-    ctx.globalAlpha = alpha * (0.4 + 0.6 * Math.abs(Math.sin(t * 3 + i)));
     ctx.fillRect(p[0] - 1.5, p[1] - 1.5, 3, 3);
   }
   ctx.restore();
@@ -554,6 +602,28 @@ const FLOWER_GARDEN: [number, number, number, number, number, number, number][] 
   [0.66, 0.68, 12, 5, 7, 110, 2],
 ];
 
+const CELLO_FULL: [number, number][] = (() => {
+  const half: [number, number][] = [
+    [0, -1.0],
+    [0.42, -0.96],
+    [0.6, -0.72],
+    [0.58, -0.45],
+    [0.38, -0.27],
+    [0.36, -0.05],
+    [0.6, 0.18],
+    [0.74, 0.5],
+    [0.66, 0.86],
+    [0.38, 1.05],
+    [0, 1.1],
+  ];
+  return half.concat(
+    half
+      .slice(1, -1)
+      .reverse()
+      .map((p): [number, number] => [-p[0], p[1]])
+  );
+})();
+
 // ---------- 18 Holographic MV Scenes ----------
 
 function renderHoloScene(
@@ -603,38 +673,42 @@ function renderHoloScene(
         14
       );
       drawDashedRing(ctx, W / 2, H * 0.78, 300 * sc * p, t * 0.6, pal.lav, 0.5, 1.2, 36, 0.5);
+      drawStarGlint(
+        ctx,
+        W / 2,
+        H * 0.78,
+        (42 + audio.beatPulse * 24) * sc * p,
+        t * 0.35,
+        0.72 * glowMul * p
+      );
 
-      for (let i = 0; i < INTRO_PARTICLES.length; i++) {
-        const pt = INTRO_PARTICLES[i];
-        const sx0 = W / 2 + (pt.h1 - 0.5) * W * 1.1;
-        const sy0 = H * 0.78 + (pt.h2 - 0.2) * 240 * sc;
-        const tx = W / 2 + (pt.h3 - 0.5) * 680 * sc;
-        const ty = cyp + (pt.h2 - 0.5) * 165 * sc;
-        const pu = oE(clamp((u * 1.4 - pt.h1 * 0.45) / 0.55));
-        const px = lerp(sx0, tx, pu) + Math.sin(t * 3 + i) * 2 * (1 - pu);
-        const py = lerp(sy0, ty, pu);
-        ctx.fillStyle = i % 3 ? pal.cy : pal.pk;
-        ctx.globalAlpha = 0.28 + 0.68 * pu;
-        ctx.fillRect(px - 1.2, py - 1.2, 2.5, 2.5);
+      for (let colorPass = 0; colorPass < 2; colorPass++) {
+        ctx.fillStyle = colorPass === 0 ? pal.cy : pal.pk;
+        ctx.globalAlpha = colorPass === 0 ? 0.74 : 0.82;
+        for (let i = 0; i < INTRO_PARTICLES.length; i++) {
+          if ((i % 3 === 0 ? 1 : 0) !== colorPass) continue;
+          const pt = INTRO_PARTICLES[i];
+          const sx0 = W / 2 + (pt.h1 - 0.5) * W * 1.1;
+          const sy0 = H * 0.78 + (pt.h2 - 0.2) * 240 * sc;
+          const tx = W / 2 + (pt.h3 - 0.5) * 680 * sc;
+          const ty = cyp + (pt.h2 - 0.5) * 165 * sc;
+          const pu = oE(clamp((u * 1.4 - pt.h1 * 0.45) / 0.55));
+          const px = lerp(sx0, tx, pu) + Math.sin(t * 3 + i) * 2 * (1 - pu);
+          const py = lerp(sy0, ty, pu);
+          ctx.fillRect(px - 1.2, py - 1.2, 2.5, 2.5);
+        }
       }
       ctx.globalAlpha = 1;
 
       const fSize = (isCJK ? 150 : 140) * sc;
-      drawHoloText(
-        ctx,
-        title,
-        W / 2,
-        cyp,
-        isCJK ? fontCJK(900, fSize) : fontDisplay(900, fSize),
-        fSize,
-        t,
-        pal,
-        {
-          alpha: pr(u, 0.22, 0.5),
-          glow: 0.75 * glowMul,
-          scale: 1 + 0.04 * audio.beatPulse,
-        }
-      );
+      const titleFont = isCJK ? fontCJK(900, fSize) : fontDisplay(900, fSize);
+      const titleW = measureCachedText(ctx, title, titleFont);
+      const titleFit = titleW > W * 0.84 ? (W * 0.84) / titleW : 1;
+      drawHoloText(ctx, title, W / 2, cyp, titleFont, fSize, t, pal, {
+        alpha: pr(u, 0.22, 0.5),
+        glow: 0.75 * glowMul,
+        scale: titleFit * (1 + 0.04 * audio.beatPulse),
+      });
       drawWord(
         ctx,
         "HOLOGRAPHIC  VISUAL",
@@ -712,31 +786,37 @@ function renderHoloScene(
 
         const mode = it.k % 3;
         if (mode === 0) {
-          for (let i = 0; i < 8; i++) {
-            const a = L(0.08, 0.16 + i * 0.09);
-            const b = L(
-              0.08 + 0.84 * (0.25 + 0.75 * hash(i + it.k * 9 + Math.floor(t * 2))),
-              0.16 + i * 0.09
-            );
-            ctx.strokeStyle = i ? pal.lav : pal.cy;
-            ctx.lineWidth = 2;
-            ctx.globalAlpha = 0.7;
+          ctx.lineWidth = 2;
+          ctx.globalAlpha = 0.7;
+          for (let pass = 0; pass < 2; pass++) {
+            ctx.strokeStyle = pass === 0 ? pal.cy : pal.lav;
             ctx.beginPath();
-            ctx.moveTo(a[0], a[1]);
-            ctx.lineTo(b[0], b[1]);
+            for (let i = 0; i < 8; i++) {
+              if ((i === 0 ? 0 : 1) !== pass) continue;
+              const a = L(0.08, 0.16 + i * 0.09);
+              const b = L(
+                0.08 + 0.84 * (0.25 + 0.75 * hash(i + it.k * 9 + Math.floor(t * 2))),
+                0.16 + i * 0.09
+              );
+              ctx.moveTo(a[0], a[1]);
+              ctx.lineTo(b[0], b[1]);
+            }
             ctx.stroke();
           }
         } else if (mode === 1) {
-          for (let i = 0; i < 20; i++) {
-            const v = audio.spec[(i * 2 + it.k) % 48];
-            const a = L(0.08 + i * 0.044, 0.9);
-            const b = L(0.08 + i * 0.044, 0.9 - v * 0.74);
-            ctx.strokeStyle = i % 4 ? pal.cy : pal.pk;
-            ctx.lineWidth = 2.6;
-            ctx.globalAlpha = 0.82;
+          ctx.lineWidth = 2.6;
+          ctx.globalAlpha = 0.82;
+          for (let pass = 0; pass < 2; pass++) {
+            ctx.strokeStyle = pass === 0 ? pal.pk : pal.cy;
             ctx.beginPath();
-            ctx.moveTo(a[0], a[1]);
-            ctx.lineTo(b[0], b[1]);
+            for (let i = 0; i < 20; i++) {
+              if ((i % 4 === 0 ? 0 : 1) !== pass) continue;
+              const v = audio.spec[(i * 2 + it.k) % 48];
+              const a = L(0.08 + i * 0.044, 0.9);
+              const b = L(0.08 + i * 0.044, 0.9 - v * 0.74);
+              ctx.moveTo(a[0], a[1]);
+              ctx.lineTo(b[0], b[1]);
+            }
             ctx.stroke();
           }
         } else {
@@ -777,11 +857,13 @@ function renderHoloScene(
         const y0 = H + 70 - ((i * 110 + lt * spd + hash(i) * 55) % (H + 340));
         const bSc = lerp(0.55, 1.08, clamp(y0 / H)) * sc;
         const txt = CHAT_WORDS[i % CHAT_WORDS.length];
+        const qFontSize = Math.max(10, Math.round((21 * bSc) / 2) * 2);
+        const bubbleFont = fontCJK(500, qFontSize);
         ctx.save();
-        ctx.font = fontCJK(500, 21 * bSc);
+        ctx.font = bubbleFont;
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        const tw = ctx.measureText(txt).width;
+        const tw = measureCachedText(ctx, txt, bubbleFont);
         const bw = Math.max((150 + hash(i * 3) * 180) * bSc, tw + 44 * bSc);
         const bh = 54 * bSc;
         const xx = side
@@ -885,13 +967,18 @@ function renderHoloScene(
       const lpY = cyp + 0.15 * pSc;
       if (u >= kissU) {
         const l = (u - kissU) / (1 - kissU);
-        for (let i = 0; i < 120; i++) {
-          const ang = (i / 120) * Math.PI * 2;
-          const hp = heartPt(ang);
-          const r = (36 + oE(clamp(l * 1.4)) * 310 * (0.7 + hash(i) * 0.5)) * sc;
-          ctx.fillStyle = i % 2 ? pal.pk : pal.white;
-          ctx.globalAlpha = clamp(1.4 - l * 1.2);
-          ctx.fillRect(lpX + hp[0] * r - 2, lpY + hp[1] * r - 2 - l * 28 * sc, 3.6, 3.6);
+        const burstAlpha = clamp(1.4 - l * 1.2);
+        const burstScale = oE(clamp(l * 1.4)) * 310;
+        const liftY = l * 28 * sc;
+        ctx.globalAlpha = burstAlpha;
+        for (let pass = 0; pass < 2; pass++) {
+          ctx.fillStyle = pass === 0 ? pal.white : pal.pk;
+          for (let i = pass; i < 120; i += 2) {
+            const ang = (i / 120) * Math.PI * 2;
+            const hp = heartPt(ang);
+            const r = (36 + burstScale * (0.7 + hash(i) * 0.5)) * sc;
+            ctx.fillRect(lpX + hp[0] * r - 2, lpY + hp[1] * r - 2 - liftY, 3.6, 3.6);
+          }
         }
         ctx.globalAlpha = 1;
         drawHeart(
@@ -1131,19 +1218,46 @@ function renderHoloScene(
             d,
           ];
         });
+        // Batched outer/inner 4D Tesseract edges (2 draw calls instead of 32)
+        ctx.save();
+        ctx.globalAlpha = 0.88;
+        ctx.strokeStyle = pal.cy;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
         for (const [i, j] of TESS.e) {
-          const inner = P[i][1] < 0 && P[j][1] < 0;
-          ctx.strokeStyle = inner ? pal.pk : pal.cy;
-          ctx.globalAlpha = 0.88;
-          ctx.lineWidth = inner ? 1.6 : 2.4;
-          ctx.beginPath();
+          if (P[i][1] < 0 && P[j][1] < 0) continue;
           ctx.moveTo(P[i][0][0], P[i][0][1]);
           ctx.lineTo(P[j][0][0], P[j][0][1]);
-          ctx.stroke();
         }
+        ctx.stroke();
+
+        ctx.strokeStyle = pal.pk;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        for (const [i, j] of TESS.e) {
+          if (!(P[i][1] < 0 && P[j][1] < 0)) continue;
+          ctx.moveTo(P[i][0][0], P[i][0][1]);
+          ctx.lineTo(P[j][0][0], P[j][0][1]);
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // Glowing holographic vertex nodes
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.fillStyle = pal.cy;
+        ctx.globalAlpha = 0.45 * glowMul;
+        ctx.beginPath();
+        for (const [q] of P) {
+          ctx.moveTo(q[0] + 6 * sc, q[1]);
+          ctx.arc(q[0], q[1], 6 * sc, 0, Math.PI * 2);
+        }
+        ctx.fill();
+        ctx.restore();
+
         ctx.globalAlpha = 1;
         ctx.fillStyle = pal.white;
-        for (const [q] of P) ctx.fillRect(q[0] - 3, q[1] - 3, 6, 6);
+        for (const [q] of P) ctx.fillRect(q[0] - 2.5, q[1] - 2.5, 5, 5);
         drawDecodeLabel(
           ctx,
           "TESSERACT  ::  x · y · z · w",
@@ -1160,32 +1274,41 @@ function renderHoloScene(
     }
 
     case 7: {
-      // 8. Infinity Bernoulli Lemniscate Particle Stream
+      // 8. Infinity Bernoulli Lemniscate Neon Silk Ribbon + Particle Stream
       drawSoftBg(ctx, W, H, "#090717", "#020309");
       const a = 540 * sc;
       const cyp = H * 0.48;
-      ctx.save();
-      ctx.strokeStyle = pal.lav;
-      ctx.globalAlpha = 0.25;
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      for (let i = 0; i <= 180; i++) {
-        const p = lemniscate((i / 180) * Math.PI * 2, a);
-        if (i === 0) ctx.moveTo(W / 2 + p[0], cyp + p[1]);
-        else ctx.lineTo(W / 2 + p[0], cyp + p[1]);
-      }
-      ctx.stroke();
-      ctx.restore();
+      drawVignetteGlow(ctx, W, H, W / 2, cyp, 540 * sc, pal.viRgb, 0.16 * glowMul);
+
+      // Luminous silk ribbon underlay beneath particle stream
+      drawGlowStroke(
+        ctx,
+        () => {
+          ctx.beginPath();
+          for (let i = 0; i <= 140; i++) {
+            const p = lemniscate((i / 140) * Math.PI * 2, a);
+            if (i === 0) ctx.moveTo(W / 2 + p[0], cyp + p[1]);
+            else ctx.lineTo(W / 2 + p[0], cyp + p[1]);
+          }
+          ctx.closePath();
+        },
+        pal.cy,
+        1.8 * sc,
+        12,
+        0.55
+      );
 
       const cols = [pal.cy, pal.vi, pal.pk];
-      for (let i = 0; i < 360; i++) {
-        const ang = (i / 360) * Math.PI * 2 + t * 1.15;
-        const p = lemniscate(ang, a + (hash(i) - 0.5) * 28 * sc);
-        const hd = (i % 50) / 50;
-        ctx.fillStyle = cols[i % 3];
-        ctx.globalAlpha = 0.24 + 0.76 * hd;
-        const s = (1.5 + hd * 3) * sc;
-        ctx.fillRect(W / 2 + p[0] - s / 2, cyp + p[1] - s / 2, s, s);
+      for (let cIdx = 0; cIdx < 3; cIdx++) {
+        ctx.fillStyle = cols[cIdx];
+        ctx.globalAlpha = 0.72;
+        for (let i = cIdx; i < 300; i += 3) {
+          const ang = (i / 300) * Math.PI * 2 + t * 1.15;
+          const p = lemniscate(ang, a + (hash(i) - 0.5) * 28 * sc);
+          const hd = (i % 50) / 50;
+          const s = (1.5 + hd * 2.8) * sc;
+          ctx.fillRect(W / 2 + p[0] - s / 2, cyp + p[1] - s / 2, s, s);
+        }
       }
       ctx.globalAlpha = 1;
       drawHoloText(ctx, "FOREVER ∞", W / 2, cyp, fontDisplay(900, 130 * sc), 130 * sc, t, pal, {
@@ -1229,21 +1352,26 @@ function renderHoloScene(
       ];
       traces.forEach(([col, side, off]) => {
         const yb = H * 0.48 + side * 125 * sc * (1 - merge);
-        ctx.save();
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 2.8;
-        ctx.shadowColor = col;
-        ctx.shadowBlur = 14;
-        ctx.beginPath();
-        for (let i = 0; i <= 300; i++) {
-          const px = lerp(X0, X1, i / 300);
-          const tt = t - (1 - i / 300) * 2.8;
-          const y = yb + beatWave(tt, off) * (115 + 35 * audio.bass) * sc;
-          if (i === 0) ctx.moveTo(px, y);
-          else ctx.lineTo(px, y);
-        }
-        ctx.stroke();
-        ctx.restore();
+        const amp = (115 + 35 * audio.bass) * sc;
+        drawGlowStroke(
+          ctx,
+          () => {
+            ctx.beginPath();
+            for (let i = 0; i <= 220; i++) {
+              const px = lerp(X0, X1, i / 220);
+              const tt = t - (1 - i / 220) * 2.8;
+              const y = yb + beatWave(tt, off) * amp;
+              if (i === 0) ctx.moveTo(px, y);
+              else ctx.lineTo(px, y);
+            }
+          },
+          col,
+          2.6,
+          12,
+          0.92
+        );
+        const endY = yb + beatWave(t, off) * amp;
+        drawStarGlint(ctx, X1, endY, (18 + audio.beatPulse * 14) * sc, t, 0.85 * glowMul);
       });
 
       drawHeart(ctx, W / 2, H * 0.22, 26 * sc * (1 + 0.24 * audio.beatPulse), pal.pk);
@@ -1301,18 +1429,22 @@ function renderHoloScene(
           });
         }
         if (dis > 0) {
-          for (let i = 0; i < 240; i++) {
-            const h1 = hash(i * 1.7);
-            const h2 = hash(i * 3.1 + 7);
-            const h3 = hash(i * 5.3 + 19);
-            const qx = W / 2 + (h1 - 0.5) * 320 * sc;
-            const qy = H / 2 + (h2 - 0.5) * 320 * sc;
-            const l = Math.max(0, dis * 1.35 - h3 * 0.4);
-            const px = qx + l * l * 920 * sc * (0.6 + h3) + Math.sin(qy * 0.02 + t * 4) * 20 * l;
-            const py = qy + Math.sin(qx * 0.01 + t * 3) * 42 * l;
-            ctx.fillStyle = i % 3 ? pal.cy : pal.pk;
-            ctx.globalAlpha = 0.85 * (1 - clamp(l * 0.85));
-            ctx.fillRect(px, py, 3 * sc, 3 * sc);
+          const ps = 3 * sc;
+          for (let pass = 0; pass < 2; pass++) {
+            ctx.fillStyle = pass === 0 ? pal.pk : pal.cy;
+            for (let i = 0; i < 240; i++) {
+              if ((i % 3 === 0 ? 0 : 1) !== pass) continue;
+              const h1 = hash(i * 1.7);
+              const h2 = hash(i * 3.1 + 7);
+              const h3 = hash(i * 5.3 + 19);
+              const qx = W / 2 + (h1 - 0.5) * 320 * sc;
+              const qy = H / 2 + (h2 - 0.5) * 320 * sc;
+              const l = Math.max(0, dis * 1.35 - h3 * 0.4);
+              const px = qx + l * l * 920 * sc * (0.6 + h3) + Math.sin(qy * 0.02 + t * 4) * 20 * l;
+              const py = qy + Math.sin(qx * 0.01 + t * 3) * 42 * l;
+              ctx.globalAlpha = 0.85 * (1 - clamp(l * 0.85));
+              ctx.fillRect(px, py, ps, ps);
+            }
           }
           ctx.globalAlpha = 1;
         }
@@ -1341,11 +1473,14 @@ function renderHoloScene(
 
         const cols = [pal.cy, pal.vi, pal.pk];
         const ringTxt = `${title} · DREAM’S END · `;
-        for (const { i, z } of rings) {
+        let textRingsDrawn = 0;
+        for (let ri = 0; ri < rings.length; ri++) {
+          const { i, z } = rings[ri];
           const r = (f * R) / z;
           if (r > Math.max(W, H) * 0.95) continue;
           const a =
             clamp((N * sp - z) / (N * sp * 0.6)) * clamp((Math.max(W, H) * 0.95 - r) / (320 * sc));
+          if (a <= 0.02) continue;
           const col = cols[i % 3];
           ctx.strokeStyle = col;
           ctx.globalAlpha = a;
@@ -1353,8 +1488,10 @@ function renderHoloScene(
           ctx.beginPath();
           ctx.arc(W / 2, H / 2, r, 0, Math.PI * 2);
           ctx.stroke();
-          const fs = (f * 30) / z;
-          if (fs > 7 && r > 45 * sc) {
+          // Render circular typography only on the frontmost readable rings with quantized font sizes
+          const fs = Math.round((f * 30) / z / 2) * 2;
+          if (ri >= rings.length - 6 && textRingsDrawn < 5 && fs >= 10 && r > 65 * sc && a > 0.14) {
+            textRingsDrawn++;
             drawCircularText(
               ctx,
               ringTxt,
@@ -1369,13 +1506,16 @@ function renderHoloScene(
           }
         }
         ctx.globalAlpha = 1;
-        for (let i = 0; i < 200; i++) {
-          const a = hash(i) * Math.PI * 2;
-          const ph = (hash(i * 3) + lt2 * 0.55) % 1;
-          const r = 820 * sc * Math.pow(1 - ph, 2);
-          ctx.fillStyle = [pal.cy, pal.pk, pal.white][i % 3];
-          ctx.globalAlpha = ph;
-          ctx.fillRect(W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r * 0.7, 2.8, 2.8);
+        const starCols = [pal.cy, pal.pk, pal.white];
+        for (let ci = 0; ci < 3; ci++) {
+          ctx.fillStyle = starCols[ci];
+          ctx.globalAlpha = 0.68;
+          for (let i = ci; i < 180; i += 3) {
+            const a = hash(i) * Math.PI * 2;
+            const ph = (hash(i * 3) + lt2 * 0.55) % 1;
+            const r = 820 * sc * (1 - ph) * (1 - ph);
+            ctx.fillRect(W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r * 0.7, 2.6, 2.6);
+          }
         }
         ctx.globalAlpha = 1;
       }
@@ -1494,22 +1634,51 @@ function renderHoloScene(
       drawSoftBg(ctx, W, H, "#070818", "#020309");
       const cu = oE(pr(u, 0.5, 0.88));
       const sqCols = [pal.cy, pal.vi, pal.pk, pal.white];
-      for (let i = 0; i < 240; i++) {
-        const sx = hash(i) * W;
-        const sy = H * 0.14 + hash(i + 300) * H * 0.72;
-        const a = hash(i + 600) * Math.PI * 2;
-        const gx = W * 0.62 + ((i % 20) - 10) * 26 * sc;
-        const gy = H * 0.28 + Math.floor(i / 20) * 26 * sc;
-        const px = lerp(sx + Math.sin(t * 2 + a) * 26 * sc, gx, cu);
-        const py = lerp(sy + Math.cos(t * 2 + a) * 26 * sc, gy, cu);
-        ctx.save();
-        ctx.translate(px, py);
-        ctx.rotate((a + t) * (1 - cu));
-        ctx.fillStyle = sqCols[i % 4];
-        ctx.globalAlpha = 0.8;
-        ctx.fillRect(-3.5 * sc, -3.5 * sc, 7 * sc, 7 * sc);
-        ctx.restore();
+      const halfSq = 3.5 * sc;
+      const fullSq = 7 * sc;
+      ctx.save();
+      ctx.globalAlpha = 0.82;
+      for (let cIdx = 0; cIdx < 4; cIdx++) {
+        ctx.fillStyle = sqCols[cIdx];
+        if (cu > 0.96) {
+          for (let i = cIdx; i < 220; i += 4) {
+            const sx = hash(i) * W;
+            const sy = H * 0.14 + hash(i + 300) * H * 0.72;
+            const a = hash(i + 600) * Math.PI * 2;
+            const gx = W * 0.62 + ((i % 20) - 10) * 26 * sc;
+            const gy = H * 0.28 + Math.floor(i / 20) * 26 * sc;
+            const px = lerp(sx + Math.sin(t * 2 + a) * 26 * sc, gx, cu);
+            const py = lerp(sy + Math.cos(t * 2 + a) * 26 * sc, gy, cu);
+            ctx.fillRect(px - halfSq, py - halfSq, fullSq, fullSq);
+          }
+        } else {
+          // Single batched polygon path per color (4 fills total instead of 220 save/rotate/restore calls)
+          ctx.beginPath();
+          for (let i = cIdx; i < 220; i += 4) {
+            const sx = hash(i) * W;
+            const sy = H * 0.14 + hash(i + 300) * H * 0.72;
+            const a = hash(i + 600) * Math.PI * 2;
+            const gx = W * 0.62 + ((i % 20) - 10) * 26 * sc;
+            const gy = H * 0.28 + Math.floor(i / 20) * 26 * sc;
+            const px = lerp(sx + Math.sin(t * 2 + a) * 26 * sc, gx, cu);
+            const py = lerp(sy + Math.cos(t * 2 + a) * 26 * sc, gy, cu);
+            const rotA = (a + t) * (1 - cu);
+            const cR = Math.cos(rotA) * halfSq;
+            const sR = Math.sin(rotA) * halfSq;
+            const ux = cR - sR;
+            const uy = sR + cR;
+            const vx = -cR - sR;
+            const vy = -sR + cR;
+            ctx.moveTo(px + ux, py + uy);
+            ctx.lineTo(px + vx, py + vy);
+            ctx.lineTo(px - ux, py - uy);
+            ctx.lineTo(px - vx, py - vy);
+            ctx.closePath();
+          }
+          ctx.fill();
+        }
       }
+      ctx.restore();
 
       const rp = ioC(pr(u, 0, 0.86));
       drawRosette(ctx, W * 0.29, H / 2, 9, 4, 6, 255 * sc, lt * 0.3, rp, pal.cy, 1.5, 0.9);
@@ -1680,40 +1849,12 @@ function renderHoloScene(
       const rot = -0.12;
       drawVignetteGlow(ctx, W, H, cxp, cyp, 520 * sc, pal.viRgb, 0.2 * glowMul);
 
-      const celloHalf: [number, number][] = [
-        [0, -1.0],
-        [0.42, -0.96],
-        [0.6, -0.72],
-        [0.58, -0.45],
-        [0.38, -0.27],
-        [0.36, -0.05],
-        [0.6, 0.18],
-        [0.74, 0.5],
-        [0.66, 0.86],
-        [0.38, 1.05],
-        [0, 1.1],
-      ];
-      const celloFull = celloHalf.concat(
-        celloHalf
-          .slice(1, -1)
-          .reverse()
-          .map((p) => [-p[0], p[1]] as [number, number])
-      );
+      const celloScaled: [number, number][] = CELLO_FULL.map((p) => [p[0] * s, p[1] * s]);
 
       ctx.save();
       ctx.translate(cxp, cyp);
       ctx.rotate(rot);
-      drawGlowStroke(
-        ctx,
-        () =>
-          drawSmoothPath(
-            ctx,
-            celloFull.map((p) => [p[0] * s, p[1] * s])
-          ),
-        pal.cy,
-        2.5,
-        14
-      );
+      drawGlowStroke(ctx, () => drawSmoothPath(ctx, celloScaled), pal.cy, 2.5, 14);
       ctx.strokeStyle = pal.lav;
       ctx.lineWidth = 2;
       ctx.strokeRect(-0.07 * s, -1.95 * s, 0.14 * s, 1.0 * s);
@@ -1901,13 +2042,17 @@ function renderHoloScene(
       } else {
         const ru = pr(u, 0.5, 1.0);
         const rCols = [pal.lav, pal.vi, pal.white];
-        for (let i = 0; i < 240; i++) {
-          const a = hash(i) * Math.PI * 2;
-          const r0 = (120 + hash(i + 7) * 200) * sc;
-          const r = r0 + oE(ru) * (260 + hash(i * 3) * 580) * sc * (0.65 + audio.beatPulse * 0.35);
-          ctx.fillStyle = rCols[i % 3];
-          ctx.globalAlpha = 0.72;
-          ctx.fillRect(W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r * 0.75, 3.5 * sc, 3.5 * sc);
+        const repelE = oE(ru) * (0.65 + audio.beatPulse * 0.35);
+        const pSz = 3.5 * sc;
+        ctx.globalAlpha = 0.72;
+        for (let ci = 0; ci < 3; ci++) {
+          ctx.fillStyle = rCols[ci];
+          for (let i = ci; i < 240; i += 3) {
+            const a = hash(i) * Math.PI * 2;
+            const r0 = (120 + hash(i + 7) * 200) * sc;
+            const r = r0 + repelE * (260 + hash(i * 3) * 580) * sc;
+            ctx.fillRect(W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r * 0.75, pSz, pSz);
+          }
         }
         for (const k of [0, 1, 2]) {
           const wu = (ru * 1.8 + k / 3) % 1;
@@ -1964,17 +2109,19 @@ function renderHoloScene(
         const travel = lt * 880 * spd;
         const stCols = [pal.white, pal.cy, pal.pk];
         ctx.lineWidth = 1.5;
-        for (let i = 0; i < 160; i++) {
-          const sx = (hash(i * 1.3) - 0.5) * 3000;
-          const sy = (hash(i * 2.9 + 11) - 0.5) * 1900;
-          const sz = ((((hash(i * 5.7 + 23) * 4000 - travel * 1.6) % 4000) + 4000) % 4000) + 30;
-          const p1 = proj3D([sx, sy, sz], 780 * sc, W / 2, H / 2);
-          const p2 = proj3D([sx, sy, sz + 60 + spd * 55], 780 * sc, W / 2, H / 2);
-          ctx.globalAlpha = clamp(1 - sz / 4000) * 0.9;
-          ctx.strokeStyle = stCols[i % 3];
+        ctx.globalAlpha = 0.74;
+        for (let ci = 0; ci < 3; ci++) {
+          ctx.strokeStyle = stCols[ci];
           ctx.beginPath();
-          ctx.moveTo(p1[0], p1[1]);
-          ctx.lineTo(p2[0], p2[1]);
+          for (let i = ci; i < 150; i += 3) {
+            const sx = (hash(i * 1.3) - 0.5) * 3000;
+            const sy = (hash(i * 2.9 + 11) - 0.5) * 1900;
+            const sz = ((((hash(i * 5.7 + 23) * 4000 - travel * 1.6) % 4000) + 4000) % 4000) + 30;
+            const p1 = proj3D([sx, sy, sz], 780 * sc, W / 2, H / 2);
+            const p2 = proj3D([sx, sy, sz + 60 + spd * 55], 780 * sc, W / 2, H / 2);
+            ctx.moveTo(p1[0], p1[1]);
+            ctx.lineTo(p2[0], p2[1]);
+          }
           ctx.stroke();
         }
         ctx.globalAlpha = 1;
@@ -2030,10 +2177,10 @@ function renderHoloScene(
         ctx.moveTo(0, gy);
         ctx.lineTo(W, gy);
         ctx.stroke();
+        ctx.fillStyle = pal.lav;
+        ctx.globalAlpha = 0.5;
         for (let k = 0; k < 36; k++) {
           const px = (((k * 80 * sc - lt2 * sp) % W) + W) % W;
-          ctx.fillStyle = pal.lav;
-          ctx.globalAlpha = 0.5;
           ctx.fillRect(px, gy + 10 * sc, 28 * sc, 2);
         }
         ctx.globalAlpha = 1;
@@ -2115,15 +2262,28 @@ function renderHoloScene(
         ctx.beginPath();
         ctx.arc(px, py, 4.5 * sc * fu, 0, Math.PI * 2);
         ctx.fill();
+        drawStarGlint(
+          ctx,
+          px,
+          py,
+          (22 + audio.beatPulse * 12) * sc * fu,
+          t * 0.4 + i,
+          0.55 * glowMul * fu
+        );
       });
 
-      for (let i = 0; i < 64; i++) {
-        const px = hash(i) * W + Math.sin(t + i) * 28 * sc;
-        const py = H - ((hash(i * 3) * H + t * 75 * sc) % H);
-        ctx.fillStyle = flowerCols[i % 3];
-        ctx.globalAlpha = 0.58;
+      ctx.globalAlpha = 0.58;
+      const petalRx = 4.5 * sc;
+      const petalRy = 2.2 * sc;
+      for (let ci = 0; ci < 3; ci++) {
+        ctx.fillStyle = flowerCols[ci];
         ctx.beginPath();
-        ctx.ellipse(px, py, 4.5 * sc, 2.2 * sc, i, 0, Math.PI * 2);
+        for (let i = ci; i < 64; i += 3) {
+          const px = hash(i) * W + Math.sin(t + i) * 28 * sc;
+          const py = H - ((hash(i * 3) * H + t * 75 * sc) % H);
+          ctx.moveTo(px + Math.cos(i) * petalRx, py + Math.sin(i) * petalRx);
+          ctx.ellipse(px, py, petalRx, petalRy, i, 0, Math.PI * 2);
+        }
         ctx.fill();
       }
       ctx.globalAlpha = 1;
@@ -2239,20 +2399,20 @@ function renderHoloScene(
         ctx.translate(-W / 2, -H / 2);
         drawWord(ctx, "走！", W / 2, H / 2, fontCJK(900, 320 * sc), 320 * sc, { col: pal.white });
         ctx.restore();
+        ctx.strokeStyle = pal.white;
+        ctx.globalAlpha = 0.8;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
         for (let i = 0; i < 140; i++) {
           const sx = (hash(i * 1.7) - 0.5) * 3200;
           const sy = (hash(i * 3.1 + 7) - 0.5) * 2000;
           const sz = ((((hash(i * 4.3 + 17) * 4000 - wu * 7000) % 4000) + 4000) % 4000) + 30;
           const p1 = proj3D([sx, sy, sz], 780 * sc, W / 2, H / 2);
           const p2 = proj3D([sx, sy, sz + 520], 780 * sc, W / 2, H / 2);
-          ctx.strokeStyle = pal.white;
-          ctx.globalAlpha = 0.8;
-          ctx.lineWidth = 1.8;
-          ctx.beginPath();
           ctx.moveTo(p1[0], p1[1]);
           ctx.lineTo(p2[0], p2[1]);
-          ctx.stroke();
         }
+        ctx.stroke();
         ctx.globalAlpha = 1;
       }
       break;
@@ -2281,69 +2441,110 @@ function drawHoloSubtitle(
   const isEn = !/[\u4e00-\u9fa5]/.test(txt);
   const fSize = (isEn ? 38 : 42) * sc;
   const font = isEn ? fontDisplay(600, fSize) : fontCJK(700, fSize);
-  const y = H - lb - (tr ? 86 : 62) * sc;
+  // Ensure subtitles clear the bottom HUD bar even when letterbox === 0
+  const bottomSafe = Math.max(lb, 46 * sc);
+  const y = H - bottomSafe - (tr ? 86 : 58) * sc;
+
+  // Sleek cinema scrim strip ensures crystal legibility over bright scenes with ZERO shadowBlur cost
+  const scrimH = (tr ? 156 : 114) * sc;
+  const scrimTop = H - bottomSafe - scrimH;
+  const sg = ctx.createLinearGradient(0, scrimTop, 0, H - lb);
+  sg.addColorStop(0, "rgba(2,3,10,0)");
+  sg.addColorStop(0.55, "rgba(2,3,10,0.52)");
+  sg.addColorStop(1, "rgba(2,3,10,0.72)");
+  ctx.fillStyle = sg;
+  ctx.fillRect(0, scrimTop, W, H - lb - scrimTop);
 
   ctx.save();
   ctx.font = font;
-  const chars = Array.from(txt);
-  const ws = chars.map((c) => ctx.measureText(c).width);
-  const tot = ws.reduce((a, b) => a + b, 0);
+  const { chars, ws, total: tot } = measureWordChars(ctx, txt, font, 0);
   const maxW = W * 0.82;
   const fitScale = tot > maxW ? maxW / tot : 1;
 
+  // Isolate fitScale strictly to the main karaoke line + progress bar so long lines
+  // never shrink the translation subtitle or line-number badge into illegible micro-text
+  ctx.save();
   ctx.translate(W / 2, y);
   ctx.scale(fitScale, fitScale);
   ctx.translate(-W / 2, -y);
 
   let px = W / 2 - tot / 2;
   const n = Math.max(1, chars.length);
-  ctx.shadowColor = "rgba(0,0,0,0.78)";
-  ctx.shadowBlur = 12;
   ctx.textBaseline = "alphabetic";
   ctx.textAlign = "left";
 
-  chars.forEach((c, i) => {
+  for (let i = 0; i < chars.length; i++) {
+    const c = chars[i];
+    const cw = ws[i];
     const ci = start + ((end - start) * i) / n;
     const ain = oE(pr(t, start - 0.15 + i * 0.012, start + 0.1 + i * 0.012));
     const sung = t >= ci;
     const pop = sung ? 1 + 0.16 * dec(t, ci, 12) : 1;
+    const charAlpha = clamp(ain, 0.15, 1);
+    const dy = (1 - ain) * 14 * sc;
+
     ctx.save();
-    ctx.globalAlpha = clamp(ain, 0.15, 1);
-    ctx.translate(px + ws[i] / 2, y + (1 - ain) * 14 * sc);
-    ctx.scale(pop, pop);
+    ctx.translate(px + cw / 2, y + dy);
+    if (pop !== 1) ctx.scale(pop, pop);
+
+    // Crisp dark ink drop-offset (10x faster & sharper than software shadowBlur)
+    ctx.globalAlpha = charAlpha * 0.72;
+    ctx.fillStyle = "rgba(2,3,10,0.9)";
+    ctx.fillText(c, -cw / 2, 2.2 * sc);
+
+    // Subtle additive cyan bloom lift on newly sung characters
+    if (pop > 1.03) {
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = charAlpha * clamp((pop - 1) * 3.6, 0, 0.45);
+      ctx.fillStyle = pal.cy;
+      ctx.fillText(c, -cw / 2 - 1, -1);
+      ctx.fillText(c, -cw / 2 + 1, 1);
+      ctx.globalCompositeOperation = "source-over";
+    }
+
+    ctx.globalAlpha = charAlpha;
     ctx.fillStyle = sung ? pal.white : "rgba(210,205,255,0.44)";
-    ctx.fillText(c, -ws[i] / 2, 0);
+    ctx.fillText(c, -cw / 2, 0);
     ctx.restore();
-    px += ws[i];
-  });
+    px += cw;
+  }
 
-  ctx.shadowBlur = 0;
   const lp = pr(t, start, end);
-  ctx.fillStyle = "rgba(255,255,255,0.18)";
-  ctx.fillRect(W / 2 - tot / 2, y + 14 * sc, tot, 2);
-  ctx.fillStyle = makeHoloGrad(ctx, W / 2 - tot / 2, 0, W / 2 + tot / 2, 0, audio.t, pal);
-  ctx.fillRect(W / 2 - tot / 2, y + 14 * sc, tot * lp, 2);
+  const barX0 = W / 2 - tot / 2;
+  const barY = y + 14 * sc;
+  ctx.fillStyle = "rgba(255,255,255,0.16)";
+  ctx.fillRect(barX0, barY, tot, 2);
+  ctx.fillStyle = makeHoloGrad(ctx, barX0, 0, barX0 + tot, 0, audio.t, pal);
+  ctx.fillRect(barX0, barY, tot * lp, 2);
+  if (lp > 0.01 && lp < 0.995) {
+    drawStarGlint(ctx, barX0 + tot * lp, barY + 1, 12 * sc, audio.t * 1.4, 0.85);
+  }
+  ctx.restore();
 
+  const visibleSpanW = Math.min(tot, maxW);
   if (slice) {
     ctx.font = fontMono(11 * sc);
     ctx.fillStyle = pal.lav;
     ctx.globalAlpha = 0.72;
     ctx.textAlign = "right";
+    ctx.textBaseline = "alphabetic";
     ctx.fillText(
       `L${String(slice.index + 1).padStart(2, "0")}  ${start.toFixed(1)}`,
-      W / 2 - tot / 2 - 14 * sc,
+      W / 2 - visibleSpanW / 2 - 14 * sc,
       y - 4 * sc
     );
   }
 
   if (tr) {
     ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
     ctx.font = fontCJK(400, 22 * sc);
+    ctx.fillStyle = "rgba(2,3,10,0.8)";
+    ctx.globalAlpha = 0.72;
+    ctx.fillText(tr, W / 2, y + 48 * sc, maxW);
     ctx.fillStyle = pal.lav;
-    ctx.globalAlpha = 0.88;
-    ctx.shadowColor = "rgba(0,0,0,0.75)";
-    ctx.shadowBlur = 8;
-    ctx.fillText(tr, W / 2, y + 46 * sc, maxW / fitScale);
+    ctx.globalAlpha = 0.9;
+    ctx.fillText(tr, W / 2, y + 46 * sc, maxW);
   }
   ctx.restore();
 }
@@ -2499,14 +2700,14 @@ export function drawKiroHoloLyricMV(effectCtx: EffectContext): void {
   if (off) {
     const h = audio.hit;
     applyKiroPostFX(ctx, off.canvas, W, H, {
-      chromaPx: 1.2 + h * 6.5 * glitchIntensity,
-      shakePx: h * h * 7 * glitchIntensity,
-      zoomKick: 1 + 0.018 * h,
-      glitchSlices: h > 0.58 && glitchIntensity > 0.1 ? 2 + h * 4 * glitchIntensity : 0,
-      glitchAmt: 120 * h * glitchIntensity,
-      bloomAlpha: 0.16 * glowIntensity,
-      grain: 0.06,
-      vignette: 0.32,
+      chromaPx: (0.8 + h * 6.2) * glitchIntensity,
+      shakePx: h * h * 6.5 * glitchIntensity,
+      zoomKick: 1 + 0.016 * h,
+      glitchSlices: h > 0.6 && glitchIntensity > 0.1 ? 2 + h * 3.5 * glitchIntensity : 0,
+      glitchAmt: 115 * h * glitchIntensity,
+      bloomAlpha: 0.15 * glowIntensity,
+      grain: 0.048,
+      vignette: 0.3,
       frameIdx: Math.floor(audio.t * 60),
     });
   }

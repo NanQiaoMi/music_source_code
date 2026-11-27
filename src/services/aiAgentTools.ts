@@ -214,7 +214,7 @@ export const AI_AGENT_TOOLS: ToolDefinition[] = [
           effect: {
             type: "string",
             description:
-              "可视化特效名称或别名，例如：arknightsKineticCanvas(泰拉无限画布/明日方舟/鹰角拉镜/多幕导演/叙拉古/怀黍离), cinematicLyricDrift(弧光伴字/流光歌词), kiroHoloLyricMV(全息恋人MV), kiroSignalMotion(AE动力矩阵), kiroCosmicVoyage(星海铬金), kiroSunnyCollage(阳光拼贴), kiroChromeTribal(部落铬金), kiroCinemaShowcase(影院展映台), cinematicOrientalInk(东方水墨), orientalLandscape(水墨山水), spectrum(经典频谱), particleField(粒子场), starTrails(星轨), auroraWave(极光)",
+              "可视化特效名称或别名，例如：arknightsKineticCanvas(泰拉无限画布/明日方舟/鹰角拉镜/多幕导演/叙拉古/怀黍离), cinematicLyricDrift(弧光伴字/流光歌词), kiroHoloLyricMV(全息恋人MV), kiroSignalMotion(AE动力矩阵), kiroCinemaShowcase(影院展映台), cinematicOrientalInk(东方水墨), orientalLandscape(水墨山水), spectrum(经典频谱), particleField(粒子场), starTrails(星轨), auroraWave(极光)",
           },
         },
         required: ["effect"],
@@ -338,30 +338,6 @@ function normalizeVisualizerEffect(input: string): string {
     trimmed.includes("kirosignal")
   ) {
     return "kiroSignalMotion";
-  }
-  if (
-    trimmed.includes("星海铬金") ||
-    trimmed.includes("宇宙vj") ||
-    trimmed.includes("cosmic") ||
-    trimmed.includes("kjstar")
-  ) {
-    return "kiroCosmicVoyage";
-  }
-  if (
-    trimmed.includes("阳光拼贴") ||
-    trimmed.includes("拼贴") ||
-    trimmed.includes("collage") ||
-    trimmed.includes("baifu")
-  ) {
-    return "kiroSunnyCollage";
-  }
-  if (
-    trimmed.includes("部落铬金") ||
-    trimmed.includes("铬金") ||
-    trimmed.includes("tribal") ||
-    trimmed.includes("chrome")
-  ) {
-    return "kiroChromeTribal";
   }
   if (
     trimmed.includes("影院展映") ||
