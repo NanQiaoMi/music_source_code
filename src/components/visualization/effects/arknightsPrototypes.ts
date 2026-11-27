@@ -19,9 +19,7 @@
  * 13. KINETIC_TRACKING_RING  — Elastic letter-spacing tightening giant display + rotating orbital ring + waveform slice
  */
 
-import type { ArkAudioFrame } from "./arknightsAudio";
-import type { ArkNodeLifecycle } from "./arknightsCamera";
-import { drawProceduralStyleTotem } from "./arknightsCoverPlate";
+import { renderFlagshipLod, renderFlagshipPrototype } from "./arknightsFlagshipPrototypes";
 import {
   drawChamferRect,
   drawColorCalibrationStrip,
@@ -37,6 +35,7 @@ import {
 } from "./arknightsGraphics";
 import { extractHeroKeyword } from "./arknightsLyricsEngine";
 import type { ArkCanvasNode } from "./arknightsPlanner";
+import { drawFactionEmblem } from "./arknightsStyleArtwork";
 import {
   ARK_TYPE_SCALE,
   type ArkArtStyleSpec,
@@ -51,8 +50,25 @@ import {
   resolveArkArtStyle,
   smoothstep,
 } from "./arknightsTheme";
-import { layoutHandwrittenPlainText, wrapHandwrittenPhrase } from "./handwrittenLayout";
+import {
+  type ArkPrototypeRenderContext,
+  type ArkTextMeasureCache,
+  createArkTextMeasureCache,
+  drawApertureMediaPlate,
+  drawStyleNativeBilingualLockup,
+  drawWordUnitKineticLine,
+  measureCached,
+  resolveKineticRevealFraction,
+  wrapArkLines,
+} from "./arknightsTypography";
 import { segmentLyricFilmGraphemes } from "./lyricFilmComposition";
+
+export {
+  type ArkPrototypeRenderContext,
+  type ArkTextMeasureCache,
+  createArkTextMeasureCache,
+  resolveKineticRevealFraction,
+};
 
 export const LOD_SIMPLIFY_ZOOM_THRESHOLD = 0.35;
 export const POLARITY_FLASH_MAX_SEC = 0.036;
@@ -123,98 +139,6 @@ export function isPolarityFlashActive(
   return true;
 }
 
-export interface ArkTextMeasureCache {
-  fontEpoch: number;
-  widths: Map<string, number>;
-  lines: Map<string, string[]>;
-}
-
-export function createArkTextMeasureCache(fontEpoch: number): ArkTextMeasureCache {
-  return {
-    fontEpoch,
-    widths: new Map(),
-    lines: new Map(),
-  };
-}
-
-function measureCached(
-  ctx: CanvasRenderingContext2D,
-  cache: ArkTextMeasureCache,
-  font: string,
-  text: string
-): number {
-  const key = `${font}\u0000${text}`;
-  const hit = cache.widths.get(key);
-  if (hit !== undefined) return hit;
-  ctx.font = font;
-  const w = ctx.measureText(text).width;
-  if (cache.widths.size > 2000) cache.widths.clear();
-  cache.widths.set(key, w);
-  return w;
-}
-
-/** Wrap text cleanly using `handwrittenLayout.ts` (CJK punctuation-safe + balanced lines). */
-function wrapArkLines(
-  ctx: CanvasRenderingContext2D,
-  cache: ArkTextMeasureCache,
-  font: string,
-  text: string,
-  maxWidth: number,
-  maxLines = 2
-): string[] {
-  const key = `${font}\u0000${Math.round(maxWidth)}\u0000${maxLines}\u0000${text}`;
-  const cached = cache.lines.get(key);
-  if (cached) return cached;
-
-  const measure = (s: string) => measureCached(ctx, cache, font, s);
-  const plainLines = layoutHandwrittenPlainText(text, Math.max(80, maxWidth), measure);
-  const units = plainLines.flatMap((line) => line.items);
-  const balanced = wrapHandwrittenPhrase(units, Math.max(80, maxWidth), null, maxLines);
-  const resolved = balanced
-    .map((line) =>
-      line.items
-        .map((item) => item.text)
-        .join("")
-        .trim()
-    )
-    .filter(Boolean);
-  const finalLines = resolved.length > 0 ? resolved : [text];
-
-  if (cache.lines.size > 600) cache.lines.clear();
-  cache.lines.set(key, finalLines);
-  return finalLines;
-}
-
-/**
- * Resolve word-level kinetic reveal text using karaoke `node.wordUnits` when available,
- * otherwise falling back cleanly to `lifecycle.revealProgress`.
- */
-function resolveKineticRevealFraction(
-  node: ArkCanvasNode,
-  lifecycle: ArkNodeLifecycle,
-  musicTime?: number
-): number {
-  if (lifecycle.phase === "post-departure") return 1;
-  if (lifecycle.phase !== "active") return 0;
-  if (
-    typeof musicTime === "number" &&
-    Number.isFinite(musicTime) &&
-    node.wordUnits &&
-    node.wordUnits.length > 0
-  ) {
-    let revealed = 0;
-    for (const u of node.wordUnits) {
-      if (musicTime >= u.end) {
-        revealed += 1;
-      } else if (musicTime > u.start) {
-        revealed += clamp((musicTime - u.start) / Math.max(0.04, u.end - u.start), 0, 1);
-      }
-    }
-    return clamp(revealed / node.wordUnits.length, 0.05, 1);
-  }
-  return clamp(lifecycle.revealProgress, 0, 1);
-}
-
 function resolveStyleSpec(rc: ArkPrototypeRenderContext): ArkArtStyleSpec {
   if (rc.style) return rc.style;
   const base = resolveArkArtStyle(rc.palette.id);
@@ -223,27 +147,6 @@ function resolveStyleSpec(rc: ArkPrototypeRenderContext): ArkArtStyleSpec {
 
 function getHeroWord(node: ArkCanvasNode): string {
   return node.heroKeyword || extractHeroKeyword(node.text) || node.text.slice(0, 4);
-}
-
-export interface ArkPrototypeRenderContext {
-  ctx: CanvasRenderingContext2D;
-  node: ArkCanvasNode;
-  lifecycle: ArkNodeLifecycle;
-  palette: ArkPalette;
-  style?: ArkArtStyleSpec;
-  audio: ArkAudioFrame;
-  t60: number;
-  t12: number;
-  musicTime?: number;
-  boilFps?: number;
-  camZoom: number;
-  /** World-to-screen CSS scale factor (`worldBaseScale * camZoom`). */
-  worldToScreenScale: number;
-  measureCache: ArkTextMeasureCache;
-  reducedMotion: boolean;
-  polarityFlashAllowed: boolean;
-  coverPlate?: HTMLCanvasElement | null;
-  coverArtPlateEnabled?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -285,94 +188,69 @@ export function renderArknightsNode(rc: ArkPrototypeRenderContext): void {
 
   ctx.globalAlpha = lifecycle.opacity;
 
-  // Pre-lock targeting bracket snap animation [tStart - 0.24s, tStart)
+  // Pre-lock style-differentiated focus cue [tStart - 0.24s, tStart)
   if (lifecycle.phase === "pre-lock") {
     renderDormantBlueprint(rc, style);
     const snap = 1 - Math.pow(1 - lifecycle.phaseProgress, 3);
     const pad = lerp(48, 6, snap);
-    drawCornerBrackets(
-      ctx,
-      -node.w * 0.5 - pad,
-      -node.h * 0.5 - pad,
-      node.w + pad * 2,
-      node.h + pad * 2,
-      24,
-      palette.accent,
-      2.0
-    );
-    ctx.fillStyle = palette.accent;
-    ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T6, 700);
-    ctx.textAlign = "left";
-    ctx.textBaseline = "bottom";
-    ctx.fillText(`${style.lockingLabel} // ${node.codeTag}`, -node.w * 0.5, -node.h * 0.5 - 10);
+    renderStylePreLockCue(ctx, node, style, palette, pad, snap);
     ctx.restore();
     return;
   }
 
-  // Active & Post-departure full prototype rendering (13 official MV prototypes)
-  switch (node.prototype) {
-    case "PRTS_DOSSIER":
-      renderPrtsDossier(rc, style);
-      break;
-    case "SWISS_STAIRCASE":
-      renderSwissStaircase(rc, style);
-      break;
-    case "VERTICAL_STELE":
-      renderVerticalStele(rc, style);
-      break;
-    case "POLARITY_SLAM":
-      renderPolaritySlam(rc, style);
-      break;
-    case "PORTAL_THROUGH_LETTER":
-      renderPortalThroughLetter(rc, style);
-      break;
-    case "LONE_TRAIL_TELEMETRY":
-      renderLoneTrailTelemetry(rc, style);
-      break;
-    case "PRTS_DECODE_STREAM":
-      renderPrtsDecodeStream(rc, style);
-      break;
-    case "MSR_SYNESTHESIA_WAVE":
-      renderMsrSynesthesiaWave(rc, style);
-      break;
-    case "CONSTRUCTIVIST_SLASH":
-      renderConstructivistSlash(rc, style);
-      break;
-    case "MONUMENTAL_MASK_REVEAL":
-      renderMonumentalMaskReveal(rc, style);
-      break;
-    case "SPLIT_EDITORIAL_SPREAD":
-      renderSplitEditorialSpread(rc, style);
-      break;
-    case "TOPOGRAPHIC_INK_STELE":
-      renderTopographicInkStele(rc, style);
-      break;
-    case "KINETIC_TRACKING_RING":
-      renderKineticTrackingRing(rc, style);
-      break;
+  // Active & Post-departure full prototype rendering (21 official MV prototypes)
+  if (!renderFlagshipPrototype(rc, style)) {
+    switch (node.prototype) {
+      case "PRTS_DOSSIER":
+        renderPrtsDossier(rc, style);
+        break;
+      case "SWISS_STAIRCASE":
+        renderSwissStaircase(rc, style);
+        break;
+      case "VERTICAL_STELE":
+        renderVerticalStele(rc, style);
+        break;
+      case "POLARITY_SLAM":
+        renderPolaritySlam(rc, style);
+        break;
+      case "PORTAL_THROUGH_LETTER":
+        renderPortalThroughLetter(rc, style);
+        break;
+      case "LONE_TRAIL_TELEMETRY":
+        renderLoneTrailTelemetry(rc, style);
+        break;
+      case "PRTS_DECODE_STREAM":
+        renderPrtsDecodeStream(rc, style);
+        break;
+      case "MSR_SYNESTHESIA_WAVE":
+        renderMsrSynesthesiaWave(rc, style);
+        break;
+      case "CONSTRUCTIVIST_SLASH":
+        renderConstructivistSlash(rc, style);
+        break;
+      case "MONUMENTAL_MASK_REVEAL":
+        renderMonumentalMaskReveal(rc, style);
+        break;
+      case "SPLIT_EDITORIAL_SPREAD":
+        renderSplitEditorialSpread(rc, style);
+        break;
+      case "TOPOGRAPHIC_INK_STELE":
+        renderTopographicInkStele(rc, style);
+        break;
+      case "KINETIC_TRACKING_RING":
+        renderKineticTrackingRing(rc, style);
+        break;
+    }
   }
 
-  // Style-native archival seal once node transitions to post-departure (no hardcoded PRTS leak)
+  // Style-native archival seal once node transitions to post-departure
   if (lifecycle.phase === "post-departure") {
-    ctx.save();
-    ctx.globalAlpha = 0.58;
-    const stampX = node.w * 0.5 - 144;
-    const stampY = -node.h * 0.5 + 10;
-    ctx.strokeStyle = hexToRgba(palette.muted, 0.72);
-    ctx.lineWidth = 1.1;
-    ctx.strokeRect(stampX, stampY, 134, 20);
-    ctx.fillStyle = palette.muted;
-    ctx.font = buildArkFont("MONO_DATA", 10, 700);
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(style.archivedLabel, stampX + 67, stampY + 10);
-    ctx.restore();
+    renderStylePostDepartureSeal(ctx, node, style, palette);
   }
 
-  // Active lock pulse indicator dot
-  if (lifecycle.phase === "active" && Math.sin(t60 * 10) > -0.2) {
-    ctx.fillStyle = palette.accent;
-    ctx.fillRect(-node.w * 0.5 - 14, -node.h * 0.5, 5, 5);
+  // Active pulse indicator only on tactical media (`hudMode === "tactical"`)
+  if (lifecycle.phase === "active" && style.hudMode === "tactical" && Math.sin(t60 * 10) > -0.2) {
+    drawFactionEmblem(ctx, -node.w * 0.5 - 16, -node.h * 0.5 + 8, 6, style);
   }
 
   ctx.restore();
@@ -391,7 +269,22 @@ const BORDERLESS_PROTOTYPES = new Set<ArkCanvasNode["prototype"]>([
   "SWISS_STAIRCASE",
 ]);
 
+const FLAGSHIP_SET = new Set<string>([
+  "PRTS_TACTICAL_VIEWPORT",
+  "APOLLO_ORBITAL_PLATE",
+  "BABEL_REDACTED_FOLIO",
+  "ENDFIELD_CAD_MONOLITH",
+  "NOIR_CONTACT_SHEET",
+  "YAN_CARTOGRAPHY_SCROLL",
+  "LATERANO_ROSE_ALTAR",
+  "AEGIR_ABYSSAL_CHART",
+]);
+
 function renderNodeLod(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
+  if (FLAGSHIP_SET.has(rc.node.prototype)) {
+    renderFlagshipLod(rc, style);
+    return;
+  }
   const { ctx, node, lifecycle, palette } = rc;
   const hw = node.w * 0.5;
   const hh = node.h * 0.5;
@@ -441,21 +334,216 @@ function renderNodeLod(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): v
 }
 
 /**
- * Restrained dormant pre-arrival anchor: clean minimal registration crosshair + index coordinate
- * (eliminates cluttered dashed `"PENDING // PRTS-00X"` boxes in peripheral vision).
+ * Restrained dormant pre-arrival anchor differentiated across the 8 visual media.
  */
 function renderDormantBlueprint(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
   const { ctx, node, palette } = rc;
   ctx.save();
   ctx.globalAlpha = 0.24;
-  drawRegistrationCross(ctx, 0, 0, 14, 4, palette.muted, 1.1);
-  ctx.fillStyle = hexToRgba(palette.accent, 0.65);
-  ctx.fillRect(-2, -2, 4, 4);
+
+  switch (style.frameKind) {
+    case "siracusa-noir": {
+      ctx.strokeStyle = palette.muted;
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(-18, 0);
+      ctx.lineTo(18, 0);
+      ctx.stroke();
+      break;
+    }
+    case "apollo-orbital":
+    case "aegir-abyssal": {
+      ctx.strokeStyle = palette.accent;
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.stroke();
+      drawFactionEmblem(ctx, 0, 0, 5, style);
+      break;
+    }
+    case "babel-folio": {
+      ctx.strokeStyle = palette.accent;
+      ctx.lineWidth = 0.9;
+      ctx.strokeRect(-14, -8, 28, 16);
+      break;
+    }
+    case "yan-cartography": {
+      drawFactionEmblem(ctx, 0, 0, 6, style);
+      break;
+    }
+    case "laterano-liturgical": {
+      drawOriginiumRhombus(ctx, 0, 0, 10, { stroke: palette.accent, lineWidth: 1.0 });
+      break;
+    }
+    default: {
+      drawRegistrationCross(ctx, 0, 0, 14, 4, palette.muted, 1.1);
+      ctx.fillStyle = hexToRgba(palette.accent, 0.65);
+      ctx.fillRect(-2, -2, 4, 4);
+      break;
+    }
+  }
+
   ctx.fillStyle = palette.muted;
   ctx.font = buildArkFont("MONO_DATA", 11, 600);
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.fillText(`${style.codePrefix}-${String(node.index + 1).padStart(2, "0")}`, 18, 0);
+  ctx.restore();
+}
+
+function renderStylePreLockCue(
+  ctx: CanvasRenderingContext2D,
+  node: ArkCanvasNode,
+  style: ArkArtStyleSpec,
+  palette: ArkPalette,
+  pad: number,
+  snap: number
+): void {
+  const hw = node.w * 0.5;
+  const hh = node.h * 0.5;
+
+  switch (style.frameKind) {
+    case "siracusa-noir": {
+      // 45° crimson light-blade sweep
+      ctx.strokeStyle = palette.accent;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(-hw, hh * (1 - snap * 2));
+      ctx.lineTo(hw, -hh * (1 - snap * 2));
+      ctx.stroke();
+      break;
+    }
+    case "babel-folio": {
+      // Crimson pencil underline sweep across bottom
+      ctx.strokeStyle = palette.accent;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-hw, hh + 6);
+      ctx.lineTo(-hw + node.w * snap, hh + 6);
+      ctx.stroke();
+      break;
+    }
+    case "apollo-orbital":
+    case "aegir-abyssal": {
+      // Telescope / sonar focus ring tightening
+      const r = lerp(Math.max(hw, hh) * 0.9, Math.min(hw, hh) * 0.42, snap);
+      ctx.strokeStyle = palette.accent;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
+    case "yan-cartography": {
+      // Cinnabar scroll border drawing down
+      ctx.strokeStyle = palette.accent;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-hw, -hh);
+      ctx.lineTo(-hw, -hh + node.h * snap);
+      ctx.moveTo(hw, -hh);
+      ctx.lineTo(hw, -hh + node.h * snap);
+      ctx.stroke();
+      break;
+    }
+    case "laterano-liturgical": {
+      // Golden diamond arch contraction
+      drawOriginiumRhombus(ctx, 0, 0, lerp(Math.max(hw, hh) * 0.85, 36, snap), {
+        stroke: palette.accent,
+        lineWidth: 1.6,
+      });
+      break;
+    }
+    default: {
+      drawCornerBrackets(
+        ctx,
+        -hw - pad,
+        -hh - pad,
+        node.w + pad * 2,
+        node.h + pad * 2,
+        24,
+        palette.accent,
+        2.0
+      );
+      break;
+    }
+  }
+
+  ctx.fillStyle = palette.accent;
+  ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T6, 700);
+  ctx.textAlign = "left";
+  ctx.textBaseline = "bottom";
+  ctx.fillText(`${style.lockingLabel} // ${node.codeTag}`, -hw, -hh - 10);
+}
+
+function renderStylePostDepartureSeal(
+  ctx: CanvasRenderingContext2D,
+  node: ArkCanvasNode,
+  style: ArkArtStyleSpec,
+  palette: ArkPalette
+): void {
+  ctx.save();
+  ctx.globalAlpha = 0.58;
+  const hw = node.w * 0.5;
+  const hh = node.h * 0.5;
+
+  switch (style.frameKind) {
+    case "siracusa-noir": {
+      // Pure borderless negative space — tiny subtle crimson film dot, NO stamp box!
+      ctx.fillStyle = palette.accent;
+      ctx.beginPath();
+      ctx.arc(hw - 14, -hh + 14, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case "babel-folio": {
+      // Tilted crimson oval archival stamp
+      ctx.translate(hw - 72, -hh + 22);
+      ctx.rotate(-0.08);
+      ctx.strokeStyle = palette.accent;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 56, 13, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = palette.accent;
+      ctx.font = buildArkFont("MONO_DATA", 9.5, 700);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(style.archivedLabel, 0, 0);
+      break;
+    }
+    case "yan-cartography": {
+      // Vermilion square seal in corner
+      const sx = hw - 42;
+      const sy = -hh + 10;
+      ctx.fillStyle = palette.accent;
+      ctx.fillRect(sx, sy, 30, 30);
+      ctx.fillStyle = "#FAF9F6";
+      ctx.font = buildArkFont("CJK_SERIF", 11, 900);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(style.sealGlyph, sx + 15, sy + 15);
+      break;
+    }
+    case "laterano-liturgical": {
+      drawFactionEmblem(ctx, hw - 22, -hh + 20, 8, style);
+      break;
+    }
+    default: {
+      const stampX = hw - 144;
+      const stampY = -hh + 10;
+      ctx.strokeStyle = hexToRgba(palette.muted, 0.72);
+      ctx.lineWidth = 1.1;
+      ctx.strokeRect(stampX, stampY, 134, 20);
+      ctx.fillStyle = palette.muted;
+      ctx.font = buildArkFont("MONO_DATA", 10, 700);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(style.archivedLabel, stampX + 67, stampY + 10);
+      break;
+    }
+  }
+
   ctx.restore();
 }
 
@@ -518,30 +606,38 @@ function renderPrtsDossier(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec
   );
   const lines = wrapArkLines(ctx, measureCache, titleFont, node.text, node.w - 110, 2);
 
-  ctx.save();
-  ctx.beginPath();
-  const effectiveRev = node.section === "intro" ? Math.max(0.35, rev) : rev;
-  const wipeW = (node.w - 60) * smoothstep(0, 0.85, effectiveRev);
-  ctx.rect(-hw + 40, -hh + 62, wipeW, node.h - 140);
-  ctx.clip();
-
-  ctx.font = titleFont;
-  ctx.fillStyle = palette.ink;
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
   const lineH = ARK_TYPE_SCALE.T2 * 1.24;
   const startY = -((lines.length - 1) * lineH) * 0.5 - (node.translation ? 14 : 0);
+  const effectiveRev = node.section === "intro" ? Math.max(0.35, rev) : rev;
+
   lines.forEach((line, idx) => {
+    const lineStart = idx * 0.28;
+    const lineEnd = Math.min(1, lineStart + 0.65);
+    const lineP = smoothstep(lineStart, lineEnd, effectiveRev);
+    if (lineP <= 0.01) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-hw + 40, startY + idx * lineH - lineH * 0.55, (node.w - 60) * lineP, lineH * 1.1);
+    ctx.clip();
+    ctx.font = titleFont;
+    ctx.fillStyle = palette.ink;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
     ctx.fillText(line, -hw + 52, startY + idx * lineH);
+    ctx.restore();
   });
-  ctx.restore();
 
   if (node.translation) {
-    ctx.fillStyle = palette.muted;
-    ctx.font = buildArkFont("CJK_SANS", ARK_TYPE_SCALE.T5, 500);
-    ctx.textAlign = "left";
-    ctx.textBaseline = "top";
-    ctx.fillText(node.translation, -hw + 52, startY + lines.length * lineH - 22, node.w - 120);
+    drawStyleNativeBilingualLockup(
+      ctx,
+      style,
+      node.translation,
+      -hw + 52,
+      startY + lines.length * lineH - 12,
+      node.w - 120,
+      "left",
+      node.index
+    );
   }
 
   // Bottom bar: deterministic barcode + 12-segment audio level meter
@@ -708,27 +804,44 @@ function renderVerticalStele(rc: ArkPrototypeRenderContext, style: ArkArtStyleSp
   const textSpanH = Math.max(180, textBottomY - textTopY);
   const textCenterY = (textTopY + textBottomY) * 0.5;
 
-  const graphemes = segmentLyricFilmGraphemes(node.text.replace(/\s+/g, ""));
-  const maxPerCol = 10;
-  const colCount = Math.max(1, Math.min(2, Math.ceil(graphemes.length / maxPerCol)));
-  const perCol = Math.max(1, Math.ceil(graphemes.length / colCount));
-  const glyphSize = clamp(Math.floor((textSpanH / Math.max(4, perCol)) * 0.78), 26, 58);
-  const glyphStep = Math.min(glyphSize * 1.18, textSpanH / Math.max(1, perCol));
+  const isCjk = isCjkDominant(node.text);
+  if (isCjk) {
+    const graphemes = segmentLyricFilmGraphemes(node.text.replace(/\s+/g, ""));
+    const maxPerCol = 10;
+    const colCount = Math.max(1, Math.min(2, Math.ceil(graphemes.length / maxPerCol)));
+    const perCol = Math.max(1, Math.ceil(graphemes.length / colCount));
+    const glyphSize = clamp(Math.floor((textSpanH / Math.max(4, perCol)) * 0.78), 26, 58);
+    const glyphStep = Math.min(glyphSize * 1.18, textSpanH / Math.max(1, perCol));
 
-  ctx.font = buildArkFont(isCjkDominant(node.text) ? "CJK_SERIF" : "LATIN_COND", glyphSize, 900);
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
+    ctx.font = buildArkFont("CJK_SERIF", glyphSize, 900);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
 
-  const visibleCount = Math.ceil(graphemes.length * rev);
-  for (let i = 0; i < visibleCount; i += 1) {
-    const col = Math.floor(i / perCol);
-    const row = i % perCol;
-    const colItems = Math.min(perCol, graphemes.length - col * perCol);
-    const gx = ((colCount - 1) * 0.5 - col) * (glyphSize * 1.38);
-    const gy = textCenterY - (colItems - 1) * glyphStep * 0.5 + row * glyphStep;
+    const visibleCount = Math.ceil(graphemes.length * rev);
+    for (let i = 0; i < visibleCount; i += 1) {
+      const col = Math.floor(i / perCol);
+      const row = i % perCol;
+      const colItems = Math.min(perCol, graphemes.length - col * perCol);
+      const gx = ((colCount - 1) * 0.5 - col) * (glyphSize * 1.38);
+      const gy = textCenterY - (colItems - 1) * glyphStep * 0.5 + row * glyphStep;
 
-    ctx.fillStyle = i === visibleCount - 1 && rev < 0.99 ? palette.accent : palette.ink;
-    ctx.fillText(graphemes[i]!, gx, gy);
+      ctx.fillStyle = i === visibleCount - 1 && rev < 0.99 ? palette.accent : palette.ink;
+      ctx.fillText(graphemes[i]!, gx, gy);
+    }
+  } else {
+    // Preserve word spaces cleanly by rotating Latin text -90° along the vertical monument axis
+    const latinText = node.text.trim();
+    const graphemes = segmentLyricFilmGraphemes(latinText);
+    const shown = graphemes.slice(0, Math.max(1, Math.ceil(graphemes.length * rev))).join("");
+    ctx.save();
+    ctx.translate(0, textCenterY);
+    ctx.rotate(-Math.PI * 0.5);
+    ctx.font = buildArkFont(style.fontPrimaryLatin, 40, 800, style.fontItalicHero);
+    ctx.fillStyle = palette.ink;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(shown, 0, 0, textSpanH - 24);
+    ctx.restore();
   }
 
   // Horizontal counter-bar slicing across at 90°
@@ -815,8 +928,16 @@ function renderPolaritySlam(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpe
     !reducedMotion && lifecycle.elapsed < 0.14 ? (1 - lifecycle.elapsed / 0.14) * 26 : 0;
 
   lines.forEach((line, idx) => {
+    const lineP = smoothstep(idx * 0.2, Math.min(1, idx * 0.2 + 0.58), rev);
+    if (lineP <= 0.01) return;
     const dx = idx % 2 === 0 ? sliceOffset : -sliceOffset;
+    ctx.save();
+    ctx.globalAlpha *= lineP;
+    ctx.beginPath();
+    ctx.rect(-hw + 32, baseY + idx * lineH - lineH * 0.52, (node.w - 64) * lineP, lineH * 1.06);
+    ctx.clip();
     ctx.fillText(line, dx, baseY + idx * lineH);
+    ctx.restore();
   });
 
   ctx.fillStyle = palette.danger;
@@ -1005,24 +1126,39 @@ function renderLoneTrailTelemetry(rc: ArkPrototypeRenderContext, style: ArkArtSt
   ctx.textBaseline = "top";
   ctx.fillText(`${style.codePrefix} // TELEMETRY · ${node.codeTag}`, rightX, -hh + 24);
 
+  const lyricSize = ARK_TYPE_SCALE.T2 * 0.84;
   const lyricFont = buildArkFont(
     isCjkDominant(node.text) ? style.fontPrimaryCjk : style.fontPrimaryLatin,
-    ARK_TYPE_SCALE.T2 * 0.84,
+    lyricSize,
     700
   );
   const lines = wrapArkLines(ctx, measureCache, lyricFont, node.text, rightW, 2);
-  ctx.font = lyricFont;
-  ctx.fillStyle = palette.ink;
-  ctx.textBaseline = "top";
   const lineH = ARK_TYPE_SCALE.T2 * 0.98;
+  const hero = getHeroWord(node);
   lines.forEach((line, idx) => {
-    ctx.fillText(line, rightX, -hh + 66 + idx * lineH);
+    drawWordUnitKineticLine(rc, style, {
+      text: line,
+      heroWord: hero,
+      x: rightX,
+      y: -hh + 82 + idx * lineH,
+      maxWidth: rightW,
+      baseFontSize: lyricSize,
+      align: "left",
+      heroScale: 1.25,
+    });
   });
 
   if (node.translation) {
-    ctx.fillStyle = palette.muted;
-    ctx.font = buildArkFont("CJK_SANS", ARK_TYPE_SCALE.T5, 500);
-    ctx.fillText(node.translation, rightX, -hh + 74 + lines.length * lineH, rightW);
+    drawStyleNativeBilingualLockup(
+      ctx,
+      style,
+      node.translation,
+      rightX,
+      -hh + 90 + lines.length * lineH,
+      rightW,
+      "left",
+      node.index
+    );
   }
 
   const oscY = hh - 126;
@@ -1455,63 +1591,20 @@ function renderMonumentalMaskReveal(rc: ArkPrototypeRenderContext, style: ArkArt
 // ---------------------------------------------------------------------------
 
 function renderSplitEditorialSpread(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
-  const {
-    ctx,
-    node,
-    lifecycle,
-    palette,
-    audio,
-    t60,
-    measureCache,
-    coverPlate,
-    coverArtPlateEnabled,
-  } = rc;
+  const { ctx, node, lifecycle, palette, measureCache } = rc;
   const hw = node.w * 0.5;
   const hh = node.h * 0.5;
   const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
   const splitX = -hw + node.w * 0.42;
 
-  // Left 42%: CORS-safe stylized Cover Art Plate OR bespoke Procedural Style Totem
+  // Left 42%: Style-Native Aperture Media Plate (respects W4 dual-plate crossfade & 8 craft filters)
   const plateX = -hw + 12;
   const plateY = -hh + 16;
   const plateW = splitX - plateX - 26;
   const plateH = node.h - 32;
 
-  drawCropMarks(ctx, plateX, plateY, plateW, plateH, 8, 14, hexToRgba(palette.muted, 0.65), 1.0);
-
-  if (
-    coverArtPlateEnabled !== false &&
-    coverPlate &&
-    coverPlate.width > 0 &&
-    coverPlate.height > 0
-  ) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(plateX, plateY, plateW, plateH);
-    ctx.clip();
-
-    // Aspect-fill crop cover art cleanly into the 42% editorial bleed column
-    const scale = Math.max(plateW / coverPlate.width, plateH / coverPlate.height);
-    const dw = coverPlate.width * scale;
-    const dh = coverPlate.height * scale;
-    ctx.drawImage(coverPlate, plateX + (plateW - dw) * 0.5, plateY + (plateH - dh) * 0.5, dw, dh);
-
-    // Subtle editorial bottom gradient scrim for catalog caption
-    ctx.fillStyle = hexToRgba(palette.bg, 0.55);
-    ctx.fillRect(plateX, plateY + plateH - 34, plateW, 34);
-    ctx.fillStyle = palette.ink;
-    ctx.font = buildArkFont("MONO_DATA", 11, 700);
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillText(
-      `FIG.${String(node.index + 1).padStart(2, "0")} // ${style.shortName}`,
-      plateX + 12,
-      plateY + plateH - 17
-    );
-    ctx.restore();
-  } else {
-    drawProceduralStyleTotem(ctx, plateX, plateY, plateW, plateH, style, node.seed, audio, t60);
-  }
+  drawCropMarks(ctx, plateX, plateY, plateW, plateH, 8, 14, hexToRgba(palette.muted, 0.55), 1.0);
+  drawApertureMediaPlate(rc, style, plateX, plateY, plateW, plateH);
 
   // Right 58%: Open Borderless Editorial Typography Spread
   const rightX = splitX + 18;
@@ -1632,44 +1725,59 @@ function renderTopographicInkStele(rc: ArkPrototypeRenderContext, style: ArkArtS
   ctx.lineTo(hw - 36, hh - 24);
   ctx.stroke();
 
-  // Multi-column vertical monument inscription (right-to-left classic East Asian flow)
-  const graphemes = segmentLyricFilmGraphemes(node.text.replace(/\s+/g, ""));
+  // Multi-column vertical monument inscription (CJK vertical columns; non-CJK rotated preserving spaces)
+  const isCjk = isCjkDominant(node.text);
   const heroSet = new Set(segmentLyricFilmGraphemes(hero));
-  const maxPerCol = 9;
-  const colCount = Math.max(1, Math.min(3, Math.ceil(graphemes.length / maxPerCol)));
-  const perCol = Math.max(1, Math.ceil(graphemes.length / colCount));
-  const spanH = node.h - 160;
-  const glyphSize = clamp(Math.floor((spanH / Math.max(4, perCol)) * 0.8), 32, 66);
-  const glyphStep = Math.min(glyphSize * 1.22, spanH / Math.max(1, perCol));
+  if (isCjk) {
+    const graphemes = segmentLyricFilmGraphemes(node.text.replace(/\s+/g, ""));
+    const maxPerCol = 9;
+    const colCount = Math.max(1, Math.min(3, Math.ceil(graphemes.length / maxPerCol)));
+    const perCol = Math.max(1, Math.ceil(graphemes.length / colCount));
+    const spanH = node.h - 160;
+    const glyphSize = clamp(Math.floor((spanH / Math.max(4, perCol)) * 0.8), 32, 66);
+    const glyphStep = Math.min(glyphSize * 1.22, spanH / Math.max(1, perCol));
 
-  ctx.font = buildArkFont(isCjkDominant(node.text) ? "CJK_SERIF" : "LATIN_COND", glyphSize, 900);
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
+    ctx.font = buildArkFont("CJK_SERIF", glyphSize, 900);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
 
-  const visibleCount = Math.ceil(graphemes.length * rev);
-  for (let i = 0; i < visibleCount; i += 1) {
-    const col = Math.floor(i / perCol);
-    const row = i % perCol;
-    const colItems = Math.min(perCol, graphemes.length - col * perCol);
-    const gx = ((colCount - 1) * 0.5 - col) * (glyphSize * 1.56);
-    const gy = -24 - (colItems - 1) * glyphStep * 0.5 + row * glyphStep;
-    const ch = graphemes[i]!;
-    const isHeroChar = heroSet.has(ch);
+    const visibleCount = Math.ceil(graphemes.length * rev);
+    for (let i = 0; i < visibleCount; i += 1) {
+      const col = Math.floor(i / perCol);
+      const row = i % perCol;
+      const colItems = Math.min(perCol, graphemes.length - col * perCol);
+      const gx = ((colCount - 1) * 0.5 - col) * (glyphSize * 1.56);
+      const gy = -24 - (colItems - 1) * glyphStep * 0.5 + row * glyphStep;
+      const ch = graphemes[i]!;
+      const isHeroChar = heroSet.has(ch);
 
-    if (isHeroChar) {
-      // Cinnabar / accent keyword highlight block behind key imagery characters
-      ctx.fillStyle = palette.accent;
-      ctx.fillRect(
-        gx - glyphSize * 0.54,
-        gy - glyphSize * 0.54,
-        glyphSize * 1.08,
-        glyphSize * 1.08
-      );
-      ctx.fillStyle = palette.isLight ? palette.bg : "#FAF9F6";
-    } else {
-      ctx.fillStyle = palette.ink;
+      if (isHeroChar) {
+        ctx.fillStyle = palette.accent;
+        ctx.fillRect(
+          gx - glyphSize * 0.54,
+          gy - glyphSize * 0.54,
+          glyphSize * 1.08,
+          glyphSize * 1.08
+        );
+        ctx.fillStyle = palette.isLight ? palette.bg : "#FAF9F6";
+      } else {
+        ctx.fillStyle = palette.ink;
+      }
+      ctx.fillText(ch, gx, gy);
     }
-    ctx.fillText(ch, gx, gy);
+  } else {
+    const latinText = node.text.trim();
+    const graphemes = segmentLyricFilmGraphemes(latinText);
+    const shown = graphemes.slice(0, Math.max(1, Math.ceil(graphemes.length * rev))).join("");
+    ctx.save();
+    ctx.translate(0, -16);
+    ctx.rotate(-Math.PI * 0.5);
+    ctx.font = buildArkFont(style.fontPrimaryLatin, 44, 900, style.fontItalicHero);
+    ctx.fillStyle = palette.ink;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(shown, 0, 0, node.h - 150);
+    ctx.restore();
   }
 
   // 12fps Living Square Seal Stamp (slight organic press micro-shift)
@@ -1759,10 +1867,20 @@ function renderKineticTrackingRing(rc: ArkPrototypeRenderContext, style: ArkArtS
   ctx.stroke();
   ctx.restore();
 
-  // Elastic letter-spacing tightening giant display text
+  // Elastic letter-spacing tightening giant display text (wraps cleanly to 2 rows for long English lines, zero 22-char truncation!)
   const graphemes = segmentLyricFilmGraphemes(node.text.trim());
   const cjk = isCjkDominant(node.text);
-  const fontSize = clamp(Math.floor((node.w - 140) / Math.max(6, graphemes.length * 0.85)), 40, 84);
+  const rowCount = graphemes.length > 22 ? 2 : 1;
+  const splitIdx = rowCount === 2 ? Math.ceil(graphemes.length * 0.5) : graphemes.length;
+  const rows: readonly (readonly string[])[] =
+    rowCount === 2 ? [graphemes.slice(0, splitIdx), graphemes.slice(splitIdx)] : [graphemes];
+  const longestRow = Math.max(...rows.map((r) => r.length), 6);
+
+  const fontSize = clamp(
+    Math.floor((node.w - 140) / (longestRow * (cjk ? 0.92 : 0.72))),
+    rowCount === 2 ? 32 : 40,
+    rowCount === 2 ? 62 : 84
+  );
   const font = buildArkFont(
     cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
     fontSize,
@@ -1770,7 +1888,7 @@ function renderKineticTrackingRing(rc: ArkPrototypeRenderContext, style: ArkArtS
     !cjk && style.fontItalicHero
   );
 
-  // Tracking smoothly tightens from wide (28u) -> crisp editorial (3u)
+  // Tracking smoothly tightens from wide (26u) -> crisp editorial (2u)
   const snapP = 1 - Math.pow(1 - smoothstep(0, 0.78, rev), 3);
   const extraTrack = reducedMotion ? 2 : lerp(26, 2, snapP) + audio.snarePulse * 4;
 
@@ -1778,20 +1896,23 @@ function renderKineticTrackingRing(rc: ArkPrototypeRenderContext, style: ArkArtS
   ctx.font = font;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-
-  const displayChars = graphemes.slice(0, 22);
-  const charStep = Math.min(
-    fontSize * (cjk ? 1.02 : 0.68) + extraTrack,
-    (node.w - 80) / Math.max(1, displayChars.length)
-  );
-  const totalW = (displayChars.length - 1) * charStep;
-  const startX = -totalW * 0.5;
   const heroSet = new Set(segmentLyricFilmGraphemes(getHeroWord(node)));
+  const rowH = fontSize * 1.18;
 
-  displayChars.forEach((ch, idx) => {
-    const cx = startX + idx * charStep;
-    ctx.fillStyle = heroSet.has(ch) ? palette.accent : palette.ink;
-    ctx.fillText(ch, cx, -12);
+  rows.forEach((displayChars, rIdx) => {
+    const rowY = (rIdx - (rows.length - 1) * 0.5) * rowH - 12;
+    const charStep = Math.min(
+      fontSize * (cjk ? 1.02 : 0.68) + extraTrack,
+      (node.w - 80) / Math.max(1, displayChars.length)
+    );
+    const totalW = (displayChars.length - 1) * charStep;
+    const startX = -totalW * 0.5;
+
+    displayChars.forEach((ch, idx) => {
+      const cx = startX + idx * charStep;
+      ctx.fillStyle = heroSet.has(ch) ? palette.accent : palette.ink;
+      ctx.fillText(ch, cx, rowY);
+    });
   });
   ctx.restore();
 

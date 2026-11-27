@@ -323,6 +323,11 @@ function normalizeVisualizerEffect(input: string): string {
     trimmed.includes("叙拉古") ||
     trimmed.includes("怀黍离") ||
     trimmed.includes("大炎") ||
+    trimmed.includes("拉特兰") ||
+    trimmed.includes("圣堂") ||
+    trimmed.includes("阿戈尔") ||
+    trimmed.includes("深海") ||
+    trimmed.includes("愚人号") ||
     trimmed.includes("多幕导演") ||
     trimmed.includes("无限画布") ||
     trimmed.includes("拉镜")

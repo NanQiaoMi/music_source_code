@@ -38,17 +38,28 @@ import {
 } from "./arknightsCamera";
 import { ArknightsCoverPlateCache, resolveCoverSourceUrl } from "./arknightsCoverPlate";
 import {
-  drawAdaptiveBlueprintGrid,
   drawOriginiumRhombus,
   drawRegistrationCross,
-  drawStyleFarArchitecture,
   drawStyledTrace,
   projectPinholePlane,
   strokeW1LaserSeam,
   strokeW2ShutterEdges,
+  strokeW5IrisRing,
+  strokeW6RedactionSeam,
+  strokeW7VenetianEdges,
+  strokeW8ScrollRule,
   traceW1RhombusAperturePath,
   traceW2DiagonalCurtainPath,
+  traceW5IrisAperturePath,
+  traceW6ArchiveSlidePath,
+  traceW7VenetianBladesPath,
+  traceW8ScrollUnrollPath,
 } from "./arknightsGraphics";
+import {
+  renderCameraAnchoredFarPlane,
+  renderStyleForegroundPlane,
+  renderStyleMidPlane,
+} from "./arknightsStyleArtwork";
 import {
   applyArknightsPostFx,
   createArkPostFxBuffers,
@@ -70,18 +81,17 @@ import {
   type ArkStyleTransitionKind,
 } from "./arknightsStyleDirector";
 import {
+  ARK_ART_STYLES,
   ARK_GRID,
   ARK_STYLE_MODE_NAMES,
   ARK_THEME_NAMES,
-  ARK_TYPE_SCALE,
   type ArkArtStyleSpec,
-  buildArkFont,
   clamp,
   getArkFontEpoch,
-  hash2D,
   hashString,
   hexToRgba,
   quantizeStepTime,
+  smoothstep,
 } from "./arknightsTheme";
 
 export { ARK_STYLE_MODE_NAMES, ARK_THEME_NAMES };
@@ -115,6 +125,7 @@ interface ArknightsRuntimeState {
   postFxBuffers: ArkPostFxBuffers;
   measureCache: ArkTextMeasureCache;
   coverPlates: ArknightsCoverPlateCache;
+  typeMaskCanvas: HTMLCanvasElement | null;
   songIdentity: string | null;
   songKey: string | null;
   plan: ArkWorldPlan | null;
@@ -157,11 +168,11 @@ function resolveSettings(params: EffectContext["params"]): ArknightsCanvasSettin
   const rawStyleMode = src?.styleMode;
   const styleMode =
     rawStyleMode !== undefined && Number.isFinite(Number(rawStyleMode))
-      ? clamp(Math.round(Number(rawStyleMode)), 0, 6)
+      ? clamp(Math.round(Number(rawStyleMode)), 0, ARK_ART_STYLES.length)
       : undefined;
 
   return {
-    colorScheme: readNum(src, "colorScheme", 0, 0, 5),
+    colorScheme: readNum(src, "colorScheme", 0, 0, ARK_ART_STYLES.length - 1),
     styleMode,
     lyricFillMode: Math.round(readNum(src, "lyricFillMode", 0, 0, 2)),
     letterbox: readNum(src, "letterbox", 0.65, 0.0, 1.0),
@@ -179,12 +190,21 @@ function resolveSettings(params: EffectContext["params"]): ArknightsCanvasSettin
 function getRuntimeState(ctx: CanvasRenderingContext2D): ArknightsRuntimeState {
   const existing = runtimeCache.get(ctx);
   if (existing) return existing;
+  let typeMaskCanvas: HTMLCanvasElement | null = null;
+  if (typeof document !== "undefined") {
+    try {
+      typeMaskCanvas = document.createElement("canvas");
+    } catch {
+      typeMaskCanvas = null;
+    }
+  }
   const created: ArknightsRuntimeState = {
     clock: createLyricPlaybackClock(),
     audio: new ArkAudioTelemetry(),
     postFxBuffers: createArkPostFxBuffers(),
     measureCache: createArkTextMeasureCache(getArkFontEpoch()),
     coverPlates: new ArknightsCoverPlateCache(),
+    typeMaskCanvas,
     songIdentity: null,
     songKey: null,
     plan: null,
@@ -250,49 +270,8 @@ function applyPlaneTransform(
 }
 
 // ---------------------------------------------------------------------------
-// Depth Plane & Full-Style Scene Renderers (Reusable for Dual-Clip W1/W2 Cuts!)
+// Depth Plane & Full-Style Scene Renderers (Reusable for Dual-Clip W1/W2/W5–W8 Cuts!)
 // ---------------------------------------------------------------------------
-
-function renderMidPlane(
-  ctx: CanvasRenderingContext2D,
-  plan: ArkWorldPlan,
-  cam: ArkCameraState,
-  effectiveScale: number,
-  width: number,
-  height: number,
-  style: ArkArtStyleSpec,
-  blueprintDensity: number,
-  clipAlpha: number
-): void {
-  ctx.save();
-  ctx.globalAlpha = clipAlpha;
-
-  drawAdaptiveBlueprintGrid(
-    ctx,
-    cam.x,
-    cam.y,
-    effectiveScale,
-    width,
-    height,
-    style,
-    blueprintDensity * (style.hudMode === "editorial" ? 0.72 : 1.0)
-  );
-
-  // Giant T0 architectural sector watermarks anchored in the mid-ground
-  ctx.font = buildArkFont("LATIN_COND", ARK_TYPE_SCALE.T0, 800, style.fontItalicHero);
-  ctx.textAlign = "left";
-  ctx.textBaseline = "top";
-  for (const wm of plan.watermarks) {
-    ctx.fillStyle = hexToRgba(style.ink, style.isLight ? 0.055 : 0.04);
-    ctx.fillText(wm.text, wm.x, wm.y);
-    ctx.fillStyle = hexToRgba(style.muted, style.isLight ? 0.2 : 0.14);
-    ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T4, 600);
-    ctx.fillText(wm.subtext, wm.x + 8, wm.y + ARK_TYPE_SCALE.T0 * 0.94);
-    ctx.font = buildArkFont("LATIN_COND", ARK_TYPE_SCALE.T0, 800, style.fontItalicHero);
-  }
-
-  ctx.restore();
-}
 
 function renderMacroPosterSkeleton(
   ctx: CanvasRenderingContext2D,
@@ -344,43 +323,6 @@ function renderMacroPosterSkeleton(
   ctx.restore();
 }
 
-function renderForegroundPlane(
-  ctx: CanvasRenderingContext2D,
-  cam: ArkCameraState,
-  style: ArkArtStyleSpec,
-  t60: number,
-  clipAlpha: number,
-  reducedMotion: boolean
-): void {
-  if (reducedMotion || clipAlpha <= 0.02) return;
-  ctx.save();
-  ctx.globalAlpha = clipAlpha * 0.38;
-
-  const cell = 640;
-  const cxIdx = Math.floor(cam.x / cell);
-  const cyIdx = Math.floor(cam.y / cell);
-
-  for (let gx = cxIdx - 2; gx <= cxIdx + 2; gx += 1) {
-    for (let gy = cyIdx - 2; gy <= cyIdx + 2; gy += 1) {
-      const h1 = hash2D(gx * 73 + 11, gy * 139 + 7);
-      const h2 = hash2D(gx * 41 + 29, gy * 89 + 53);
-      const px = gx * cell + h1 * cell + Math.sin(t60 * 0.45 + gx) * 18;
-      const py = gy * cell + h2 * cell + Math.cos(t60 * 0.38 + gy) * 18;
-
-      if (h1 > 0.62) {
-        drawOriginiumRhombus(ctx, px, py, 8 + h2 * 14, {
-          stroke: h2 > 0.5 ? style.accent : style.muted,
-          lineWidth: 1.2,
-        });
-      } else {
-        drawRegistrationCross(ctx, px, py, 9, 3, style.muted, 1.1);
-      }
-    }
-  }
-
-  ctx.restore();
-}
-
 interface WorldSceneRenderParams {
   ctx: CanvasRenderingContext2D;
   width: number;
@@ -399,6 +341,9 @@ interface WorldSceneRenderParams {
   measureCache: ArkTextMeasureCache;
   allowedPolarityNodeIndices: Set<number>;
   coverPlate: HTMLCanvasElement | null;
+  secondaryCoverPlate?: HTMLCanvasElement | null;
+  coverCrossfadeAlpha?: number;
+  typeMaskCanvas: HTMLCanvasElement | null;
   skipBackgroundFill?: boolean;
 }
 
@@ -421,6 +366,9 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
     measureCache,
     allowedPolarityNodeIndices,
     coverPlate,
+    secondaryCoverPlate,
+    coverCrossfadeAlpha,
+    typeMaskCanvas,
   } = p;
 
   if (!p.skipBackgroundFill) {
@@ -432,15 +380,15 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
     ctx.restore();
   }
 
-  // Plane 0: Far Style-Specific Architectural Space (z = +1100 * depthStrength)
+  // Plane 0: Camera-Anchored Far Architectural Space (z = +1100 * depthStrength)
   const farProj = projectPinholePlane(cam.zoom, 1100 * depthStrength);
   if (farProj) {
     ctx.save();
     applyPlaneTransform(ctx, width, height, worldBaseScale, cam, farProj.scale, 0.25);
-    drawStyleFarArchitecture(
+    renderCameraAnchoredFarPlane(
       ctx,
+      cam,
       style,
-      plan.bounds,
       plan.chorusHub,
       t60,
       audioFrame.subBass,
@@ -450,7 +398,7 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
     ctx.restore();
   }
 
-  // Plane 1: Midground Blueprint Grid & T0 Sector Watermarks (z = +420 * depthStrength)
+  // Plane 1: 8-Medium Differentiated Midground Grid / Watermarks (z = +420 * depthStrength)
   const midProj = projectPinholePlane(cam.zoom, 420 * depthStrength);
   if (midProj) {
     ctx.save();
@@ -463,21 +411,21 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
       midProj.scale,
       0.55
     );
-    renderMidPlane(
+    renderStyleMidPlane(
       ctx,
-      plan,
       cam,
       midEffScale,
       width,
       height,
       style,
+      plan.watermarks,
       settings.blueprintDensity,
       midProj.clipAlpha
     );
     ctx.restore();
   }
 
-  // Plane 2: Main Infinite Poster Plane (z = 0 — traces + all 13 visible prototypes)
+  // Plane 2: Main Infinite Poster Plane (z = 0 — traces + all 21 visible prototypes)
   const mainProj = projectPinholePlane(cam.zoom, 0);
   if (mainProj) {
     ctx.save();
@@ -519,7 +467,10 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
         reducedMotion,
         polarityFlashAllowed: false,
         coverPlate,
+        secondaryCoverPlate,
+        coverCrossfadeAlpha,
         coverArtPlateEnabled: coverEnabled,
+        typeMaskCanvas,
       });
     }
 
@@ -548,20 +499,23 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
         reducedMotion,
         polarityFlashAllowed,
         coverPlate,
+        secondaryCoverPlate,
+        coverCrossfadeAlpha,
         coverArtPlateEnabled: coverEnabled,
+        typeMaskCanvas,
       });
     }
 
     ctx.restore();
   }
 
-  // Plane 3: Foreground Parallax Slices (z = -240 * depthStrength)
+  // Plane 3: 8-Medium Foreground Parallax Slices (z = -240 * depthStrength)
   if (depthStrength > 0.05) {
     const fgProj = projectPinholePlane(cam.zoom, -240 * depthStrength);
     if (fgProj) {
       ctx.save();
       applyPlaneTransform(ctx, width, height, worldBaseScale, cam, fgProj.scale, 1.25);
-      renderForegroundPlane(ctx, cam, style, t60, fgProj.clipAlpha, reducedMotion);
+      renderStyleForegroundPlane(ctx, cam, style, t60, fgProj.clipAlpha, reducedMotion);
       ctx.restore();
     }
   }
@@ -746,21 +700,26 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
     plan.duration
   );
 
-  // Evaluate active art style & real-time cut state (W1 / W2 / W3 / W4)
+  // Evaluate active art style synced with `cameraEvalTime` (eliminates 0.24s pre-cut cross-style flicker!)
   const styleFrame = evaluateStyleTransition(
     plan.styleSchedule,
-    lyricMusicTime,
+    cameraEvalTime,
     reducedMotion,
     state.refillCut
   );
   state.lastActiveStyleId = styleFrame.toStyle.id;
 
-  // FIRST OPERATION: Opaque full-screen background fill completely overriding VisualizationView L502's 0.15 black smear!
-  const firstFillStyle =
+  const isDualClipCut =
     styleFrame.isTransitioning &&
-    (styleFrame.transitionKind === "W1" || styleFrame.transitionKind === "W2")
-      ? styleFrame.fromStyle.bg
-      : styleFrame.effectivePalette.bg;
+    (styleFrame.transitionKind === "W1" ||
+      styleFrame.transitionKind === "W2" ||
+      styleFrame.transitionKind === "W5" ||
+      styleFrame.transitionKind === "W6" ||
+      styleFrame.transitionKind === "W7" ||
+      styleFrame.transitionKind === "W8");
+
+  // FIRST OPERATION: Opaque full-screen background fill completely overriding VisualizationView L502's 0.15 black smear!
+  const firstFillStyle = isDualClipCut ? styleFrame.fromStyle.bg : styleFrame.effectivePalette.bg;
   ctx.save();
   ctx.globalCompositeOperation = "source-over";
   ctx.globalAlpha = 1;
@@ -809,78 +768,119 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
     reducedMotion,
     measureCache: state.measureCache,
     allowedPolarityNodeIndices: state.allowedPolarityNodeIndices,
+    typeMaskCanvas: state.typeMaskCanvas,
   };
 
   // -------------------------------------------------------------------------
-  // Real-Time 60fps Native-DPR World Rendering + Dual-Clip Style Transitions
+  // Real-Time 60fps Native-DPR World Rendering + 6 Signature Dual-Clip Style Cuts
   // -------------------------------------------------------------------------
-  if (styleFrame.isTransitioning && styleFrame.transitionKind === "W1") {
-    // W1: Originium Rhombus Aperture Expand (Outer evenodd = old style, Inner = new style + 3px laser seam)
+  if (isDualClipCut) {
     const fromCover = state.coverPlates.getStylizedPlate(coverSourceUrl, styleFrame.fromStyle);
     const toCover = state.coverPlates.getStylizedPlate(coverSourceUrl, styleFrame.toStyle);
+    const kind = styleFrame.transitionKind;
+    const p = styleFrame.transitionProgress;
 
-    ctx.save();
-    traceW1RhombusAperturePath(ctx, width, height, styleFrame.transitionProgress, true);
-    ctx.clip("evenodd");
-    renderWorldSceneForStyle({
-      ...baseRenderParams,
-      style: styleFrame.fromStyle,
-      coverPlate: fromCover,
-      skipBackgroundFill: true,
-    });
-    ctx.restore();
+    if (kind === "W1" || kind === "W5" || kind === "W6" || kind === "W8") {
+      // Even-odd outer clip (old style) + inner clip (new style) + signature laser/scroll seam
+      ctx.save();
+      if (kind === "W1") traceW1RhombusAperturePath(ctx, width, height, p, true);
+      else if (kind === "W5") traceW5IrisAperturePath(ctx, width, height, p, true);
+      else if (kind === "W6") traceW6ArchiveSlidePath(ctx, width, height, p, true);
+      else traceW8ScrollUnrollPath(ctx, width, height, p, true);
+      ctx.clip("evenodd");
+      renderWorldSceneForStyle({
+        ...baseRenderParams,
+        style: styleFrame.fromStyle,
+        coverPlate: fromCover,
+        skipBackgroundFill: true,
+      });
+      ctx.restore();
 
-    ctx.save();
-    traceW1RhombusAperturePath(ctx, width, height, styleFrame.transitionProgress, false);
-    ctx.clip();
-    renderWorldSceneForStyle({
-      ...baseRenderParams,
-      style: styleFrame.toStyle,
-      coverPlate: toCover,
-      skipBackgroundFill: false,
-    });
-    ctx.restore();
+      ctx.save();
+      if (kind === "W1") traceW1RhombusAperturePath(ctx, width, height, p, false);
+      else if (kind === "W5") traceW5IrisAperturePath(ctx, width, height, p, false);
+      else if (kind === "W6") traceW6ArchiveSlidePath(ctx, width, height, p, false);
+      else traceW8ScrollUnrollPath(ctx, width, height, p, false);
+      ctx.clip();
+      renderWorldSceneForStyle({
+        ...baseRenderParams,
+        style: styleFrame.toStyle,
+        coverPlate: toCover,
+        skipBackgroundFill: false,
+      });
+      ctx.restore();
 
-    strokeW1LaserSeam(
-      ctx,
-      width,
-      height,
-      styleFrame.transitionProgress,
-      styleFrame.toStyle.accent,
-      styleFrame.toStyle.ink
-    );
-  } else if (styleFrame.isTransitioning && styleFrame.transitionKind === "W2") {
-    // W2: 45° Industrial Diagonal Shutter Curtain (4 staggered diagonal strips, native DPR dual-clip)
+      if (kind === "W1") {
+        strokeW1LaserSeam(ctx, width, height, p, styleFrame.toStyle.accent, styleFrame.toStyle.ink);
+      } else if (kind === "W5") {
+        strokeW5IrisRing(
+          ctx,
+          width,
+          height,
+          p,
+          styleFrame.toStyle.accent,
+          styleFrame.toStyle.accent2
+        );
+      } else if (kind === "W6") {
+        strokeW6RedactionSeam(
+          ctx,
+          width,
+          height,
+          p,
+          styleFrame.toStyle.ink,
+          styleFrame.toStyle.accent
+        );
+      } else {
+        strokeW8ScrollRule(
+          ctx,
+          width,
+          height,
+          p,
+          styleFrame.toStyle.accent,
+          styleFrame.toStyle.accent2
+        );
+      }
+    } else {
+      // Shutter curtains (W2 4-blade industrial diagonal / W7 8-blade Venetian cinema shutter)
+      renderWorldSceneForStyle({
+        ...baseRenderParams,
+        style: styleFrame.fromStyle,
+        coverPlate: fromCover,
+        skipBackgroundFill: true,
+      });
+
+      ctx.save();
+      if (kind === "W2") traceW2DiagonalCurtainPath(ctx, width, height, p);
+      else traceW7VenetianBladesPath(ctx, width, height, p);
+      ctx.clip();
+      renderWorldSceneForStyle({
+        ...baseRenderParams,
+        style: styleFrame.toStyle,
+        coverPlate: toCover,
+        skipBackgroundFill: false,
+      });
+      ctx.restore();
+
+      if (kind === "W2") {
+        strokeW2ShutterEdges(ctx, width, height, p, styleFrame.toStyle.accent);
+      } else {
+        strokeW7VenetianEdges(ctx, width, height, p, styleFrame.toStyle.accent);
+      }
+    }
+  } else if (styleFrame.isTransitioning && styleFrame.transitionKind === "W4") {
+    // W4 same-polarity continuous morph: crossfade both stylized cover plates smoothly!
     const fromCover = state.coverPlates.getStylizedPlate(coverSourceUrl, styleFrame.fromStyle);
     const toCover = state.coverPlates.getStylizedPlate(coverSourceUrl, styleFrame.toStyle);
-
     renderWorldSceneForStyle({
       ...baseRenderParams,
-      style: styleFrame.fromStyle,
-      coverPlate: fromCover,
+      style: styleFrame.effectiveStyle,
+      coverPlate: fromCover ?? toCover,
+      secondaryCoverPlate: fromCover && toCover ? toCover : null,
+      coverCrossfadeAlpha: smoothstep(0, 1, styleFrame.transitionProgress),
       skipBackgroundFill: true,
     });
-
-    ctx.save();
-    traceW2DiagonalCurtainPath(ctx, width, height, styleFrame.transitionProgress);
-    ctx.clip();
-    renderWorldSceneForStyle({
-      ...baseRenderParams,
-      style: styleFrame.toStyle,
-      coverPlate: toCover,
-      skipBackgroundFill: false,
-    });
-    ctx.restore();
-
-    strokeW2ShutterEdges(
-      ctx,
-      width,
-      height,
-      styleFrame.transitionProgress,
-      styleFrame.toStyle.accent
-    );
   } else {
-    // Settled, W3 flash-cut, or W4 same-polarity continuous color morph
+    // Settled or W3 flash-cut
     const activeCover = state.coverPlates.getStylizedPlate(
       coverSourceUrl,
       styleFrame.effectiveStyle
