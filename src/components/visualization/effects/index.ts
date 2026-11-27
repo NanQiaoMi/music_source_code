@@ -14,3 +14,8 @@ export * from "./orientalLandscape";
 export * from "./cinematicOrientalInk";
 export * from "./cinematicLyricDrift";
 export * from "./animeHandwrittenMV";
+export * from "./kiroSignalMotion";
+export * from "./kiroCosmicVoyage";
+export * from "./kiroSunnyCollage";
+export * from "./kiroHoloLyricMV";
+export * from "./kiroChromeTribal";
