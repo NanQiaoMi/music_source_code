@@ -15,9 +15,10 @@ import {
   drawMarkSeal,
   drawRosette,
   drawRoundedRect,
+  drawSpiroRig,
   drawTicks,
   drawWord,
-  ensureOffscreen,
+  ensureHiDpiOffscreen,
   fontCJK,
   fontDisplay,
   fontMono,
@@ -60,9 +61,15 @@ export const HOLO_SCENE_NAMES = [
   "07 罗盘四维 4D TESSERACT",
   "08 无限双纽 INFINITY ∞",
   "09 双轨心电 PULSE SYNC",
-  "10 梦境隧道 TUNNEL",
-  "11 全息提琴 CELLO",
-  "12 繁花螺旋 FLOWERS",
+  "10 流光梦隧 FLOW & TUNNEL",
+  "11 千层口袋 LAYERS POCKET",
+  "12 第一笔善后 START & SORT",
+  "13 封锁退路 SEALED EXIT",
+  "14 全息提琴 CELLO",
+  "15 催眠爱神 CUPID REPEL",
+  "16 牵手跃障 HANDS & SKIP",
+  "17 永不凋落 FLOWERS",
+  "18 拉勾奔赴 PROMISE REAL",
 ] as const;
 
 interface HoloPalette {
@@ -379,10 +386,20 @@ function drawGlowStroke(
   blur = 12,
   a = 0.8
 ): void {
+  // Fast 3-pass concentric alpha glow (avoids software shadowBlur stalls on high-DPI canvases)
+  const spread = Math.max(1.5, blur * 0.25);
   ctx.save();
   ctx.strokeStyle = col;
-  ctx.shadowColor = col;
-  ctx.shadowBlur = blur;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.globalAlpha = a * 0.16;
+  ctx.lineWidth = lw + spread * 2.4;
+  fn();
+  ctx.stroke();
+  ctx.globalAlpha = a * 0.34;
+  ctx.lineWidth = lw + spread;
+  fn();
+  ctx.stroke();
   ctx.globalAlpha = a;
   ctx.lineWidth = lw;
   fn();
@@ -537,7 +554,7 @@ const FLOWER_GARDEN: [number, number, number, number, number, number, number][] 
   [0.66, 0.68, 12, 5, 7, 110, 2],
 ];
 
-// ---------- 12 Holographic MV Scenes ----------
+// ---------- 18 Holographic MV Scenes ----------
 
 function renderHoloScene(
   ctx: CanvasRenderingContext2D,
@@ -759,12 +776,17 @@ function renderHoloScene(
         const side = i % 2;
         const y0 = H + 70 - ((i * 110 + lt * spd + hash(i) * 55) % (H + 340));
         const bSc = lerp(0.55, 1.08, clamp(y0 / H)) * sc;
-        const bw = (150 + hash(i * 3) * 180) * bSc;
-        const bh = 56 * bSc;
-        const xx = side
-          ? W / 2 + 50 * sc + hash(i * 5) * 320 * sc
-          : W / 2 - 50 * sc - bw - hash(i * 5) * 320 * sc;
+        const txt = CHAT_WORDS[i % CHAT_WORDS.length];
         ctx.save();
+        ctx.font = fontCJK(500, 21 * bSc);
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        const tw = ctx.measureText(txt).width;
+        const bw = Math.max((150 + hash(i * 3) * 180) * bSc, tw + 44 * bSc);
+        const bh = 54 * bSc;
+        const xx = side
+          ? W / 2 + 54 * sc + hash(i * 5) * 300 * sc
+          : W / 2 - 54 * sc - bw - hash(i * 5) * 300 * sc;
         ctx.globalAlpha = clamp(y0 / 260) * clamp((H - y0 + 260) / 360) * 0.88;
         drawRoundedRect(ctx, xx, y0, bw, bh, bh / 2);
         if (side) {
@@ -775,9 +797,8 @@ function renderHoloScene(
           ctx.lineWidth = 1.5;
           ctx.stroke();
         }
-        ctx.font = fontCJK(500, 21 * bSc);
         ctx.fillStyle = pal.white;
-        ctx.fillText(CHAT_WORDS[i % CHAT_WORDS.length], xx + 20 * bSc, y0 + bh * 0.64);
+        ctx.fillText(txt, xx + 22 * bSc, y0 + bh * 0.52);
         ctx.restore();
       }
       const n = Math.floor(lerp(0, 999, oC(u)));
@@ -1268,67 +1289,392 @@ function renderHoloScene(
     }
 
     case 9: {
-      // 10. Dream's End Ring Tunnel with Circular Text + Inward Particles
+      // 10. mFlow: Part 1 giant holographic「流」dissolving into particle river -> Part 2 Dream's End Ring Tunnel
       drawSoftBg(ctx, W, H, "#070818", "#020309");
-      const f = 800 * sc;
-      const R = 540;
-      const N = 12;
-      const sp = 290;
-      const travel = t * (950 + audio.bass * 400);
-      drawVignetteGlow(ctx, W, H, W / 2, H / 2, 340 * sc, "255,255,255", 0.16 * glowMul);
-
-      const rings = Array.from({ length: N }, (_, i) => ({
-        i,
-        z: ((((i * sp - travel) % (N * sp)) + N * sp) % (N * sp)) + 90,
-      })).sort((a, b) => b.z - a.z);
-
-      const cols = [pal.cy, pal.vi, pal.pk];
-      const ringTxt = `${title} · DREAM’S END · `;
-      for (const { i, z } of rings) {
-        const r = (f * R) / z;
-        if (r > Math.max(W, H) * 0.95) continue;
-        const a =
-          clamp((N * sp - z) / (N * sp * 0.6)) * clamp((Math.max(W, H) * 0.95 - r) / (320 * sc));
-        const col = cols[i % 3];
-        ctx.strokeStyle = col;
-        ctx.globalAlpha = a;
-        ctx.lineWidth = Math.max(1, (f * 3) / z);
-        ctx.beginPath();
-        ctx.arc(W / 2, H / 2, r, 0, Math.PI * 2);
-        ctx.stroke();
-        const fs = (f * 30) / z;
-        if (fs > 7 && r > 45 * sc) {
-          drawCircularText(
-            ctx,
-            ringTxt,
-            W / 2,
-            H / 2,
-            r * 0.88,
-            (i % 2 ? 1 : -1) * t * 0.6 + i,
-            fontCJK(500, fs),
-            col,
-            a * 0.88
-          );
+      if (u < 0.36) {
+        const dis = pr(u, 0.14, 0.36);
+        if (dis < 1) {
+          drawHoloText(ctx, "流", W / 2, H / 2, fontCJK(900, 380 * sc), 380 * sc, t, pal, {
+            alpha: (1 - dis) * oE(pr(u, 0, 0.1)),
+            scale: 1 + 0.08 * u,
+            glow: 0.7 * glowMul,
+          });
         }
+        if (dis > 0) {
+          for (let i = 0; i < 240; i++) {
+            const h1 = hash(i * 1.7);
+            const h2 = hash(i * 3.1 + 7);
+            const h3 = hash(i * 5.3 + 19);
+            const qx = W / 2 + (h1 - 0.5) * 320 * sc;
+            const qy = H / 2 + (h2 - 0.5) * 320 * sc;
+            const l = Math.max(0, dis * 1.35 - h3 * 0.4);
+            const px = qx + l * l * 920 * sc * (0.6 + h3) + Math.sin(qy * 0.02 + t * 4) * 20 * l;
+            const py = qy + Math.sin(qx * 0.01 + t * 3) * 42 * l;
+            ctx.fillStyle = i % 3 ? pal.cy : pal.pk;
+            ctx.globalAlpha = 0.85 * (1 - clamp(l * 0.85));
+            ctx.fillRect(px, py, 3 * sc, 3 * sc);
+          }
+          ctx.globalAlpha = 1;
+        }
+      } else {
+        const lt2 = (u - 0.36) * dur;
+        const f = 800 * sc;
+        const R = 540;
+        const N = 12;
+        const sp = 290;
+        const travel = lt2 * (980 + audio.bass * 420);
+        drawVignetteGlow(
+          ctx,
+          W,
+          H,
+          W / 2,
+          H / 2,
+          (320 + lt2 * 90) * sc,
+          "255,255,255",
+          0.16 * glowMul
+        );
+
+        const rings = Array.from({ length: N }, (_, i) => ({
+          i,
+          z: ((((i * sp - travel) % (N * sp)) + N * sp) % (N * sp)) + 90,
+        })).sort((a, b) => b.z - a.z);
+
+        const cols = [pal.cy, pal.vi, pal.pk];
+        const ringTxt = `${title} · DREAM’S END · `;
+        for (const { i, z } of rings) {
+          const r = (f * R) / z;
+          if (r > Math.max(W, H) * 0.95) continue;
+          const a =
+            clamp((N * sp - z) / (N * sp * 0.6)) * clamp((Math.max(W, H) * 0.95 - r) / (320 * sc));
+          const col = cols[i % 3];
+          ctx.strokeStyle = col;
+          ctx.globalAlpha = a;
+          ctx.lineWidth = Math.max(1, (f * 3) / z);
+          ctx.beginPath();
+          ctx.arc(W / 2, H / 2, r, 0, Math.PI * 2);
+          ctx.stroke();
+          const fs = (f * 30) / z;
+          if (fs > 7 && r > 45 * sc) {
+            drawCircularText(
+              ctx,
+              ringTxt,
+              W / 2,
+              H / 2,
+              r * 0.88,
+              (i % 2 ? 1 : -1) * lt2 * 0.6 + i,
+              fontCJK(500, fs),
+              col,
+              a * 0.88
+            );
+          }
+        }
+        ctx.globalAlpha = 1;
+        for (let i = 0; i < 200; i++) {
+          const a = hash(i) * Math.PI * 2;
+          const ph = (hash(i * 3) + lt2 * 0.55) % 1;
+          const r = 820 * sc * Math.pow(1 - ph, 2);
+          ctx.fillStyle = [pal.cy, pal.pk, pal.white][i % 3];
+          ctx.globalAlpha = ph;
+          ctx.fillRect(W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r * 0.7, 2.8, 2.8);
+        }
+        ctx.globalAlpha = 1;
       }
-      ctx.globalAlpha = 1;
-      for (let i = 0; i < 200; i++) {
-        const a = hash(i) * Math.PI * 2;
-        const ph = (hash(i * 3) + t * 0.55) % 1;
-        const r = 820 * sc * Math.pow(1 - ph, 2);
-        ctx.fillStyle = [pal.cy, pal.pk, pal.white][i % 3];
-        ctx.globalAlpha = ph;
-        ctx.fillRect(W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r * 0.7, 2.8, 2.8);
-      }
-      ctx.globalAlpha = 1;
       break;
     }
 
     case 10: {
-      // 11. Holographic Acoustic Cello with 4 Live RMS-Vibrating Strings
+      // 11. mLayers: Stacked 3D Memory Layer Cards Collecting into Neon Pocket (千层口袋)
+      drawSoftBg(ctx, W, H, "#080716", "#020309");
+      drawDust(ctx, W, H, t, 60, pal.lav, 21, 0.35);
+      const into = u >= 0.52;
+      if (into) {
+        const pu = oE(pr(u, 0.52, 0.64));
+        ctx.save();
+        ctx.globalAlpha = pu;
+        ctx.strokeStyle = pal.cy;
+        ctx.lineWidth = 2.6;
+        drawRoundedRect(ctx, W / 2 - 220 * sc, H * 0.6, 440 * sc, 195 * sc, 34 * sc);
+        ctx.stroke();
+        ctx.setLineDash([8 * sc, 8 * sc]);
+        drawRoundedRect(ctx, W / 2 - 202 * sc, H * 0.62, 404 * sc, 160 * sc, 26 * sc);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(W / 2 - 220 * sc, H * 0.64);
+        ctx.quadraticCurveTo(W / 2, H * 0.71, W / 2 + 220 * sc, H * 0.64);
+        ctx.stroke();
+        ctx.restore();
+        drawDecodeLabel(
+          ctx,
+          "POCKET  ::  COLLECTED",
+          W / 2,
+          H * 0.6 - 16 * sc,
+          pu,
+          t,
+          pal.cy,
+          14 * sc,
+          "center"
+        );
+      }
+
+      const N = 6;
+      const layerNum = Math.floor(lerp(1, 1000, oC(pr(u, 0, 0.52))));
+      for (let k = N - 1; k >= 0; k--) {
+        const z = k * 125 - ((lt * 70) % 125);
+        const s = 880 / (880 + z);
+        const cw = 460 * sc * s;
+        const ch = 258 * sc * s;
+        let cxp = W / 2 + 100 * sc + k * 58 * sc * s;
+        let cyp = H * 0.4 - k * 34 * sc * s;
+        let sc2 = 1;
+        let a = clamp(1 - k * 0.13);
+        if (into) {
+          const ku = ioC(pr(u, 0.52 + (N - 1 - k) * 0.06, 0.68 + (N - 1 - k) * 0.06));
+          cxp = lerp(cxp, W / 2, ku);
+          cyp = lerp(cyp, H * 0.72, ku);
+          sc2 = lerp(1, 0.26, ku);
+          a *= 1 - ku * 0.88;
+        }
+        if (a <= 0.02) continue;
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.translate(cxp, cyp);
+        ctx.scale(sc2, sc2);
+        ctx.rotate(-0.06);
+        ctx.fillStyle = k === 0 ? `rgba(${pal.cyRgb},0.14)` : `rgba(${pal.viRgb},0.12)`;
+        ctx.fillRect(-cw / 2, -ch / 2, cw, ch);
+        ctx.strokeStyle = k === 0 ? pal.cy : pal.lav;
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(-cw / 2, -ch / 2, cw, ch);
+        // Inner stylized memory waveform / rings
+        ctx.strokeStyle = k % 2 ? pal.pk : pal.cy;
+        ctx.globalAlpha = a * 0.65;
+        ctx.beginPath();
+        for (let i = 0; i <= 36; i++) {
+          const px = -cw * 0.42 + (i / 36) * cw * 0.84;
+          const py = Math.sin(i * 0.45 + t * 3 + k) * ch * 0.22 * (0.4 + audio.rms);
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        drawDecodeLabel(
+          ctx,
+          `LAYER ${String(Math.max(1, layerNum - k)).padStart(4, "0")}`,
+          -cw / 2 + 12 * sc,
+          -ch / 2 - 10 * sc,
+          1,
+          t,
+          pal.lav,
+          11 * sc
+        );
+        ctx.restore();
+      }
+
+      drawWord(ctx, "千层", W * 0.2, H * 0.38, fontCJK(900, 150 * sc), 150 * sc, {
+        col: pal.white,
+        stroke: true,
+        lw: 1.6,
+      });
+      drawDecodeLabel(
+        ctx,
+        `LAYERS  ${layerNum} / 1000`,
+        W * 0.2,
+        H * 0.38 + 106 * sc,
+        1,
+        t,
+        pal.lav,
+        15 * sc,
+        "center"
+      );
+      break;
+    }
+
+    case 11: {
+      // 12. mStart: 300 Scattered Squares Snapping to Grid + Rosette/SpiroRig + Play -> Checkmark (第一笔 / 善后)
+      drawSoftBg(ctx, W, H, "#070818", "#020309");
+      const cu = oE(pr(u, 0.5, 0.88));
+      const sqCols = [pal.cy, pal.vi, pal.pk, pal.white];
+      for (let i = 0; i < 240; i++) {
+        const sx = hash(i) * W;
+        const sy = H * 0.14 + hash(i + 300) * H * 0.72;
+        const a = hash(i + 600) * Math.PI * 2;
+        const gx = W * 0.62 + ((i % 20) - 10) * 26 * sc;
+        const gy = H * 0.28 + Math.floor(i / 20) * 26 * sc;
+        const px = lerp(sx + Math.sin(t * 2 + a) * 26 * sc, gx, cu);
+        const py = lerp(sy + Math.cos(t * 2 + a) * 26 * sc, gy, cu);
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate((a + t) * (1 - cu));
+        ctx.fillStyle = sqCols[i % 4];
+        ctx.globalAlpha = 0.8;
+        ctx.fillRect(-3.5 * sc, -3.5 * sc, 7 * sc, 7 * sc);
+        ctx.restore();
+      }
+
+      const rp = ioC(pr(u, 0, 0.86));
+      drawRosette(ctx, W * 0.29, H / 2, 9, 4, 6, 255 * sc, lt * 0.3, rp, pal.cy, 1.5, 0.9);
+      drawSpiroRig(ctx, W * 0.29, H / 2, 9, 4, 6, 255 * sc, lt * 0.3, rp, pal.white, 0.88);
+
+      if (u < 0.52) {
+        const pu = oE(pr(u, 0, 0.16));
+        ctx.save();
+        ctx.globalAlpha = pu;
+        drawGlowStroke(
+          ctx,
+          () => {
+            ctx.beginPath();
+            ctx.moveTo(W * 0.29 - 34 * sc, H / 2 - 48 * sc);
+            ctx.lineTo(W * 0.29 + 52 * sc, H / 2);
+            ctx.lineTo(W * 0.29 - 34 * sc, H / 2 + 48 * sc);
+            ctx.closePath();
+          },
+          pal.white,
+          3.6,
+          12
+        );
+        ctx.restore();
+        drawDecodeLabel(
+          ctx,
+          "START  ::  第一笔",
+          W * 0.29,
+          H / 2 + 295 * sc,
+          pu,
+          t,
+          pal.cy,
+          15 * sc,
+          "center"
+        );
+      } else {
+        const ckU = pr(u, 0.68, 0.88);
+        const ckX = W * 0.62;
+        const ckY = H * 0.72;
+        const ckS = 72 * sc;
+        ctx.save();
+        ctx.strokeStyle = pal.cy;
+        ctx.lineWidth = 10 * sc;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        const p1 = clamp(ckU * 2.4);
+        const p2 = clamp((ckU - 0.42) / 0.58);
+        ctx.moveTo(ckX - ckS * 0.5, ckY);
+        ctx.lineTo(lerp(ckX - ckS * 0.5, ckX - ckS * 0.1, p1), lerp(ckY, ckY + ckS * 0.42, p1));
+        if (p2 > 0) {
+          ctx.lineTo(
+            lerp(ckX - ckS * 0.1, ckX + ckS * 0.62, p2),
+            lerp(ckY + ckS * 0.42, ckY - ckS * 0.44, p2)
+          );
+        }
+        ctx.stroke();
+        ctx.restore();
+        drawDecodeLabel(
+          ctx,
+          "CLEANUP  ::  ALL SORTED",
+          W * 0.62,
+          ckY + 86 * sc,
+          pr(u, 0.72, 0.9),
+          t,
+          pal.cy,
+          15 * sc,
+          "center"
+        );
+      }
+      break;
+    }
+
+    case 12: {
+      // 13. mSeal: 8 Perspective Neon Exit Gates Slamming Shut + Crossed-Out Return Arrow (封掉进出口 / NO RETURN)
+      drawSoftBg(ctx, W, H, "#08081a", "#020309");
+      const f = 900 * sc;
+      const push = (u > 0.55 ? (u - 0.55) * dur * 780 : 0) + lt * 115;
+      for (let k = 7; k >= 0; k--) {
+        const z = 300 + k * 500 - push;
+        if (z < 60) continue;
+        const dw = 720;
+        const dh = 920;
+        const a = proj3D([-dw / 2, -dh / 2 + 50, z], f, W / 2, H / 2);
+        const b = proj3D([dw / 2, dh / 2 + 50, z], f, W / 2, H / 2);
+        const sealStart = k * 0.065;
+        const su = oE(pr(u, sealStart, sealStart + 0.08));
+        const depthA = clamp(1 - z / 4200);
+
+        ctx.save();
+        ctx.globalAlpha = depthA;
+        if (su > 0) {
+          ctx.fillStyle = `rgba(10,6,22,${0.92 * su})`;
+          ctx.fillRect(a[0], a[1], b[0] - a[0], (b[1] - a[1]) * su);
+          ctx.strokeStyle = pal.pk;
+          ctx.lineWidth = 2;
+          ctx.globalAlpha = depthA * su;
+          ctx.beginPath();
+          ctx.moveTo(a[0], a[1]);
+          ctx.lineTo(b[0], b[1]);
+          ctx.moveTo(b[0], a[1]);
+          ctx.lineTo(a[0], b[1]);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = depthA;
+        ctx.strokeStyle = su > 0.5 ? pal.pk : pal.cy;
+        ctx.lineWidth = Math.max(1, (900 / z) * 2);
+        ctx.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
+        const lsz = Math.max(8, ((b[0] - a[0]) / 720) * 26);
+        ctx.font = fontMono(lsz, 600);
+        ctx.fillStyle = su > 0.5 ? pal.pk : pal.cy;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+        ctx.fillText(
+          su > 0.5
+            ? `SEALED ${String(k + 1).padStart(2, "0")}`
+            : `EXIT ${String(k + 1).padStart(2, "0")}`,
+          a[0] + 12 * (lsz / 26),
+          a[1] + 34 * (lsz / 26)
+        );
+        ctx.restore();
+      }
+      if (u > 0.55) {
+        const ru = oE(pr(u, 0.55, 0.68));
+        ctx.save();
+        ctx.globalAlpha = ru;
+        ctx.translate(W / 2, H / 2);
+        ctx.strokeStyle = pal.white;
+        ctx.lineWidth = 5 * sc;
+        ctx.beginPath();
+        ctx.arc(0, 0, 96 * sc, 0.6, 5.6);
+        ctx.stroke();
+        ctx.fillStyle = pal.white;
+        ctx.beginPath();
+        ctx.moveTo(78 * sc, -88 * sc);
+        ctx.lineTo(130 * sc, -52 * sc);
+        ctx.lineTo(70 * sc, -34 * sc);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = pal.pk;
+        ctx.lineWidth = 8.5 * sc;
+        ctx.beginPath();
+        ctx.moveTo(-132 * sc, 132 * sc);
+        ctx.lineTo(132 * sc, -132 * sc);
+        ctx.stroke();
+        ctx.restore();
+        drawDecodeLabel(
+          ctx,
+          "NO  RETURN",
+          W / 2,
+          H / 2 + 178 * sc,
+          ru,
+          t,
+          pal.pk,
+          18 * sc,
+          "center"
+        );
+      }
+      break;
+    }
+
+    case 13: {
+      // 14. mCello: Holographic Acoustic Cello with 4 Live RMS-Vibrating Strings & Anatomy Callouts
       drawSoftBg(ctx, W, H, "#0a0816", "#020309");
       drawDust(ctx, W, H, t, 80, pal.lav, 31, 0.42);
-      const cxp = W * 0.66;
+      const cxp = W * 0.64;
       const cyp = H * 0.56;
       const s = 210 * sc;
       const rot = -0.12;
@@ -1375,7 +1721,6 @@ function renderHoloScene(
       ctx.arc(0, -2.05 * s, 0.09 * s, 0, Math.PI * 2);
       ctx.stroke();
 
-      // 4 Audio-vibrating cello strings!
       for (let i = 0; i < 4; i++) {
         const x0 = lerp(-0.045, 0.045, i / 3) * s;
         const x1 = lerp(-0.09, 0.09, i / 3) * s;
@@ -1393,7 +1738,6 @@ function renderHoloScene(
         ctx.stroke();
       }
 
-      // Bridge & F-holes
       ctx.strokeStyle = pal.white;
       ctx.lineWidth = 2.8;
       ctx.beginPath();
@@ -1408,7 +1752,6 @@ function renderHoloScene(
         ctx.bezierCurveTo(sg * 0.34 * s, 0, sg * 0.14 * s, 0.2 * s, sg * 0.24 * s, 0.38 * s);
         ctx.stroke();
       }
-      // Expanding acoustic sound rings
       for (let k = 0; k < 3; k++) {
         const ru = (t * 0.8 + k / 3) % 1;
         ctx.strokeStyle = pal.vi;
@@ -1420,60 +1763,325 @@ function renderHoloScene(
       }
       ctx.restore();
 
-      drawHoloText(
-        ctx,
-        "ACOUSTIC RESONANCE",
-        W * 0.28,
-        H * 0.44,
-        fontDisplay(300, 64 * sc),
-        64 * sc,
-        t,
-        pal,
-        {
-          alpha: 0.92,
+      const callouts: [string, [number, number]][] = [
+        ["SCROLL", [0, -2.05]],
+        ["STRINGS × 4", [0.03, -1.35]],
+        ["F-HOLE", [0.26, 0.1]],
+        ["BRIDGE", [0.16, 0.24]],
+      ];
+      callouts.forEach(([lab, [ca, cb]], i) => {
+        const px = cxp + (ca * Math.cos(rot) - cb * Math.sin(rot)) * s;
+        const py = cyp + (ca * Math.sin(rot) + cb * Math.cos(rot)) * s;
+        const cu = pr(u, 0.22 + i * 0.1, 0.34 + i * 0.1);
+        if (cu <= 0) return;
+        ctx.save();
+        ctx.strokeStyle = pal.lav;
+        ctx.globalAlpha = cu;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(px + 100 * sc, py - 38 * sc);
+        ctx.lineTo(px + 205 * sc, py - 38 * sc);
+        ctx.stroke();
+        ctx.restore();
+        drawDecodeLabel(ctx, lab, px + 106 * sc, py - 45 * sc, cu, t, pal.lav, 12 * sc, "left", i);
+      });
+
+      if (u < 0.45) {
+        drawHoloText(
+          ctx,
+          "waking love",
+          W * 0.26,
+          H * 0.43,
+          fontDisplay(300, 82 * sc),
+          82 * sc,
+          t,
+          pal,
+          {
+            alpha: oE(pr(u, 0, 0.16)),
+            glow: 0.55 * glowMul,
+            scale: 1 + 0.03 * Math.sin(t * 2.5),
+          }
+        );
+        drawDecodeLabel(
+          ctx,
+          "唤醒爱 · 靠近你",
+          W * 0.26,
+          H * 0.43 + 82 * sc,
+          1,
+          t,
+          pal.lav,
+          16 * sc,
+          "center"
+        );
+      } else {
+        drawHoloText(ctx, "大提琴", W * 0.26, H * 0.43, fontCJK(900, 125 * sc), 125 * sc, t, pal, {
+          alpha: oE(pr(u, 0.45, 0.58)),
           glow: 0.55 * glowMul,
-          scale: 1 + 0.03 * Math.sin(t * 2.5),
-        }
-      );
-      drawDecodeLabel(
-        ctx,
-        "VIOLONCELLO  ::  STRINGS × 4",
-        W * 0.28,
-        H * 0.44 + 78 * sc,
-        1,
-        t,
-        pal.lav,
-        15 * sc,
-        "center"
-      );
+        });
+        drawDecodeLabel(
+          ctx,
+          "VIOLONCELLO  ::  A WISH INSIDE",
+          W * 0.26,
+          H * 0.43 + 96 * sc,
+          pr(u, 0.48, 0.64),
+          t,
+          pal.lav,
+          14 * sc,
+          "center"
+        );
+      }
       break;
     }
 
-    case 11:
-    default: {
-      // 12. Dual Hypnotic Spiral & Blooming Spirograph Rosette Garden
-      drawSoftBg(ctx, W, H, "#0a0818", "#020309");
-      // Subtle spinning dual-arm hypnotic spiral behind the garden
-      ctx.save();
-      ctx.translate(W / 2, H / 2);
-      ctx.rotate(-t * 0.6);
-      for (let arm = 0; arm < 2; arm++) {
-        ctx.strokeStyle = arm ? pal.pk : pal.cy;
-        ctx.lineWidth = 5 * sc;
-        ctx.globalAlpha = 0.22;
-        ctx.beginPath();
-        for (let i = 0; i <= 180; i++) {
-          const a = (i / 180) * Math.PI * 8;
-          const r = (i / 180) * 620 * sc;
-          const px = Math.cos(a + arm * Math.PI) * r;
-          const py = Math.sin(a + arm * Math.PI) * r;
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
+    case 14: {
+      // 15. mCupid: Hypnotic Dual Spiral + Drooping Cupid Arrow -> Repelled Shockwave Burst (催眠丘比特 / 排挤)
+      drawSoftBg(ctx, W, H, "#0b0718", "#020309");
+      if (u < 0.5) {
+        ctx.save();
+        ctx.translate(W / 2, H / 2);
+        ctx.rotate(-lt * 1.5);
+        for (let arm = 0; arm < 2; arm++) {
+          ctx.strokeStyle = arm ? pal.pk : pal.cy;
+          ctx.lineWidth = 8 * sc;
+          ctx.globalAlpha = 0.52;
+          ctx.beginPath();
+          for (let i = 0; i <= 220; i++) {
+            const a = (i / 220) * Math.PI * 10;
+            const r = (i / 220) * 620 * sc;
+            const px = Math.cos(a + arm * Math.PI) * r;
+            const py = Math.sin(a + arm * Math.PI) * r;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
         }
-        ctx.stroke();
-      }
-      ctx.restore();
+        ctx.restore();
 
+        const droop = oC(pr(u, 0.1, 0.48)) * 0.9;
+        const aLen = 440 * sc;
+        ctx.save();
+        ctx.translate(W / 2, H / 2 - 36 * sc + droop * 105 * sc);
+        ctx.rotate(droop);
+        ctx.strokeStyle = pal.white;
+        ctx.fillStyle = pal.white;
+        ctx.lineWidth = 3.5 * sc;
+        ctx.beginPath();
+        ctx.moveTo(-aLen / 2, 0);
+        ctx.lineTo(aLen / 2, 0);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(aLen / 2 + 26 * sc, 0);
+        ctx.lineTo(aLen / 2 - 10 * sc, -14 * sc);
+        ctx.lineTo(aLen / 2 - 10 * sc, 14 * sc);
+        ctx.closePath();
+        ctx.fill();
+        for (const o of [0, 16 * sc, 32 * sc]) {
+          ctx.beginPath();
+          ctx.moveTo(-aLen / 2 + o, 0);
+          ctx.lineTo(-aLen / 2 + o - 18 * sc, -16 * sc);
+          ctx.moveTo(-aLen / 2 + o, 0);
+          ctx.lineTo(-aLen / 2 + o - 18 * sc, 16 * sc);
+          ctx.stroke();
+        }
+        ctx.restore();
+        drawDecodeLabel(
+          ctx,
+          droop > 0.5
+            ? "CUPID  ::  SLEEP MODE  z z z"
+            : `CUPID  ::  HYPNOSIS ${Math.floor(pr(u, 0, 0.42) * 100)}%`,
+          W / 2,
+          H / 2 + 205 * sc,
+          1,
+          t,
+          pal.pk,
+          16 * sc,
+          "center"
+        );
+      } else {
+        const ru = pr(u, 0.5, 1.0);
+        const rCols = [pal.lav, pal.vi, pal.white];
+        for (let i = 0; i < 240; i++) {
+          const a = hash(i) * Math.PI * 2;
+          const r0 = (120 + hash(i + 7) * 200) * sc;
+          const r = r0 + oE(ru) * (260 + hash(i * 3) * 580) * sc * (0.65 + audio.beatPulse * 0.35);
+          ctx.fillStyle = rCols[i % 3];
+          ctx.globalAlpha = 0.72;
+          ctx.fillRect(W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r * 0.75, 3.5 * sc, 3.5 * sc);
+        }
+        for (const k of [0, 1, 2]) {
+          const wu = (ru * 1.8 + k / 3) % 1;
+          ctx.strokeStyle = pal.pk;
+          ctx.globalAlpha = (1 - wu) * 0.7;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(W / 2, H / 2, (90 + wu * 580) * sc, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+        for (const [dx, c] of [
+          [-40 * sc, pal.cy],
+          [40 * sc, pal.pk],
+        ] as [number, string][]) {
+          ctx.fillStyle = c;
+          ctx.beginPath();
+          ctx.arc(W / 2 + dx, H / 2, 28 * sc, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        const tags: [string, number, number][] = [
+          ["REPELLED", -420, -195],
+          ["REJECTED", 390, -100],
+          ["BLOCKED", -250, 210],
+        ];
+        tags.forEach(([s, dx, dy], i) => {
+          drawDecodeLabel(
+            ctx,
+            s,
+            W / 2 + dx * sc,
+            H / 2 + dy * sc,
+            pr(ru, 0.08 + i * 0.14, 0.22 + i * 0.14),
+            t,
+            pal.pk,
+            16 * sc,
+            "center"
+          );
+        });
+        drawHoloText(ctx, "排挤", W / 2, H * 0.25, fontCJK(900, 110 * sc), 110 * sc, t, pal, {
+          alpha: oE(pr(ru, 0.14, 0.32)),
+          glow: 0.45 * glowMul,
+        });
+      }
+      break;
+    }
+
+    case 15: {
+      // 16. mHands: Warp Starlight Locking Hands -> Hurdle Runner Leaping BLOCK Barriers (握紧双手 / 跳过它)
+      drawSoftBg(ctx, W, H, "#070818", "#020309");
+      if (u < 0.5) {
+        const hu = pr(u, 0, 0.5);
+        const lock = oE(pr(hu, 0, 0.3));
+        const spd = 1 + oC(pr(hu, 0.25, 1)) * 7;
+        const travel = lt * 880 * spd;
+        const stCols = [pal.white, pal.cy, pal.pk];
+        ctx.lineWidth = 1.5;
+        for (let i = 0; i < 160; i++) {
+          const sx = (hash(i * 1.3) - 0.5) * 3000;
+          const sy = (hash(i * 2.9 + 11) - 0.5) * 1900;
+          const sz = ((((hash(i * 5.7 + 23) * 4000 - travel * 1.6) % 4000) + 4000) % 4000) + 30;
+          const p1 = proj3D([sx, sy, sz], 780 * sc, W / 2, H / 2);
+          const p2 = proj3D([sx, sy, sz + 60 + spd * 55], 780 * sc, W / 2, H / 2);
+          ctx.globalAlpha = clamp(1 - sz / 4000) * 0.9;
+          ctx.strokeStyle = stCols[i % 3];
+          ctx.beginPath();
+          ctx.moveTo(p1[0], p1[1]);
+          ctx.lineTo(p2[0], p2[1]);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+
+        const sep = lerp(230, 46, lock) * sc;
+        for (const [dx, c] of [
+          [-sep, pal.cy],
+          [sep, pal.pk],
+        ] as [number, string][]) {
+          drawGlowStroke(
+            ctx,
+            () => {
+              ctx.beginPath();
+              ctx.arc(W / 2 + dx, H / 2, 70 * sc, 0, Math.PI * 2);
+            },
+            c,
+            5 * sc,
+            14
+          );
+          ctx.fillStyle = c;
+          ctx.beginPath();
+          ctx.arc(W / 2 + dx, H / 2, 20 * sc, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (lock >= 0.98) {
+          const ringU = pr(hu, 0.28, 0.56);
+          ctx.strokeStyle = pal.white;
+          ctx.globalAlpha = 1 - ringU;
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.arc(W / 2, H / 2, (90 + ringU * 340) * sc, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        drawDecodeLabel(
+          ctx,
+          lock >= 0.98 ? `HANDS  LOCKED   ::   SPEED  ×${spd.toFixed(1)}` : "REACHING …",
+          W / 2,
+          H / 2 + 150 * sc,
+          1,
+          t,
+          pal.white,
+          16 * sc,
+          "center"
+        );
+      } else {
+        const lt2 = (u - 0.5) * dur;
+        const gy = H * 0.66;
+        const sp = 820 * sc;
+        ctx.strokeStyle = pal.lav;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(W, gy);
+        ctx.stroke();
+        for (let k = 0; k < 36; k++) {
+          const px = (((k * 80 * sc - lt2 * sp) % W) + W) % W;
+          ctx.fillStyle = pal.lav;
+          ctx.globalAlpha = 0.5;
+          ctx.fillRect(px, gy + 10 * sc, 28 * sc, 2);
+        }
+        ctx.globalAlpha = 1;
+
+        const hx = W * 0.32;
+        const jumps = [0.45, 1.05, 1.65, 2.25];
+        jumps.forEach((jt) => {
+          const bx = hx + (jt - lt2) * sp;
+          if (bx < -60 || bx > W + 60) return;
+          const passed = lt2 > jt;
+          ctx.fillStyle = passed ? `rgba(${pal.pkRgb},0.35)` : pal.pk;
+          ctx.fillRect(bx - 11 * sc, gy - 140 * sc, 22 * sc, 140 * sc);
+          drawDecodeLabel(ctx, "BLOCK", bx, gy - 154 * sc, 1, t, pal.pk, 12 * sc, "center");
+          if (passed && lt2 < jt + 0.5) {
+            drawDecodeLabel(ctx, "SKIP ✓", bx, gy + 36 * sc, 1, t, pal.cy, 13 * sc, "center");
+          }
+        });
+
+        for (let k = 8; k >= 0; k--) {
+          const tt = lt2 - k * 0.03;
+          let yy = 0;
+          jumps.forEach((jt) => {
+            const ju = (tt - (jt - 0.22)) / 0.44;
+            if (ju > 0 && ju < 1) yy = Math.sin(ju * Math.PI) * 225 * sc;
+          });
+          for (const [dx, c] of [
+            [-22 * sc, pal.cy],
+            [22 * sc, pal.pk],
+          ] as [number, string][]) {
+            ctx.fillStyle = c;
+            ctx.globalAlpha = k ? 0.12 : 1;
+            ctx.beginPath();
+            ctx.arc(hx + dx - k * 12 * sc, gy - 36 * sc - yy, 20 * sc, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.globalAlpha = 1;
+        drawHoloText(ctx, "跳过它", W * 0.72, H * 0.32, fontCJK(900, 118 * sc), 118 * sc, t, pal, {
+          alpha: oE(pr(u, 0.62, 0.76)),
+          glow: 0.45 * glowMul,
+        });
+      }
+      break;
+    }
+
+    case 16: {
+      // 17. mFlowers: Blooming Spirograph Rosette Garden + Drifting Petals (永不凋落)
+      drawSoftBg(ctx, W, H, "#0a0818", "#020309");
       const flowerCols = [pal.cy, pal.pk, pal.vi, pal.white];
       FLOWER_GARDEN.forEach(([fx, fy, R, r, d, sz, ci], i) => {
         const fu = oE(pr(u, i * 0.07, i * 0.07 + 0.35));
@@ -1509,7 +2117,6 @@ function renderHoloScene(
         ctx.fill();
       });
 
-      // Rising holographic petals
       for (let i = 0; i < 64; i++) {
         const px = hash(i) * W + Math.sin(t + i) * 28 * sc;
         const py = H - ((hash(i * 3) * H + t * 75 * sc) % H);
@@ -1533,6 +2140,123 @@ function renderHoloScene(
       );
       break;
     }
+
+    case 17:
+    default: {
+      // 18. mPromise: THAT IS REAL + Interlocking Pinky Hooks (拉勾 / PROMISE LOCKED) -> Exponential Warp 走！
+      const real = oE(pr(u, 0, 0.28));
+      drawSoftBg(ctx, W, H, mixHex("#070818", "#0d0d18", real), "#020309");
+      const drawHook = (cxp: number, cyp: number, s: number, dir: number, col: string) => {
+        drawGlowStroke(
+          ctx,
+          () => {
+            ctx.save();
+            ctx.translate(cxp, cyp);
+            ctx.scale(dir, 1);
+            ctx.beginPath();
+            ctx.moveTo(-s * 2.2, s * 0.5);
+            ctx.lineTo(-s * 0.3, s * 0.5);
+            ctx.arc(-s * 0.3, 0, s * 0.5, Math.PI / 2, -Math.PI / 2, true);
+            ctx.lineTo(-s * 0.7, -s * 0.5);
+            ctx.restore();
+          },
+          col,
+          s * 0.26,
+          14
+        );
+      };
+
+      if (u < 0.78) {
+        if (u < 0.28) {
+          drawHoloText(
+            ctx,
+            "THAT IS REAL",
+            W / 2,
+            H * 0.42,
+            fontDisplay(900, 128 * sc),
+            128 * sc,
+            t,
+            pal,
+            {
+              solid: real,
+              glow: 0.55 * (1 - real) * glowMul,
+              track: 6 * sc,
+            }
+          );
+        } else {
+          drawWord(ctx, "THAT IS REAL", W / 2, H * 0.26, fontDisplay(900, 62 * sc), 62 * sc, {
+            col: pal.white,
+            track: 6 * sc,
+          });
+          drawDecodeLabel(
+            ctx,
+            "我答应你",
+            W / 2,
+            H * 0.36,
+            pr(u, 0.28, 0.42),
+            t,
+            pal.white,
+            34 * sc,
+            "center"
+          );
+          const hu = ioC(pr(u, 0.3, 0.62));
+          const cyp = H * 0.6;
+          const s = 60 * sc;
+          const gap = lerp(420 * sc, 0, hu);
+          drawHook(W / 2 - gap - s * 0.05, cyp - s * 0.25, s, 1, pal.cy);
+          drawHook(W / 2 + gap + s * 0.05, cyp + s * 0.25, s, -1, pal.pk);
+          if (u >= 0.62) {
+            const lu = pr(u, 0.62, 0.78);
+            ctx.strokeStyle = pal.white;
+            ctx.globalAlpha = clamp(1 - lu);
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.arc(W / 2, cyp, (55 + lu * 680) * sc, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+            drawHeart(ctx, W / 2, cyp - 145 * sc, 24 * sc * oB(pr(u, 0.62, 0.74)), pal.pk);
+            drawDecodeLabel(
+              ctx,
+              "PROMISE  LOCKED",
+              W / 2,
+              cyp + 135 * sc,
+              1,
+              t,
+              pal.white,
+              16 * sc,
+              "center"
+            );
+          } else {
+            drawDecodeLabel(ctx, "拉勾", W / 2, cyp + 135 * sc, 1, t, pal.white, 16 * sc, "center");
+          }
+        }
+      } else {
+        const wu = pr(u, 0.78, 1.0);
+        const z = Math.exp(wu * 3.8);
+        ctx.save();
+        ctx.translate(W / 2, H / 2);
+        ctx.scale(z, z);
+        ctx.translate(-W / 2, -H / 2);
+        drawWord(ctx, "走！", W / 2, H / 2, fontCJK(900, 320 * sc), 320 * sc, { col: pal.white });
+        ctx.restore();
+        for (let i = 0; i < 140; i++) {
+          const sx = (hash(i * 1.7) - 0.5) * 3200;
+          const sy = (hash(i * 3.1 + 7) - 0.5) * 2000;
+          const sz = ((((hash(i * 4.3 + 17) * 4000 - wu * 7000) % 4000) + 4000) % 4000) + 30;
+          const p1 = proj3D([sx, sy, sz], 780 * sc, W / 2, H / 2);
+          const p2 = proj3D([sx, sy, sz + 520], 780 * sc, W / 2, H / 2);
+          ctx.strokeStyle = pal.white;
+          ctx.globalAlpha = 0.8;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(p1[0], p1[1]);
+          ctx.lineTo(p2[0], p2[1]);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      }
+      break;
+    }
   }
 }
 
@@ -1550,9 +2274,9 @@ function drawHoloSubtitle(
 ): void {
   const txt = slice?.text || `${audio.songTitle} — ${audio.songArtist}`;
   const tr = slice?.translation || "";
-  const start = slice?.start ?? Math.floor(audio.musicTime / 4) * 4;
+  const t = slice ? audio.lyricTime : audio.musicTime;
+  const start = slice?.start ?? Math.floor(t / 4) * 4;
   const end = slice?.end ?? start + 4;
-  const t = audio.musicTime;
 
   const isEn = !/[\u4e00-\u9fa5]/.test(txt);
   const fSize = (isEn ? 38 : 42) * sc;
@@ -1619,7 +2343,7 @@ function drawHoloSubtitle(
     ctx.globalAlpha = 0.88;
     ctx.shadowColor = "rgba(0,0,0,0.75)";
     ctx.shadowBlur = 8;
-    ctx.fillText(tr, W / 2, y + 46 * sc);
+    ctx.fillText(tr, W / 2, y + 46 * sc, maxW / fitScale);
   }
   ctx.restore();
 }
@@ -1653,7 +2377,7 @@ function drawHoloMvHud(
   ctx.font = fontCJK(500, 14 * sc);
   ctx.fillText(`${audio.songTitle} — ${audio.songArtist}`, 38 * sc, barMidBot);
 
-  const cur = Math.max(0, audio.musicTime);
+  const cur = Math.max(0, audio.lyricTime > 0 ? audio.lyricTime : audio.musicTime);
   const dur = Math.max(1, audio.duration);
   const fmt = (sec: number) =>
     `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
@@ -1707,6 +2431,8 @@ function drawHoloMvHud(
 // ---------- Main Exported Effect ----------
 
 let holoStage: HTMLCanvasElement | null = null;
+let lastHoloSceneIdx = -1;
+let holoSceneStartClock = 0;
 
 export function drawKiroHoloLyricMV(effectCtx: EffectContext): void {
   const { ctx, width: W, height: H, params } = effectCtx;
@@ -1724,9 +2450,9 @@ export function drawKiroHoloLyricMV(effectCtx: EffectContext): void {
   const sc = clamp(Math.min(W / 1920, H / 1080), 0.45, 1.3);
   const lb = Math.round(H * 0.082 * letterboxMul);
 
-  const lyricSlice = resolveCurrentLyric(audio.musicTime, audio.duration);
+  const lyricSlice = resolveCurrentLyric(audio.lyricTime, audio.duration);
 
-  const totalScenes = 12;
+  const totalScenes = 18;
   const sceneDur = audio.bp * 8;
   const sceneIdx =
     sceneMode >= 1 && sceneMode <= totalScenes
@@ -1734,15 +2460,25 @@ export function drawKiroHoloLyricMV(effectCtx: EffectContext): void {
       : lyricSlice
         ? Math.floor(lyricSlice.index / 2) % totalScenes
         : Math.floor(audio.musicTime / sceneDur) % totalScenes;
-  const lt = sceneMode >= 1 ? audio.t % sceneDur : audio.musicTime % sceneDur;
 
-  const off = ensureOffscreen(holoStage, W, H);
+  // Track exact elapsed time inside the current scene so lyric-driven transitions
+  // always start cleanly at lt = 0 without mid-scene black flashes or wrap resets.
+  const clockSec = audio.t;
+  if (sceneIdx !== lastHoloSceneIdx || clockSec < holoSceneStartClock) {
+    lastHoloSceneIdx = sceneIdx;
+    holoSceneStartClock = clockSec;
+  }
+  const lt =
+    sceneMode >= 1
+      ? audio.t % sceneDur
+      : lyricSlice
+        ? Math.max(0, clockSec - holoSceneStartClock)
+        : audio.musicTime % sceneDur;
+
+  const off = ensureHiDpiOffscreen(holoStage, W, H, ctx);
   const g = off ? off.ctx : ctx;
   if (off) {
     holoStage = off.canvas;
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalAlpha = 1;
-    g.globalCompositeOperation = "source-over";
   }
 
   renderHoloScene(g, sceneIdx, W, H, sc, lt, sceneDur, audio, pal, glowIntensity);

@@ -210,6 +210,36 @@ export function ensureOffscreen(
   return { canvas, ctx };
 }
 
+/**
+ * DPR-aware offscreen buffer that matches the active target canvas's device pixel scaling
+ * so text, HUD hairlines, and vector strokes stay Retina-crisp while effects draw in CSS coords.
+ */
+export function ensureHiDpiOffscreen(
+  existing: HTMLCanvasElement | null,
+  cssW: number,
+  cssH: number,
+  targetCtx: CanvasRenderingContext2D,
+  maxDpr = 2
+): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; dpr: number } | null {
+  let dpr = 1;
+  try {
+    if (typeof targetCtx.getTransform === "function") {
+      const m = targetCtx.getTransform();
+      if (m && Number.isFinite(m.a) && m.a > 0) {
+        dpr = clamp(m.a, 1, maxDpr);
+      }
+    }
+  } catch {
+    dpr = 1;
+  }
+  const off = ensureOffscreen(existing, cssW * dpr, cssH * dpr);
+  if (!off) return null;
+  off.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  off.ctx.globalAlpha = 1;
+  off.ctx.globalCompositeOperation = "source-over";
+  return { canvas: off.canvas, ctx: off.ctx, dpr };
+}
+
 let cachedGrainTiles: HTMLCanvasElement[] | null = null;
 
 export function getGrainTile(frameIdx: number): HTMLCanvasElement | null {
@@ -261,6 +291,7 @@ export interface KiroAudioFrame {
   shortTag: string;
   duration: number;
   musicTime: number;
+  lyricTime: number;
   isPlaying: boolean;
 }
 
@@ -316,8 +347,32 @@ export function analyzeKiroAudio(effectCtx: EffectContext, bpm = 120): KiroAudio
   liveBeatEnergy = Math.max(liveBeatEnergy * 0.84, bassFlux > 0.08 ? clamp(bassFlux * 4.5) : 0);
   liveSnareEnergy = Math.max(liveSnareEnergy * 0.82, snareFlux > 0.06 ? clamp(snareFlux * 5.2) : 0);
 
-  // Beat grid clock (always ticks cleanly even when paused / idle so visuals stay alive)
-  const gridTime = musicTime > 0.01 ? musicTime : t;
+  let songTitle = "KIRO MOTION";
+  let songArtist = "MIMI STUDIO";
+  let duration = 180;
+  let isPlaying = false;
+  try {
+    const storeState = useAudioStore.getState();
+    if (storeState.currentSong?.title) {
+      songTitle = storeState.currentSong.title;
+    }
+    if (storeState.currentSong?.artist) {
+      songArtist = storeState.currentSong.artist;
+    }
+    if (Number.isFinite(storeState.duration) && storeState.duration > 0) {
+      duration = storeState.duration;
+    }
+    isPlaying = Boolean(storeState.isPlaying);
+  } catch {
+    // Store unavailable in isolated unit test
+  }
+
+  // Exact song timestamp for lyrics & progress bar (stays parked accurately when paused)
+  const lyricTime = Number.isFinite(musicTime) && musicTime > 0 ? musicTime : 0;
+
+  // Beat grid clock: follows song timeline while playing; gently idles on wall-clock `t`
+  // when paused so beats/shake/chromatic aberration never freeze stuck at peak flash.
+  const gridTime = isPlaying && lyricTime > 0.01 ? lyricTime : t;
   const beatFloat = gridTime / bp;
   const beatIdx = Math.max(0, Math.floor(beatFloat));
   const beatPhase = ((beatFloat % 1) + 1) % 1;
@@ -329,10 +384,10 @@ export function analyzeKiroAudio(effectCtx: EffectContext, bpm = 120): KiroAudio
 
   const beatPulse = hasLiveSignal
     ? clamp(Math.max(liveBeatEnergy, gridBeatPulse * (0.35 + refs.smoothBass.current * 0.9)))
-    : gridBeatPulse * 0.85;
+    : gridBeatPulse * (isPlaying ? 0.85 : 0.48);
   const snarePulse = hasLiveSignal
     ? clamp(Math.max(liveSnareEnergy, gridSnarePulse * (0.3 + refs.smoothMid.current * 0.9)))
-    : gridSnarePulse * 0.75;
+    : gridSnarePulse * (isPlaying ? 0.75 : 0.36);
   const hit = clamp(Math.max(beatPulse, snarePulse * 0.92));
 
   // Populate 48-band spectrum and 160-sample waveform
@@ -360,26 +415,6 @@ export function analyzeKiroAudio(effectCtx: EffectContext, bpm = 120): KiroAudio
     sharedWave[i] = harmonic * (waveAmp * 0.55 + sharedSpec[bin] * 0.65);
   }
 
-  let songTitle = "KIRO MOTION";
-  let songArtist = "MIMI STUDIO";
-  let duration = 180;
-  let isPlaying = false;
-  try {
-    const storeState = useAudioStore.getState();
-    if (storeState.currentSong?.title) {
-      songTitle = storeState.currentSong.title;
-    }
-    if (storeState.currentSong?.artist) {
-      songArtist = storeState.currentSong.artist;
-    }
-    if (Number.isFinite(storeState.duration) && storeState.duration > 0) {
-      duration = storeState.duration;
-    }
-    isPlaying = Boolean(storeState.isPlaying);
-  } catch {
-    // Store unavailable in isolated unit test
-  }
-
   const cleaned = songTitle.replace(/[(（【[].*?[)）】\]]/g, "").trim() || "KIRO";
   const shortTag = cleaned.length > 10 ? cleaned.slice(0, 10) : cleaned;
 
@@ -405,6 +440,7 @@ export function analyzeKiroAudio(effectCtx: EffectContext, bpm = 120): KiroAudio
     shortTag,
     duration,
     musicTime: gridTime,
+    lyricTime,
     isPlaying,
   };
 }
@@ -1425,7 +1461,7 @@ export function applyPixelDrag(
   seed: number,
   opt: { y0?: number; y1?: number; dir?: number; th?: number; cx?: number; spread?: number } = {}
 ): void {
-  if (amt <= 0.01) return;
+  if (amt <= 0.01 || W <= 0 || H <= 0) return;
   const r = createRng(seed);
   const y0 = opt.y0 ?? 0;
   const y1 = opt.y1 ?? H;
@@ -1433,16 +1469,22 @@ export function applyPixelDrag(
   const th = opt.th ?? 0.42;
   const cx = opt.cx ?? W / 2;
   const spread = opt.spread ?? W * 0.48;
+  const sx = snap.width / W;
+  const sy = snap.height / H;
   for (let y = y0; y < y1; ) {
     const bh = 2 + Math.floor(r() * 7);
     const n = fbm(y * 0.006 + seed, seed * 0.3, 3);
     if (n > th) {
       const x0 = clamp(cx + (fbm(y * 0.01, seed + 4, 3) - 0.5) * spread, 2, W - 4);
       const len = amt * W * (0.15 + 0.85 * r());
+      const srcX = x0 * sx;
+      const srcY = y * sy;
+      const srcW = Math.max(1, 2 * sx);
+      const srcH = Math.max(1, bh * sy);
       if (dir > 0) {
-        ctx.drawImage(snap, x0, y, 2, bh, x0, y, len, bh);
+        ctx.drawImage(snap, srcX, srcY, srcW, srcH, x0, y, len, bh);
       } else {
-        ctx.drawImage(snap, x0, y, 2, bh, x0 - len, y, len, bh);
+        ctx.drawImage(snap, srcX, srcY, srcW, srcH, x0 - len, y, len, bh);
       }
     }
     y += bh;
@@ -1460,13 +1502,25 @@ export function applyVerticalDrag(
   x1: number,
   ys: number
 ): void {
-  if (amt <= 0.01) return;
+  if (amt <= 0.01 || W <= 0 || H <= 0) return;
   const r = createRng(seed);
+  const sx = snap.width / W;
+  const sy = snap.height / H;
   for (let x = Math.max(0, x0); x < Math.min(W - 2, x1); ) {
     const bw = 2 + Math.floor(r() * 6);
     const y = clamp(ys + (fbm(x * 0.01, seed, 3) - 0.5) * (H * 0.16), 2, H - 4);
     if (r() < 0.7) {
-      ctx.drawImage(snap, x, y, bw, 2, x, y, bw, amt * H * 0.48 * (0.2 + r()));
+      ctx.drawImage(
+        snap,
+        x * sx,
+        y * sy,
+        Math.max(1, bw * sx),
+        Math.max(1, 2 * sy),
+        x,
+        y,
+        bw,
+        amt * H * 0.48 * (0.2 + r())
+      );
     }
     x += bw;
   }
@@ -1482,13 +1536,14 @@ export function applySliceShift(
   n = 12,
   withDiffFlash = false
 ): void {
-  if (amt <= 1) return;
+  if (amt <= 1 || W <= 0 || H <= 0) return;
   const r = createRng(seed);
+  const sy = snap.height / H;
   for (let i = 0; i < n; i++) {
     const y = r() * H;
     const hh = 5 + r() * (H * 0.065);
     const dx = (r() - 0.5) * amt;
-    ctx.drawImage(snap, 0, y, W, hh, dx, y, W, hh);
+    ctx.drawImage(snap, 0, y * sy, snap.width, Math.max(1, hh * sy), dx, y, W, hh);
     if (withDiffFlash && r() > 0.72) {
       ctx.save();
       ctx.globalCompositeOperation = "difference";
@@ -1535,6 +1590,9 @@ export interface KiroPostFXOptions {
   frameIdx?: number;
 }
 
+let cachedBloomBuf: HTMLCanvasElement | null = null;
+let cachedChromaBuf: HTMLCanvasElement | null = null;
+
 export function applyKiroPostFX(
   targetCtx: CanvasRenderingContext2D,
   stageCanvas: HTMLCanvasElement,
@@ -1574,7 +1632,7 @@ export function applyKiroPostFX(
     for (let i = 1; i <= taps; i++) {
       const f = i / taps;
       const sc = 1 + zoomBlur * f * 0.18;
-      targetCtx.globalAlpha = (1 - f) * 0.22 * clamp(zoomBlur * 2.4);
+      targetCtx.globalAlpha = (1 - f) * 0.2 * clamp(zoomBlur * 2.4);
       targetCtx.save();
       targetCtx.scale(sc, sc);
       targetCtx.drawImage(stageCanvas, -W / 2, -H / 2, W, H);
@@ -1584,25 +1642,62 @@ export function applyKiroPostFX(
     targetCtx.globalAlpha = 1;
   }
 
-  // Subtle threshold bloom glow
+  // Soft downsampled highlight bloom (quarter-res GPU-bilinear blur avoids harsh line doubling)
   if (bloomAlpha > 0.01) {
-    targetCtx.save();
-    targetCtx.globalCompositeOperation = "lighter";
-    targetCtx.globalAlpha = clamp(bloomAlpha, 0, 0.45);
-    targetCtx.scale(1.012, 1.012);
-    targetCtx.drawImage(stageCanvas, -W / 2, -H / 2, W, H);
-    targetCtx.restore();
+    const bw = Math.max(32, Math.round(W * 0.22));
+    const bh = Math.max(18, Math.round(H * 0.22));
+    const bloomOff = ensureOffscreen(cachedBloomBuf, bw, bh);
+    if (bloomOff) {
+      cachedBloomBuf = bloomOff.canvas;
+      const bx = bloomOff.ctx;
+      bx.setTransform(1, 0, 0, 1, 0, 0);
+      bx.globalCompositeOperation = "source-over";
+      bx.globalAlpha = 1;
+      bx.clearRect(0, 0, bw, bh);
+      bx.drawImage(stageCanvas, 0, 0, bw, bh);
+      // Dark-crush pass so only bright highlights bloom (prevents washing out bright skies)
+      bx.globalCompositeOperation = "multiply";
+      bx.drawImage(bloomOff.canvas, 0, 0, bw, bh);
+      bx.globalCompositeOperation = "source-over";
+
+      targetCtx.save();
+      targetCtx.globalCompositeOperation = "screen";
+      targetCtx.globalAlpha = clamp(bloomAlpha * 0.85, 0, 0.42);
+      targetCtx.drawImage(bloomOff.canvas, -W / 2, -H / 2, W, H);
+      targetCtx.restore();
+    }
   }
 
-  // Chromatic aberration edge shift (red/cyan split tint)
+  // True Red / Cyan RGB chromatic aberration split (half-res tinted channel buffer)
   if (chromaPx > 1.2) {
-    const d = Math.min(18, chromaPx);
-    targetCtx.save();
-    targetCtx.globalCompositeOperation = "screen";
-    targetCtx.globalAlpha = clamp(d / 28, 0.08, 0.34);
-    targetCtx.drawImage(stageCanvas, -W / 2 + d, -H / 2, W, H);
-    targetCtx.drawImage(stageCanvas, -W / 2 - d, -H / 2, W, H);
-    targetCtx.restore();
+    const d = Math.min(14, chromaPx);
+    const cw = Math.max(64, Math.round(W * 0.5));
+    const ch = Math.max(36, Math.round(H * 0.5));
+    const chromaOff = ensureOffscreen(cachedChromaBuf, cw, ch);
+    if (chromaOff) {
+      cachedChromaBuf = chromaOff.canvas;
+      const cx2 = chromaOff.ctx;
+      const tintComposite = (tintHex: string, dx: number) => {
+        cx2.setTransform(1, 0, 0, 1, 0, 0);
+        cx2.globalCompositeOperation = "source-over";
+        cx2.globalAlpha = 1;
+        cx2.clearRect(0, 0, cw, ch);
+        cx2.drawImage(stageCanvas, 0, 0, cw, ch);
+        cx2.globalCompositeOperation = "multiply";
+        cx2.fillStyle = tintHex;
+        cx2.fillRect(0, 0, cw, ch);
+        cx2.globalCompositeOperation = "source-over";
+
+        targetCtx.drawImage(chromaOff.canvas, -W / 2 + dx, -H / 2, W, H);
+      };
+
+      targetCtx.save();
+      targetCtx.globalCompositeOperation = "screen";
+      targetCtx.globalAlpha = clamp(d / 24, 0.12, 0.36);
+      tintComposite("#ff2442", d);
+      tintComposite("#00e5ff", -d);
+      targetCtx.restore();
+    }
   }
   targetCtx.restore();
 

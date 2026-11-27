@@ -6,7 +6,7 @@ import {
   clamp,
   dec,
   drawStarGlint,
-  ensureOffscreen,
+  ensureHiDpiOffscreen,
   fontSerif,
   hash,
   ioC,
@@ -283,13 +283,10 @@ export function drawKiroChromeTribal(effectCtx: EffectContext): void {
     u = (T - 11.6) / 4.4;
   }
 
-  const off = ensureOffscreen(chromeStage, W, H);
+  const off = ensureHiDpiOffscreen(chromeStage, W, H, ctx);
   const g = off ? off.ctx : ctx;
   if (off) {
     chromeStage = off.canvas;
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalAlpha = 1;
-    g.globalCompositeOperation = "source-over";
   }
 
   let darkOverlay = true;

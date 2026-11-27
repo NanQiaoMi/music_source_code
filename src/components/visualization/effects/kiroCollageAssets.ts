@@ -49,8 +49,8 @@ export function makeSticker(src: HTMLCanvasElement, border = 5, shadow = true): 
   sg.fillStyle = "#fbfaf4";
   sg.fillRect(0, 0, sil.width, sil.height);
 
-  for (let a = 0; a < 16; a++) {
-    const an = (a / 16) * Math.PI * 2;
+  for (let a = 0; a < 8; a++) {
+    const an = (a / 8) * Math.PI * 2;
     rg.drawImage(sil, pad + Math.cos(an) * border, pad + Math.sin(an) * border);
   }
   rg.drawImage(sil, pad, pad);
@@ -900,21 +900,21 @@ export function getCollageAssetBank(): CollageAssetBank | null {
     clouds.push(cl);
   }
   const cloudSt = clouds.slice(0, 3).map((c) => makeSticker(c, 5));
-  const hFar = bakeHills(11, 1400, 280, 160, 48, ["#8fc6a0", "#79b28a", "#6a9e7a"], 18);
-  const hMid = bakeHills(12, 1400, 320, 160, 58, ["#7cc24a", "#5ea83a", "#3f7f2a"], 22);
-  const hNear = bakeHills(13, 1400, 300, 125, 44, ["#a6dc56", "#78bf3c", "#4e8f2c"], 4);
-  const bed = bakeFlowerBed(21, 1400, 220, 1.0);
-  const bedFront = bakeFlowerBed(22, 1400, 270, 1.15);
+  const hFar = bakeHills(11, 960, 220, 130, 38, ["#8fc6a0", "#79b28a", "#6a9e7a"], 14);
+  const hMid = bakeHills(12, 960, 240, 130, 46, ["#7cc24a", "#5ea83a", "#3f7f2a"], 16);
+  const hNear = bakeHills(13, 960, 220, 100, 36, ["#a6dc56", "#78bf3c", "#4e8f2c"], 4);
+  const bed = bakeFlowerBed(21, 960, 180, 0.9);
+  const bedFront = bakeFlowerBed(22, 960, 220, 1.0);
   const sheepRaw = [0, 1, 2, 3].map((i) => bakeSheep(30 + i, 0.56 + (i % 3) * 0.12));
-  const earthRaw = bakePlanet(0.3, 95, "earth");
-  const moonRaw = bakePlanet(1.7, 50, "moon");
-  const rainbowRaw = bakeRainbow(180);
+  const earthRaw = bakePlanet(0.3, 72, "earth");
+  const moonRaw = bakePlanet(1.7, 42, "moon");
+  const rainbowRaw = bakeRainbow(150);
   const balloonRaw = [bakeBalloon(0), bakeBalloon(3)];
   const bflyRaw = [bakeButterfly(20), bakeButterfly(205), bakeButterfly(48)];
-  const daisyRaw = bakeFlower("daisy", 68, 9);
-  const cosmosRaw = bakeFlower("cosmos", 58, 8);
-  const poolRaw = bakePool(280, 135);
-  const stars = bakeStarsSky(77, 1280, 900, 950);
+  const daisyRaw = bakeFlower("daisy", 58, 9);
+  const cosmosRaw = bakeFlower("cosmos", 50, 8);
+  const poolRaw = bakePool(240, 115);
+  const stars = bakeStarsSky(77, 960, 680, 720);
   const frame = bakeFoliageFrame();
 
   if (

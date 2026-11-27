@@ -9,7 +9,7 @@ import {
   createRng,
   dec,
   drawStarGlint,
-  ensureOffscreen,
+  ensureHiDpiOffscreen,
   fbm,
   fontMono,
   hash,
@@ -272,7 +272,7 @@ function getCosmicSprites(): CosmicSprites | null {
   ];
   const nebulaClouds: HTMLCanvasElement[] = [];
   for (const [col, sd] of cloudDefs) {
-    const N = 160;
+    const N = 96;
     const c = createOffscreenCanvas(N, N);
     if (!c) return null;
     const x = c.getContext("2d");
@@ -283,7 +283,7 @@ function getCosmicSprites(): CosmicSprites | null {
         const dx = (px - N / 2) / (N / 2);
         const dy = (py - N / 2) / (N / 2);
         const r = Math.min(1, Math.hypot(dx, dy));
-        const n = fbm(px * 0.032 + sd, py * 0.032 + sd * 0.7, 4);
+        const n = fbm(px * 0.052 + sd, py * 0.052 + sd * 0.7, 3);
         const v = Math.max(0, n - 0.34) * 2.2 * Math.pow(1 - r, 1.6);
         const idx = (py * N + px) * 4;
         id.data[idx] = col[0];
@@ -297,16 +297,16 @@ function getCosmicSprites(): CosmicSprites | null {
   }
 
   // Volumetric God-Ray wheel
-  const godrayWheel = createOffscreenCanvas(360, 360);
+  const godrayWheel = createOffscreenCanvas(256, 256);
   if (!godrayWheel) return null;
   const rx = godrayWheel.getContext("2d");
   if (!rx) return null;
   const rRng = createRng(808);
-  rx.translate(180, 180);
-  for (let i = 0; i < 84; i++) {
+  rx.translate(128, 128);
+  for (let i = 0; i < 64; i++) {
     const a = rRng() * Math.PI * 2;
-    const w = 0.012 + rRng() * 0.038;
-    const L = 90 + rRng() * 90;
+    const w = 0.014 + rRng() * 0.04;
+    const L = 64 + rRng() * 64;
     const g = rx.createLinearGradient(0, 0, Math.cos(a) * L, Math.sin(a) * L);
     g.addColorStop(0, `rgba(174,203,255,${0.26 + rRng() * 0.28})`);
     g.addColorStop(1, "rgba(174,203,255,0)");
@@ -319,7 +319,7 @@ function getCosmicSprites(): CosmicSprites | null {
   }
 
   // Banded Gas Giant sphere (sun-lit + Fresnel atmosphere rim)
-  const PN = 260;
+  const PN = 160;
   const planetDisc = createOffscreenCanvas(PN, PN);
   if (!planetDisc) return null;
   const pxCtx = planetDisc.getContext("2d");
@@ -348,7 +348,7 @@ function getCosmicSprites(): CosmicSprites | null {
       }
       const nz = Math.sqrt(1 - rr);
       const u = Math.atan2(nx, nz);
-      const band = fbm(u * 1.4 + 4, ny * 6.5 + 2, 4) * 0.65 + fbm(u * 3.1, ny * 16, 3) * 0.35;
+      const band = fbm(u * 1.4 + 4, ny * 6.5 + 2, 3) * 0.65 + fbm(u * 3.1, ny * 16, 2) * 0.35;
       const c1r = lerp(14, 65, band);
       const c1g = lerp(22, 106, band);
       const c1b = lerp(74, 224, band);
@@ -830,13 +830,10 @@ export function drawKiroCosmicVoyage(effectCtx: EffectContext): void {
   const lt = sceneMode >= 1 ? audio.t % shotDur : audio.musicTime % shotDur;
   const u = clamp(lt / shotDur);
 
-  const off = ensureOffscreen(cosmicStage, W, H);
+  const off = ensureHiDpiOffscreen(cosmicStage, W, H, ctx);
   const g = off ? off.ctx : ctx;
   if (off) {
     cosmicStage = off.canvas;
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalAlpha = 1;
-    g.globalCompositeOperation = "source-over";
   }
 
   // Deep space background
