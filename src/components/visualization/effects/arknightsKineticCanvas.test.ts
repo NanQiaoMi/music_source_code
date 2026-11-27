@@ -28,6 +28,8 @@ import { ArknightsCoverPlateCache, resolveCoverSourceUrl } from "./arknightsCove
 import {
   ARK_NEAR_CLIP_DIST,
   buildWeldedTracePoints,
+  drawStyledTrace,
+  fillMaterialTextureOverlay,
   proj3D,
   projectPinholePlane,
 } from "./arknightsGraphics";
@@ -2066,5 +2068,235 @@ describe("PR-1 P0 Real-Lyrics Pipeline, Cover Proxy Allowlist & WordUnit Fixes",
     // Contiguous unique hero span guarantees scattered duplicates outside span aren't matched
     expect(findUniqueHeroSpan("今夜星夜", "夜")).toEqual({ start: 1, end: 2 });
     expect(findUniqueHeroSpan(fullText, "storm")).toEqual({ start: 12, end: 17 });
+  });
+});
+
+describe("V4 Visual Elevation — Distinct Media, Native Prototypes, HUD Hygiene & Light-Safety", () => {
+  it("defines distinct V4 typography weights, tracking, all 5 material textures, and differentiated camera profiles", () => {
+    const weights = new Set(ARK_ART_STYLES.map((s) => s.fontWeightPrimary));
+    const trackings = new Set(ARK_ART_STYLES.map((s) => s.letterSpacingEm));
+    const materials = new Set(ARK_ART_STYLES.map((s) => s.materialTexture));
+
+    expect(weights.size).toBeGreaterThanOrEqual(4);
+    expect(trackings.size).toBeGreaterThanOrEqual(6);
+    expect(materials).toEqual(
+      new Set(["film-grain", "cotton-paper", "xuan-paper", "gilded-vellum", "caustic-etch"])
+    );
+
+    expect(resolveArkArtStyle(1).fontWeightPrimary).toBe(300);
+    expect(resolveArkArtStyle(1).letterSpacingEm).toBe(0.22);
+    expect(resolveArkArtStyle(3).fontWeightPrimary).toBe(900);
+    expect(resolveArkArtStyle(4).fontWeightPrimary).toBe(300);
+    expect(resolveArkArtStyle(6).fontWeightPrimary).toBe(600);
+
+    // Camera profiles differentiate agile terminal vs calm calligraphic/liturgical media
+    expect(resolveArkArtStyle(0).cameraProfile).toEqual({
+      overshootMul: 1.0,
+      skewMul: 1.0,
+      boilMul: 1.0,
+      driftMul: 1.0,
+      easeTension: 1.0,
+    });
+    expect(resolveArkArtStyle(5).cameraProfile).toEqual({
+      overshootMul: 0,
+      skewMul: 0,
+      boilMul: 0,
+      driftMul: 0.2,
+      easeTension: 0.5,
+    });
+
+    // Yan (5) zero skewMul yields 0 inertial skew during camera flight
+    const yanPlan = buildArknightsWorldPlan({
+      songId: "v4-cam-yan",
+      title: "Yan Survey",
+      artist: "MSR",
+      album: "OST",
+      lyricsText: SAMPLE_LRC,
+      translationLyricsText: "",
+      duration: 72,
+      styleMode: 6,
+      lyricFillMode: 0,
+    });
+    const node1 = yanPlan.nodes[1]!;
+    const midFly = node1.tStart + Math.min(0.25, node1.transitionDuration * 0.4);
+    const yanCam = evaluateArknightsCamera(yanPlan, midFly, {
+      cameraEnergy: 1.2,
+      beatPulse: 0.5,
+      reducedMotion: false,
+    });
+    expect(yanCam.skewX).toBe(0);
+    expect(yanCam.skewY).toBe(0);
+
+    // C0 continuity across node boundaries under custom cameraProfile
+    const before = evaluateArknightsCamera(yanPlan, node1.tStart - 0.0001, {
+      cameraEnergy: 1.0,
+      beatPulse: 0,
+      reducedMotion: false,
+    });
+    const atStart = evaluateArknightsCamera(yanPlan, node1.tStart, {
+      cameraEnergy: 1.0,
+      beatPulse: 0,
+      reducedMotion: false,
+    });
+    expect(Math.hypot(atStart.x - before.x, atStart.y - before.y)).toBeLessThan(1.5);
+  });
+
+  it("allocates >= 75% weight to flagship+native prototypes per style and excludes POLARITY_SLAM in SRC-04 & LONE_TRAIL_TELEMETRY in AEG-07", () => {
+    const flagshipAndNativeByStyle: readonly (readonly string[])[] = [
+      ["PRTS_TACTICAL_VIEWPORT", "PRTS_DOSSIER", "PRTS_DECODE_STREAM"],
+      ["APOLLO_ORBITAL_PLATE", "LONE_TRAIL_TELEMETRY", "KINETIC_TRACKING_RING"],
+      ["BABEL_REDACTED_FOLIO", "SPLIT_EDITORIAL_SPREAD"],
+      ["ENDFIELD_CAD_MONOLITH", "CONSTRUCTIVIST_SLASH", "POLARITY_SLAM"],
+      ["NOIR_CONTACT_SHEET", "SPLIT_EDITORIAL_SPREAD"],
+      ["YAN_CARTOGRAPHY_SCROLL", "TOPOGRAPHIC_INK_STELE", "VERTICAL_STELE"],
+      ["LATERANO_ROSE_ALTAR", "SPLIT_EDITORIAL_SPREAD"],
+      ["AEGIR_ABYSSAL_CHART", "KINETIC_TRACKING_RING", "TOPOGRAPHIC_INK_STELE"],
+    ];
+
+    ARK_ART_STYLES.forEach((style, idx) => {
+      const entries = Object.entries(style.prototypeWeights);
+      const totalWeight = entries.reduce((sum, [, w]) => sum + w, 0);
+      const nativeSet = new Set(flagshipAndNativeByStyle[idx] ?? []);
+      const nativeWeight = entries
+        .filter(([proto]) => nativeSet.has(proto))
+        .reduce((sum, [, w]) => sum + w, 0);
+      expect(totalWeight).toBeGreaterThan(0);
+      expect(nativeWeight / totalWeight).toBeGreaterThanOrEqual(0.75);
+    });
+
+    expect(resolveArkArtStyle(4).prototypeWeights.POLARITY_SLAM ?? 0).toBe(0);
+    expect(resolveArkArtStyle(7).prototypeWeights.LONE_TRAIL_TELEMETRY ?? 0).toBe(0);
+  });
+
+  it("renders zero internal prototype enum names on HUD and keeps LTR-06 & BBL-03 light-safe with zero setTransform calls", () => {
+    const allEnumNames = ALL_ARK_PROTOTYPES as readonly string[];
+
+    for (let styleMode = 1; styleMode <= 8; styleMode += 1) {
+      const { effectCtx, recorded } = createEffectCtx({
+        time: 2400 + styleMode * 150,
+        params: {
+          styleMode,
+          hudDetail: 1.0,
+          motionFx: 1.4,
+          letterbox: 1.0,
+          blueprintDensity: 1.2,
+          grainTexture: 1.0,
+        },
+      });
+      expect(() => drawArknightsKineticCanvas(effectCtx)).not.toThrow();
+      expect(recorded.setTransformCalls).toHaveLength(0);
+
+      for (const text of recorded.fillTexts) {
+        for (const enumName of allEnumNames) {
+          expect(text).not.toContain(enumName);
+        }
+      }
+
+      const style = resolveArkArtStyle(styleMode - 1);
+      if (style.isLight) {
+        // LTR-06 (styleId=6) and BBL-03 (styleId=2) must never emit screen/lighter
+        expect(recorded.compositeOps).not.toContain("screen");
+        expect(recorded.compositeOps).not.toContain("lighter");
+      }
+    }
+  });
+
+  it("renders non-PCB styled traces, all 5 material texture overlays, and all 8 style-native PORTAL_THROUGH_LETTER portals cleanly", () => {
+    const traceKinds = [1, 2, 4, 5, 6, 7] as const; // RL-02 orbital-arc, BBL-03 red-ink-rule, SRC-04 noir-hairline, YAN-05 survey-elevation, LTR-06 gilded-ray, AEG-07 bathymetry-line
+    for (const styleId of traceKinds) {
+      const style = resolveArkArtStyle(styleId);
+      const { ctx } = createRecordedMockCtx(1280, 720);
+      expect(() =>
+        drawStyledTrace(
+          ctx,
+          [
+            [-240, -90],
+            [0, -90],
+            [180, 90],
+          ],
+          style,
+          true,
+          0.5
+        )
+      ).not.toThrow();
+      expect(() =>
+        drawStyledTrace(
+          ctx,
+          [
+            [-200, 40],
+            [220, -60],
+          ],
+          style,
+          false,
+          undefined
+        )
+      ).not.toThrow();
+    }
+
+    const materialKinds = [
+      "film-grain",
+      "cotton-paper",
+      "xuan-paper",
+      "gilded-vellum",
+      "caustic-etch",
+    ] as const;
+    for (const kind of materialKinds) {
+      const { ctx, compositeOps } = createRecordedMockCtx(1280, 720);
+      expect(() => fillMaterialTextureOverlay(ctx, 1280, 720, kind, 0.14, 12, true)).not.toThrow();
+      expect(compositeOps).not.toContain("screen");
+      expect(compositeOps).not.toContain("lighter");
+    }
+
+    const cache = createArkTextMeasureCache(getArkFontEpoch());
+    const audio = new ArkAudioTelemetry().update(new Uint8Array(128).fill(110), 1 / 60, 2.0, true);
+    for (let styleId = 0; styleId < 8; styleId += 1) {
+      const style = resolveArkArtStyle(styleId);
+      const portalRec = createRecordedMockCtx(1280, 720);
+      const portalNode: ArkCanvasNode = {
+        id: `v4-portal-${styleId}`,
+        index: styleId,
+        seed: 500 + styleId,
+        actIndex: styleId % 4,
+        styleId,
+        section: "chorus",
+        prototype: "PORTAL_THROUGH_LETTER",
+        tStart: 10,
+        tEnd: 15,
+        tRevealEnd: 12.5,
+        text: "穿过星辰与深海坐标",
+        heroKeyword: "深海",
+        translation: "Across the stars and abyss",
+        codeTag: `${style.code} // PORTAL`,
+        subLabel: style.actTitle,
+        x: 0,
+        y: 0,
+        w: 1100,
+        h: 600,
+        rot: 0,
+        targetZoom: 1,
+        transitionIn: "T4",
+        transitionDuration: 0.6,
+        isShortLine: false,
+      };
+      expect(() =>
+        renderArknightsNode({
+          ctx: portalRec.ctx,
+          node: portalNode,
+          lifecycle: resolveNodeLifecycle(portalNode, 12.2),
+          palette: style,
+          style,
+          audio,
+          t60: 12.2,
+          t12: quantizeStepTime(12.2, 12),
+          musicTime: 12.2,
+          camZoom: 1.0,
+          worldToScreenScale: 0.85,
+          measureCache: cache,
+          reducedMotion: false,
+          polarityFlashAllowed: false,
+        })
+      ).not.toThrow();
+      expect(portalRec.fillTexts.some((t) => t.includes("PORTAL APERTURE"))).toBe(false);
+    }
   });
 });

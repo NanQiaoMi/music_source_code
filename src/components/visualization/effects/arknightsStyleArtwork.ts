@@ -16,6 +16,7 @@ import {
   drawOriginiumOctahedron3D,
   drawOriginiumRhombus,
   drawRegistrationCross,
+  drawRulerScale,
   proj3D,
 } from "./arknightsGraphics";
 import type { ArkSectorWatermark } from "./arknightsPlanner";
@@ -163,314 +164,766 @@ export function drawArchitecturalStyleArtwork(
 
   switch (style.farArchitecture) {
     case "octahedron": {
-      // PRTS-01: Multi-layer hex Originium crystal cluster + biomedical radar arcs
-      ctx.strokeStyle = hexToRgba(style.accent2, 0.25);
-      ctx.lineWidth = 1;
+      // PRTS-01: Faceted Originium polyhedron (proj3D) + vernier caliper scale + neural node graph
+      const yaw = t60 * 0.34 + (seed % 7) * 0.4;
+      const pitch = 0.28 + Math.sin(t60 * 0.21) * 0.08;
+      const polyRadius = r * (0.9 + audio.subBass * 0.08);
+      const polyVerts: readonly [number, number, number][] = [
+        [0, -1.32, 0], // 0 top apex
+        [0.86, -0.35, 0.28], // 1 upper ring
+        [0.24, -0.35, 0.88], // 2
+        [-0.86, -0.35, 0.28], // 3
+        [-0.24, -0.35, -0.88], // 4
+        [0.62, 0.42, -0.62], // 5 lower ring
+        [-0.62, 0.42, 0.62], // 6
+        [0, 1.32, 0], // 7 bottom apex
+      ];
+      const polyFaces: readonly (readonly [number, number, number])[] = [
+        [0, 1, 2],
+        [0, 2, 3],
+        [0, 3, 4],
+        [0, 4, 5],
+        [0, 5, 1],
+        [1, 2, 6],
+        [2, 3, 6],
+        [4, 5, 1],
+        [7, 6, 2],
+        [7, 5, 6],
+        [7, 4, 5],
+        [7, 3, 6],
+      ];
+      const projVerts = polyVerts.map(([vx, vy, vz]) =>
+        proj3D(vx, vy, vz, pitch, yaw, 0.14, polyRadius, 480)
+      );
+
+      // Biomedical radar rings behind polyhedron
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.22);
+      ctx.lineWidth = 0.95;
       for (let ring = 1; ring <= 3; ring += 1) {
         ctx.beginPath();
-        ctx.arc(cx, cy, r * ring * 0.36, 0, Math.PI * 2);
+        ctx.arc(cx, cy, r * ring * 0.38, 0, Math.PI * 2);
         ctx.stroke();
       }
-      // Sweep wedge
-      const sweep = t60 * 0.75 + (seed % 7);
-      ctx.fillStyle = hexToRgba(style.accent2, 0.14);
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.arc(cx, cy, r * 1.05, sweep, sweep + 0.55);
-      ctx.closePath();
-      ctx.fill();
 
-      drawOriginiumRhombus(ctx, cx, cy, r * (0.88 + audio.subBass * 0.08), {
-        fill: hexToRgba(style.accent, 0.11),
-        stroke: style.accent,
-        innerStroke: style.accent2,
-        lineWidth: 1.8,
-        radarSweepRad: sweep,
+      // Neural node graph around crystal periphery
+      const neuralNodes: Array<[number, number]> = [];
+      for (let i = 0; i < 7; i += 1) {
+        const ang = (i / 7) * Math.PI * 2 + seed * 0.37;
+        const nr = r * (1.02 + hash2D(seed + i * 13, 31) * 0.32);
+        neuralNodes.push([cx + Math.cos(ang) * nr, cy + Math.sin(ang) * nr * 0.78]);
+      }
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.32);
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      for (let i = 0; i < neuralNodes.length; i += 1) {
+        const [nx, ny] = neuralNodes[i]!;
+        const [mx, my] = neuralNodes[(i + 1) % neuralNodes.length]!;
+        const [kx, ky] = neuralNodes[(i + 3) % neuralNodes.length]!;
+        ctx.moveTo(nx, ny);
+        ctx.lineTo(mx, my);
+        if (i % 2 === 0) {
+          ctx.moveTo(nx, ny);
+          ctx.lineTo(kx, ky);
+        }
+      }
+      ctx.stroke();
+      for (let i = 0; i < neuralNodes.length; i += 1) {
+        const [nx, ny] = neuralNodes[i]!;
+        ctx.fillStyle = i % 3 === 0 ? style.accent : style.accent2;
+        ctx.beginPath();
+        ctx.arc(nx, ny, i % 3 === 0 ? 3.4 : 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Shaded Originium crystal facets + crisp wireframe ridges
+      const sortedFaces = polyFaces
+        .map((face, fIdx) => {
+          const zAvg = (projVerts[face[0]]!.z + projVerts[face[1]]!.z + projVerts[face[2]]!.z) / 3;
+          return { face, fIdx, zAvg };
+        })
+        .sort((a, b) => b.zAvg - a.zAvg);
+
+      for (const { face, fIdx, zAvg } of sortedFaces) {
+        const p0 = projVerts[face[0]]!;
+        const p1 = projVerts[face[1]]!;
+        const p2 = projVerts[face[2]]!;
+        const frontLight = clamp(0.5 - zAvg * 0.35, 0.08, 0.32);
+        ctx.fillStyle = hexToRgba(fIdx % 3 === 0 ? style.accent : style.accent2, frontLight * 0.75);
+        ctx.beginPath();
+        ctx.moveTo(cx + p0.x, cy + p0.y);
+        ctx.lineTo(cx + p1.x, cy + p1.y);
+        ctx.lineTo(cx + p2.x, cy + p2.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = hexToRgba(fIdx % 2 === 0 ? style.accent : style.ink, 0.62);
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+
+      // Vernier caliper scale along bottom edge
+      const calX = x + 18;
+      const calY = y + h - 28;
+      const calW = Math.max(80, w - 36);
+      const jawNorm = clamp(
+        0.42 + Math.sin(t60 * 0.55 + seed) * 0.16 + audio.bass * 0.15,
+        0.1,
+        0.9
+      );
+      drawRulerScale(ctx, calX, calY, calW, {
+        tickStep: 12,
+        majorEvery: 5,
+        color: hexToRgba(style.muted, 0.62),
+        accentColor: style.accent,
+        cursorNorm: jawNorm,
       });
+      const jawX = calX + jawNorm * calW;
+      ctx.strokeStyle = style.accent;
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(jawX - 10, calY - 12, 20, 10);
+      ctx.fillStyle = style.accent;
+      ctx.font = buildArkFont("MONO_DATA", 8.5, 600);
+      ctx.textAlign = "right";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(`${(jawNorm * 48).toFixed(2)}mm`, x + w - 16, calY - 4);
       drawDotMatrix(
         ctx,
-        x + 16,
-        y + 16,
-        7,
-        4,
-        9,
-        1.6,
+        x + 14,
+        y + 14,
+        6,
+        3,
+        8,
+        1.4,
         seed,
-        hexToRgba(style.muted, 0.48),
+        hexToRgba(style.muted, 0.45),
         style.accent
       );
       break;
     }
 
     case "orbital-rings": {
-      // RL-02: Celestial armillary sphere + Hohmann dual-ellipse transfer + punch ticks
-      ctx.strokeStyle = hexToRgba(style.muted, 0.28);
-      ctx.lineWidth = 0.9;
-      for (let i = -3; i <= 3; i += 1) {
-        ctx.beginPath();
-        ctx.moveTo(x, cy + i * (h * 0.14));
-        ctx.lineTo(x + w, cy + i * (h * 0.14));
-        ctx.stroke();
-      }
-      ctx.strokeStyle = hexToRgba(style.accent, 0.68);
+      // RL-02: Precision Apollo armillary sphere with 5°/15° ticks + L1/L2 Lagrange markers + hyperbolic orbit
+      ctx.strokeStyle = hexToRgba(style.muted, 0.22);
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(x + 12, cy);
+      ctx.lineTo(x + w - 12, cy);
+      ctx.moveTo(cx, y + 12);
+      ctx.lineTo(cx, y + h - 12);
+      ctx.stroke();
+
+      // Graduated outer armillary bezel with 5° minor & 15° major ticks
+      const bezelR = r * 1.08;
+      ctx.strokeStyle = hexToRgba(style.accent, 0.55);
       ctx.lineWidth = 1.4;
-      for (let i = 0; i < 4; i += 1) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, bezelR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = hexToRgba(style.ink, 0.52);
+      ctx.beginPath();
+      for (let deg = 0; deg < 360; deg += 5) {
+        const rad = (deg * Math.PI) / 180 + t60 * 0.04;
+        const isMajor = deg % 15 === 0;
+        const inner = bezelR - (isMajor ? 9 : 4);
+        ctx.moveTo(cx + Math.cos(rad) * inner, cy + Math.sin(rad) * inner);
+        ctx.lineTo(cx + Math.cos(rad) * bezelR, cy + Math.sin(rad) * bezelR);
+      }
+      ctx.stroke();
+
+      // Tilted inner gimbal ellipses
+      for (let i = 0; i < 3; i += 1) {
+        ctx.strokeStyle = hexToRgba(i === 1 ? style.accent2 : style.accent, 0.62);
+        ctx.lineWidth = 1.25;
         ctx.beginPath();
         ctx.ellipse(
           cx,
           cy,
-          r * (0.45 + i * 0.24),
-          r * (0.22 + i * 0.14),
-          t60 * (i % 2 === 0 ? 0.22 : -0.15) + i * 0.65,
+          r * (0.48 + i * 0.21),
+          r * (0.2 + i * 0.12),
+          t60 * (i % 2 === 0 ? 0.18 : -0.14) + i * 0.58,
           0,
           Math.PI * 2
         );
         ctx.stroke();
       }
-      // Orbiting probe dot
-      const probeAng = t60 * 0.65 + seed;
-      const px = cx + Math.cos(probeAng) * r * 0.7;
-      const py = cy + Math.sin(probeAng) * r * 0.35;
+
+      // Hyperbolic escape trajectory arc sweeping past periapsis
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.82);
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let s = -16; s <= 16; s += 1) {
+        const u = s * 0.095;
+        const hx = cx - r * 0.35 + Math.cosh(u) * r * 0.52;
+        const hy = cy + Math.sinh(u) * r * 0.48;
+        if (s === -16) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      }
+      ctx.stroke();
+
+      // L1 & L2 Lagrange markers along orbital axis
+      const l1x = cx - r * 0.72;
+      const l2x = cx + r * 0.86;
+      drawRegistrationCross(ctx, l1x, cy, 8, 2.5, style.accent, 1.2);
+      drawRegistrationCross(ctx, l2x, cy, 8, 2.5, style.accent2, 1.2);
+      ctx.fillStyle = style.ink;
+      ctx.font = buildArkFont("MONO_DATA", 9, 600);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillText("L1", l1x, cy - 10);
+      ctx.fillText("L2", l2x, cy - 10);
+
+      // Orbiting probe dot along hyperbolic transfer
+      const probeU = ((t60 * 0.55 + seed * 0.2) % 2.4) - 1.2;
+      const px = cx - r * 0.35 + Math.cosh(probeU) * r * 0.52;
+      const py = cy + Math.sinh(probeU) * r * 0.48;
       ctx.fillStyle = style.accent2;
       ctx.beginPath();
-      ctx.arc(px, py, 4.5 + audio.beatPulse * 2, 0, Math.PI * 2);
+      ctx.arc(px, py, 4 + audio.beatPulse * 1.8, 0, Math.PI * 2);
       ctx.fill();
-      // Punch-card bottom margin
-      for (let p = 0; p < 12; p += 1) {
-        if (hash2D(seed + p, 19) > 0.35) {
-          ctx.fillStyle = hexToRgba(style.ink, 0.52);
-          ctx.fillRect(x + 18 + p * 14, y + h - 18, 8, 5);
-        }
-      }
       break;
     }
 
     case "redacted-archive": {
-      // BBL-03: 3x3 microfilm contact frame + layered redaction bars + weathered crimson oval seal
-      const cellW = (w - 36) / 3;
-      const cellH = (h - 36) / 3;
-      ctx.strokeStyle = hexToRgba(style.ink, 0.24);
-      ctx.lineWidth = 0.8;
-      for (let gx = 0; gx < 3; gx += 1) {
-        for (let gy = 0; gy < 3; gy += 1) {
-          ctx.strokeRect(x + 18 + gx * cellW, y + 18 + gy * cellH, cellW - 4, cellH - 4);
-        }
-      }
-      for (let row = 0; row < 7; row += 1) {
-        const rw = w * (0.3 + hash2D(seed + row * 11, 17) * 0.5);
-        const ry = y + 26 + row * ((h - 52) / 7);
-        ctx.fillStyle = row === 2 || row === 5 ? style.accent : hexToRgba(style.ink, 0.8);
-        ctx.fillRect(x + 22, ry, rw, row === 2 ? 12 : 7);
-      }
-      // Weathered oval crimson seal
+      // BBL-03: Layered archival dossier card with corner tape/staple + distressed broken double-circle stamp
+      const cardX = x + 18;
+      const cardY = y + 18;
+      const cardW = Math.max(80, w - 36);
+      const cardH = Math.max(80, h - 36);
+
+      // Under-sheet tilted -2.8°
       ctx.save();
-      ctx.translate(x + w - 58, y + h - 42);
-      ctx.rotate(-0.18);
-      ctx.strokeStyle = hexToRgba(style.accent, 0.78);
-      ctx.lineWidth = 1.6;
+      ctx.translate(cx, cy);
+      ctx.rotate(-0.048);
+      ctx.fillStyle = hexToRgba(style.surface, 0.96);
+      ctx.fillRect(-cardW * 0.5, -cardH * 0.5, cardW, cardH);
+      ctx.strokeStyle = hexToRgba(style.ink, 0.22);
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-cardW * 0.5, -cardH * 0.5, cardW, cardH);
+      ctx.restore();
+
+      // Top cotton folio card
+      ctx.fillStyle = hexToRgba(style.bg, 0.96);
+      ctx.fillRect(cardX, cardY, cardW, cardH);
+      ctx.strokeStyle = hexToRgba(style.ink, 0.38);
+      ctx.lineWidth = 1.1;
+      ctx.strokeRect(cardX, cardY, cardW, cardH);
+
+      // Corner masking tape (top-right) & twin metallic staple (top-left)
+      ctx.save();
+      ctx.translate(cardX + cardW - 14, cardY + 8);
+      ctx.rotate(0.58);
+      ctx.fillStyle = hexToRgba(style.danger, 0.34);
+      ctx.fillRect(-20, -6, 40, 12);
+      ctx.restore();
+      ctx.strokeStyle = hexToRgba(style.ink, 0.65);
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.ellipse(0, 0, 36, 16, 0, 0, Math.PI * 2);
+      ctx.moveTo(cardX + 12, cardY + 14);
+      ctx.lineTo(cardX + 28, cardY + 10);
       ctx.stroke();
-      ctx.fillStyle = style.accent;
-      ctx.font = buildArkFont("MONO_DATA", 8.5, 700);
+
+      // Ruled lines & black/crimson redaction bars
+      for (let row = 0; row < 6; row += 1) {
+        const rw = cardW * (0.28 + hash2D(seed + row * 11, 17) * 0.48);
+        const ry = cardY + 26 + row * ((cardH - 52) / 6);
+        ctx.strokeStyle = hexToRgba(style.muted, 0.24);
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(cardX + 14, ry + 11);
+        ctx.lineTo(cardX + cardW - 14, ry + 11);
+        ctx.stroke();
+        ctx.fillStyle = row === 2 || row === 4 ? style.accent : hexToRgba(style.ink, 0.84);
+        ctx.fillRect(cardX + 16, ry, rw, row === 2 ? 10 : 6.5);
+      }
+
+      // Distressed broken double-circle crimson stamp
+      const stampR = Math.min(34, Math.min(w, h) * 0.16);
+      ctx.save();
+      ctx.translate(cardX + cardW - stampR - 18, cardY + cardH - stampR - 14);
+      ctx.rotate(-0.24);
+      ctx.strokeStyle = hexToRgba(style.accent, 0.82);
+      ctx.lineWidth = 1.8;
+      const arcGaps = [
+        [0.15, 1.35],
+        [1.55, 2.85],
+        [3.12, 4.45],
+        [4.75, 6.05],
+      ] as const;
+      for (const [a0, a1] of arcGaps) {
+        ctx.beginPath();
+        ctx.arc(0, 0, stampR, a0, a1);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, stampR * 0.74, a0 + 0.12, a1 - 0.1);
+        ctx.stroke();
+      }
+      ctx.fillStyle = hexToRgba(style.accent, 0.86);
+      ctx.font = buildArkFont("MONO_DATA", 8, 700);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("CONFIDENTIAL", 0, 0);
+      ctx.fillText("ARCHIVED", 0, 0);
       ctx.restore();
       break;
     }
 
     case "holo-grid": {
-      // EF-04: Real-time 3D isometric relay pylon wireframe (`proj3D`) + steel girders + volt bars
-      ctx.strokeStyle = hexToRgba(style.accent2, 0.34);
-      ctx.lineWidth = 1;
+      // EF-04: 3D Talos-II relay truss with internal cross-bracing & dimension arrows (1480.0mm)
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.28);
+      ctx.lineWidth = 0.9;
       ctx.beginPath();
       for (let i = -3; i <= 3; i += 1) {
-        ctx.moveTo(cx + i * 18, cy - r * 0.5);
-        ctx.lineTo(cx + i * 74, y + h);
+        ctx.moveTo(cx + i * 16, cy - r * 0.45);
+        ctx.lineTo(cx + i * 64, y + h);
       }
       ctx.stroke();
 
-      const verts: readonly [number, number, number][] = [
-        [-28, -75, -28],
-        [28, -75, -28],
-        [28, -75, 28],
-        [-28, -75, 28],
-        [-52, 75, -52],
-        [52, 75, -52],
-        [52, 75, 52],
-        [-52, 75, 52],
-      ];
-      const edges: readonly [number, number][] = [
-        [0, 1],
-        [1, 2],
-        [2, 3],
-        [3, 0],
-        [4, 5],
-        [5, 6],
-        [6, 7],
-        [7, 4],
-        [0, 4],
-        [1, 5],
-        [2, 6],
-        [3, 7],
-        [0, 6],
-        [1, 7],
-      ];
-      const yaw = t60 * 0.38 + (seed % 5);
-      const monolithRadius = Math.max(48, Math.min(w, h) * 0.36);
-      const pts = verts.map(([vx, vy, vz]) => {
-        const p = proj3D(vx / 75, vy / 75, vz / 75, 0.32, yaw, 0, monolithRadius, 420);
-        return [cx + p.x, cy + p.y] as const;
+      // 4-level tapered 3D truss (16 vertices: 4 corners x 4 tiers)
+      const tiers = [-1.05, -0.35, 0.35, 1.05] as const;
+      const radii = [0.34, 0.46, 0.58, 0.74] as const;
+      const yaw = t60 * 0.32 + (seed % 5);
+      const monolithRadius = Math.max(46, Math.min(w, h) * 0.34);
+      const ringPts = tiers.map((vy, tIdx) => {
+        const rad = radii[tIdx]!;
+        const corners: readonly [number, number][] = [
+          [-rad, -rad],
+          [rad, -rad],
+          [rad, rad],
+          [-rad, rad],
+        ];
+        return corners.map(([vx, vz]) => {
+          const p = proj3D(vx, vy, vz, 0.26, yaw, 0, monolithRadius, 420);
+          return [cx + p.x, cy + p.y] as const;
+        });
       });
+
+      // Horizontal collars + vertical chords
       ctx.strokeStyle = style.accent;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      for (const [a, b] of edges) {
-        ctx.moveTo(pts[a]![0], pts[a]![1]);
-        ctx.lineTo(pts[b]![0], pts[b]![1]);
+      for (let t = 0; t < ringPts.length; t += 1) {
+        const ring = ringPts[t]!;
+        for (let c = 0; c < 4; c += 1) {
+          const [x0, y0] = ring[c]!;
+          const [x1, y1] = ring[(c + 1) % 4]!;
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          if (t < ringPts.length - 1) {
+            const nextRing = ringPts[t + 1]!;
+            const [nx, ny] = nextRing[c]!;
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(nx, ny);
+          }
+        }
       }
       ctx.stroke();
+
+      // Internal diagonal X cross-bracing across each truss bay
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.76);
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      for (let t = 0; t < ringPts.length - 1; t += 1) {
+        const r0 = ringPts[t]!;
+        const r1 = ringPts[t + 1]!;
+        for (let c = 0; c < 4; c += 1) {
+          const nc = (c + 1) % 4;
+          ctx.moveTo(r0[c]![0], r0[c]![1]);
+          ctx.lineTo(r1[nc]![0], r1[nc]![1]);
+          ctx.moveTo(r0[nc]![0], r0[nc]![1]);
+          ctx.lineTo(r1[c]![0], r1[c]![1]);
+        }
+      }
+      ctx.stroke();
+
+      // Industrial volt header rail + CAD dimension arrows ("1480.0mm")
       ctx.fillStyle = style.accent;
-      ctx.fillRect(x, y, 10, h);
+      ctx.fillRect(x, y, 8, h);
+      const dimX = x + w - 24;
+      const dimTop = y + 24;
+      const dimBot = y + h - 24;
+      ctx.strokeStyle = hexToRgba(style.accent, 0.85);
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(dimX - 10, dimTop);
+      ctx.lineTo(dimX + 4, dimTop);
+      ctx.moveTo(dimX - 10, dimBot);
+      ctx.lineTo(dimX + 4, dimBot);
+      ctx.moveTo(dimX, dimTop);
+      ctx.lineTo(dimX, dimBot);
+      // Arrowheads
+      ctx.moveTo(dimX - 3.5, dimTop + 7);
+      ctx.lineTo(dimX, dimTop);
+      ctx.lineTo(dimX + 3.5, dimTop + 7);
+      ctx.moveTo(dimX - 3.5, dimBot - 7);
+      ctx.lineTo(dimX, dimBot);
+      ctx.lineTo(dimX + 3.5, dimBot - 7);
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(dimX - 7, cy);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = style.accent;
+      ctx.font = buildArkFont("MONO_DATA", 8.5, 700);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillText("1480.0mm", 0, 0);
+      ctx.restore();
       break;
     }
 
     case "noir-curtain": {
-      // SRC-04: Italian classical colonnade arch silhouette + 45° venetian shafts + crimson blade
-      ctx.fillStyle = hexToRgba(style.ink, 0.08);
+      // SRC-04: Layered classical colonnade silhouette + 35mm Kodak 5222 edge perforations/numbers + rain shafts
+      // 45° venetian cinema light shafts
+      ctx.fillStyle = hexToRgba(style.ink, 0.075);
       for (let i = -4; i <= 6; i += 1) {
-        const sx = x + i * 36;
+        const sx = x + i * 34;
         ctx.beginPath();
         ctx.moveTo(sx, y);
-        ctx.lineTo(sx + 14, y);
-        ctx.lineTo(sx - h * 0.55 + 14, y + h);
+        ctx.lineTo(sx + 13, y);
+        ctx.lineTo(sx - h * 0.55 + 13, y + h);
         ctx.lineTo(sx - h * 0.55, y + h);
         ctx.closePath();
         ctx.fill();
       }
-      // Colonnade arches
-      ctx.strokeStyle = hexToRgba(style.ink, 0.32);
-      ctx.lineWidth = 1.2;
+
+      // 35mm Kodak 5222 film sprocket rails on top & bottom
+      const railH = 18;
+      ctx.fillStyle = hexToRgba(style.bg, 0.92);
+      ctx.fillRect(x, y, w, railH);
+      ctx.fillRect(x, y + h - railH, w, railH);
+      const perfStep = 22;
+      ctx.fillStyle = hexToRgba(style.ink, 0.72);
+      for (let px = x + 10; px < x + w - 12; px += perfStep) {
+        ctx.fillRect(px, y + 4, 8, 9);
+        ctx.fillRect(px, y + h - railH + 5, 8, 9);
+      }
+      ctx.fillStyle = hexToRgba(style.accent2, 0.72);
+      ctx.font = buildArkFont("MONO_DATA", 7.5, 600);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText("KODAK 5222  //  34A", x + 12, y + railH + 4);
+      ctx.fillText("35A", x + w - 34, y + h - railH - 12);
+
+      // Multi-layer classical colonnade arches + fluted columns
+      const innerY = y + railH + 14;
+      const innerH = Math.max(40, h - railH * 2 - 22);
       const archCount = 3;
-      const archW = (w - 40) / archCount;
+      const archW = (w - 36) / archCount;
+      // Background colonnade shadow layer
+      ctx.fillStyle = hexToRgba(style.ink, 0.12);
       for (let a = 0; a < archCount; a += 1) {
-        const ax = x + 20 + a * archW + archW * 0.5;
+        const ax = x + 18 + a * archW + archW * 0.5;
+        ctx.fillRect(ax - archW * 0.12, innerY + 12, archW * 0.24, innerH - 12);
+      }
+      // Foreground colonnade arches
+      ctx.strokeStyle = hexToRgba(style.ink, 0.44);
+      ctx.lineWidth = 1.4;
+      for (let a = 0; a < archCount; a += 1) {
+        const ax = x + 18 + a * archW + archW * 0.5;
+        const rad = archW * 0.36;
         ctx.beginPath();
-        ctx.arc(ax, cy + 10, archW * 0.36, Math.PI, Math.PI * 2);
-        ctx.lineTo(ax + archW * 0.36, y + h - 14);
-        ctx.moveTo(ax - archW * 0.36, cy + 10);
-        ctx.lineTo(ax - archW * 0.36, y + h - 14);
+        ctx.arc(ax, innerY + rad + 10, rad, Math.PI, Math.PI * 2);
+        ctx.lineTo(ax + rad, innerY + innerH);
+        ctx.moveTo(ax - rad, innerY + rad + 10);
+        ctx.lineTo(ax - rad, innerY + innerH);
         ctx.stroke();
       }
-      ctx.strokeStyle = style.accent;
-      ctx.lineWidth = 3.2;
+
+      // Fine rain shafts
+      ctx.strokeStyle = hexToRgba(style.ink, 0.32);
+      ctx.lineWidth = 0.85;
       ctx.beginPath();
-      ctx.moveTo(x + w * 0.14, y + h * 0.9);
-      ctx.lineTo(x + w * 0.88, y + h * 0.1);
+      for (let i = 0; i < 14; i += 1) {
+        const rx = x + 14 + hash2D(seed + i * 19, 43) * (w - 28);
+        const ry = innerY + hash2D(seed + i * 31, 79) * (innerH * 0.65);
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx - 14, ry + 32);
+      }
+      ctx.stroke();
+
+      // Crimson razor slash
+      ctx.strokeStyle = style.accent;
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(x + w * 0.14, y + h - railH - 8);
+      ctx.lineTo(x + w * 0.88, y + railH + 8);
       ctx.stroke();
       break;
     }
 
     case "topo-contours": {
-      // YAN-05: 5-layer fractal ink mountain ridges + terrace hydro contours + paddy grid + yin/yang seals
-      for (let layer = 0; layer < 5; layer += 1) {
-        const baseY = y + h * (0.34 + layer * 0.12);
-        ctx.fillStyle = hexToRgba(
-          layer % 2 === 0 ? style.accent2 : style.ink,
-          0.08 + layer * 0.035
-        );
+      // YAN-05: Layered 青绿/ink mountain ridges with mist gap + +1240m contour ticks + ice-crackle lattice + dual seals
+      // Fine Song ice-crackle (冰裂纹) celadon lattice across upper sky
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.2);
+      ctx.lineWidth = 0.75;
+      ctx.beginPath();
+      const crackCols = 4;
+      const crackRows = 3;
+      const cw = w / crackCols;
+      const ch = (h * 0.48) / crackRows;
+      for (let gy = 0; gy < crackRows; gy += 1) {
+        for (let gx = 0; gx < crackCols; gx += 1) {
+          const px = x + (gx + 0.3 + hash2D(gx + seed, gy * 13) * 0.4) * cw;
+          const py = y + (gy + 0.3 + hash2D(gy + seed, gx * 29) * 0.4) * ch;
+          if (gx < crackCols - 1) {
+            const nx = x + (gx + 1.3 + hash2D(gx + 1 + seed, gy * 13) * 0.4) * cw;
+            const ny = y + (gy + 0.3 + hash2D(gy + seed, (gx + 1) * 29) * 0.4) * ch;
+            ctx.moveTo(px, py);
+            ctx.lineTo(nx, ny);
+          }
+          if (gy < crackRows - 1) {
+            const nx = x + (gx + 0.3 + hash2D(gx + seed, (gy + 1) * 13) * 0.4) * cw;
+            const ny = y + (gy + 1.3 + hash2D(gy + 1 + seed, gx * 29) * 0.4) * ch;
+            ctx.moveTo(px, py);
+            ctx.lineTo(nx, ny);
+          }
+        }
+      }
+      ctx.stroke();
+
+      // Layered 青绿 / pine-ink ridges separated by luminous mist gaps
+      for (let layer = 0; layer < 4; layer += 1) {
+        const baseY = y + h * (0.38 + layer * 0.13);
+        const ridgeColor = layer % 2 === 0 ? style.accent2 : style.ink;
+        ctx.fillStyle = hexToRgba(ridgeColor, 0.14 + layer * 0.045);
         ctx.beginPath();
         ctx.moveTo(x, y + h);
-        for (let sx = 0; sx <= 24; sx += 1) {
-          const px = x + (sx / 24) * w;
+        for (let sx = 0; sx <= 28; sx += 1) {
+          const px = x + (sx / 28) * w;
           const ridge =
-            Math.sin(sx * 0.45 + layer * 1.6 + seed) * 18 + Math.cos(sx * 0.95 - layer) * 9;
+            Math.sin(sx * 0.42 + layer * 1.65 + seed) * 18 + Math.cos(sx * 0.9 - layer) * 8;
           ctx.lineTo(px, baseY + ridge);
         }
         ctx.lineTo(x + w, y + h);
         ctx.closePath();
         ctx.fill();
-      }
-      // Geometric paddy / ice-crackle lines
-      ctx.strokeStyle = hexToRgba(style.accent2, 0.36);
-      ctx.lineWidth = 0.85;
-      ctx.beginPath();
-      ctx.moveTo(x + 16, y + h * 0.28);
-      ctx.lineTo(x + w - 16, y + h * 0.38);
-      ctx.moveTo(x + w * 0.35, y + 14);
-      ctx.lineTo(x + w * 0.55, y + h - 14);
-      ctx.stroke();
 
-      // Yin + Yang Cinnabar seals
+        // Soft cloud mist gap along ridge valley
+        ctx.fillStyle = hexToRgba(style.bg, 0.58);
+        ctx.fillRect(x, baseY + 12, w, 8);
+      }
+
+      // Survey contour ticks & "+1240m" elevation marker
+      const contourY = y + h * 0.32;
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.52);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x + 14, contourY);
+      for (let sx = 0; sx <= 16; sx += 1) {
+        const px = x + 14 + (sx / 16) * (w - 72);
+        const py = contourY + Math.sin(sx * 0.55 + seed) * 10;
+        ctx.lineTo(px, py);
+        if (sx % 4 === 0) {
+          ctx.moveTo(px, py);
+          ctx.lineTo(px, py - 6);
+          ctx.moveTo(px, py);
+        }
+      }
+      ctx.stroke();
+      ctx.fillStyle = hexToRgba(style.accent2, 0.85);
+      ctx.font = buildArkFont("MONO_DATA", 8.5, 600);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "bottom";
+      ctx.fillText("+1240m", x + 16, contourY - 12);
+
+      // Carved dual seals (朱文 + 白文) in upper-right
+      const sealSize = 26;
+      const sx = x + w - sealSize - 14;
+      const sy = y + 14;
+      // Top 朱文 (red-outlined seal)
+      ctx.strokeStyle = style.accent;
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(sx, sy, sealSize, sealSize);
       ctx.fillStyle = style.accent;
-      ctx.fillRect(x + w - 54, y + 16, 36, 36);
-      ctx.fillStyle = style.ink;
-      ctx.font = buildArkFont("CJK_SERIF", 15, 900);
+      ctx.font = buildArkFont("CJK_SERIF", 10, 700);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(style.sealGlyph, x + w - 36, y + 34);
+      ctx.fillText(style.sealGlyph.slice(0, 1) || "炎", sx + sealSize * 0.5, sy + sealSize * 0.5);
+      // Bottom 白文 (solid cinnabar seal with carved ink glyph)
+      const sy2 = sy + sealSize + 6;
+      ctx.fillStyle = style.accent;
+      ctx.fillRect(sx, sy2, sealSize, sealSize);
+      ctx.fillStyle = style.bg;
+      ctx.fillText(style.sealGlyph.slice(1, 2) || "印", sx + sealSize * 0.5, sy2 + sealSize * 0.5);
       break;
     }
 
     case "stained-glass-cathedral": {
-      // LTR-06: Gothic 12-petal rose window stained-glass facets + golden aureole rays
+      // LTR-06: 12-petal Gothic rose window with outer quatrefoil cusps + radiating stone ribs + gilded filigree corners
+      const spin = t60 * 0.06;
+      const outerR = r * 1.06;
       const petals = 12;
+
+      // 12 stained-glass lancet petals
       for (let i = 0; i < petals; i += 1) {
-        const a0 = (i / petals) * Math.PI * 2 + t60 * 0.08;
-        const a1 = ((i + 1) / petals) * Math.PI * 2 + t60 * 0.08;
+        const a0 = (i / petals) * Math.PI * 2 + spin;
+        const a1 = ((i + 1) / petals) * Math.PI * 2 + spin;
         ctx.fillStyle = hexToRgba(
           i % 3 === 0 ? style.accent : i % 3 === 1 ? style.accent2 : style.danger,
-          0.2
+          0.26
         );
         ctx.beginPath();
         ctx.moveTo(cx, cy);
-        ctx.arc(cx, cy, r * 1.05, a0, a1);
+        ctx.arc(cx, cy, outerR, a0, a1);
         ctx.closePath();
         ctx.fill();
-        ctx.strokeStyle = hexToRgba(style.ink, 0.35);
-        ctx.lineWidth = 1;
+      }
+
+      // Outer ring of 12 Gothic quatrefoil cusps
+      ctx.strokeStyle = hexToRgba(style.ink, 0.58);
+      ctx.lineWidth = 1.25;
+      for (let i = 0; i < petals; i += 1) {
+        const a = ((i + 0.5) / petals) * Math.PI * 2 + spin;
+        const qx = cx + Math.cos(a) * (outerR * 0.84);
+        const qy = cy + Math.sin(a) * (outerR * 0.84);
+        ctx.beginPath();
+        ctx.arc(qx, qy, outerR * 0.14, 0, Math.PI * 2);
         ctx.stroke();
       }
+
+      // Radiating stone ribs (12 primary + 24 secondary)
+      ctx.strokeStyle = hexToRgba(style.ink, 0.48);
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      for (let i = 0; i < 24; i += 1) {
+        const a = (i / 24) * Math.PI * 2 + spin;
+        const startR = i % 2 === 0 ? 0 : outerR * 0.48;
+        ctx.moveTo(cx + Math.cos(a) * startR, cy + Math.sin(a) * startR);
+        ctx.lineTo(cx + Math.cos(a) * outerR, cy + Math.sin(a) * outerR);
+      }
+      ctx.stroke();
+
+      // Concentric rose rings & central gilded boss
       ctx.strokeStyle = style.accent;
       ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.arc(cx, cy, r * 1.05, 0, Math.PI * 2);
+      ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(cx, cy, r * 0.52, 0, Math.PI * 2);
+      ctx.arc(cx, cy, outerR * 0.52, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.fillStyle = style.accent;
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerR * 0.11, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Gilded filigree corners (arcs + 4-point corner stars)
+      const cornerOffsets = [
+        [x + 14, y + 14, 1, 1],
+        [x + w - 14, y + 14, -1, 1],
+        [x + w - 14, y + h - 14, -1, -1],
+        [x + 14, y + h - 14, 1, -1],
+      ] as const;
+      ctx.strokeStyle = hexToRgba(style.accent, 0.65);
+      ctx.lineWidth = 1.1;
+      for (const [kx, ky, sx, sy] of cornerOffsets) {
+        ctx.beginPath();
+        ctx.moveTo(kx, ky + sy * 22);
+        ctx.quadraticCurveTo(kx, ky, kx + sx * 22, ky);
+        ctx.stroke();
+        drawFactionEmblem(ctx, kx + sx * 6, ky + sy * 6, 4.5, style);
+      }
       break;
     }
 
     case "abyssal-sonar": {
-      // AEG-07: Abyssal bathymetric trench contours + sonar sweep + bioluminescent nodes
-      ctx.strokeStyle = hexToRgba(style.accent, 0.34);
-      ctx.lineWidth = 1;
-      for (let k = 1; k <= 5; k += 1) {
+      // AEG-07: Deep trench multi-tier isobaths (-3800m / -4200m) + nautical compass rose + riveted porthole sheen
+      // Multi-tier bathymetric trench isobaths
+      for (let tier = 0; tier < 4; tier += 1) {
+        const baseY = y + h * (0.52 + tier * 0.11);
+        ctx.strokeStyle =
+          tier >= 2 ? hexToRgba(style.accent, 0.58) : hexToRgba(style.accent2, 0.42);
+        ctx.lineWidth = tier === 2 ? 1.5 : 1.0;
         ctx.beginPath();
-        ctx.arc(cx, cy, r * k * 0.24, 0, Math.PI * 2);
+        for (let i = 0; i <= 24; i += 1) {
+          const px = x + 10 + (i / 24) * (w - 20);
+          const wave =
+            Math.sin(i * 0.55 + tier * 0.9 + t60 * 0.6 + seed) * (10 + audio.bass * 12) +
+            Math.cos(i * 1.1 - tier) * 4;
+          const py = baseY + wave;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+      ctx.fillStyle = hexToRgba(style.accent, 0.85);
+      ctx.font = buildArkFont("MONO_DATA", 8.5, 600);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "bottom";
+      ctx.fillText("-3800m", x + 14, y + h * 0.62);
+      ctx.fillText("-4200m", x + 14, y + h * 0.84);
+
+      // Sonar rings & sweep wedge
+      const portR = r * 0.96;
+      ctx.strokeStyle = hexToRgba(style.accent, 0.28);
+      ctx.lineWidth = 0.9;
+      for (let k = 1; k <= 3; k += 1) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, portR * (k / 3), 0, Math.PI * 2);
         ctx.stroke();
       }
       const pingAng = t60 * 0.85 + (seed % 5);
-      ctx.fillStyle = hexToRgba(style.accent, 0.18);
+      ctx.fillStyle = hexToRgba(style.accent, 0.16);
       ctx.beginPath();
       ctx.moveTo(cx, cy);
-      ctx.arc(cx, cy, r * 1.12, pingAng, pingAng + 0.68);
+      ctx.arc(cx, cy, portR * 0.98, pingAng, pingAng + 0.65);
       ctx.closePath();
       ctx.fill();
 
-      // Bioluminescent trench isoline wave
-      ctx.strokeStyle = style.accent2;
-      ctx.lineWidth = 1.3;
+      // Nautical 8-point compass rose in upper-right
+      const compX = x + w - 34;
+      const compY = y + 34;
+      const compR = 16;
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.78);
+      ctx.lineWidth = 1.0;
       ctx.beginPath();
-      for (let i = 0; i <= 20; i += 1) {
-        const px = x + 16 + (i / 20) * (w - 32);
-        const py = y + h * 0.72 + Math.sin(i * 0.7 + t60 * 1.4 + seed) * (12 + audio.bass * 18);
+      ctx.arc(compX, compY, compR * 0.85, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = style.accent2;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i += 1) {
+        const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
+        const rad = i % 2 === 0 ? compR : compR * 0.36;
+        const px = compX + Math.cos(a) * rad;
+        const py = compY + Math.sin(a) * rad;
         if (i === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       }
+      ctx.closePath();
+      ctx.fill();
+
+      // Riveted bathyscaphe porthole ring + diagonal glass sheen
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.68);
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, portR, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.fillStyle = style.accent2;
+      for (let rv = 0; rv < 12; rv += 1) {
+        const a = (rv / 12) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(
+          cx + Math.cos(a) * (portR + 5),
+          cy + Math.sin(a) * (portR + 5),
+          1.8,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      }
+      // Diagonal specular porthole sheen
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, portR - 2, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.fillStyle = hexToRgba(style.ink, 0.075);
+      ctx.beginPath();
+      ctx.moveTo(cx - portR, cy - portR * 0.25);
+      ctx.lineTo(cx - portR * 0.35, cy - portR);
+      ctx.lineTo(cx + portR * 0.15, cy - portR);
+      ctx.lineTo(cx - portR, cy + portR * 0.25);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
       break;
     }
   }
@@ -1005,10 +1458,20 @@ export function renderStyleForegroundPlane(
           break;
         }
         case "laterano-liturgical": {
-          // Floating golden diamond sparks
-          drawOriginiumRhombus(ctx, px, py, 6 + h2 * 7, {
-            fill: h1 > 0.5 ? style.accent : style.accent2,
-          });
+          // Floating liturgical 4-point halo star sparks (zero Rhodes Originium rhombus leak)
+          const starR = 7 + h2 * 7;
+          ctx.fillStyle = h1 > 0.5 ? style.accent : style.accent2;
+          ctx.beginPath();
+          for (let i = 0; i < 8; i += 1) {
+            const a = (i / 8) * Math.PI * 2;
+            const rad = i % 2 === 0 ? starR : starR * 0.28;
+            const sx = px + Math.cos(a) * rad;
+            const sy = py + Math.sin(a) * rad;
+            if (i === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          }
+          ctx.closePath();
+          ctx.fill();
           break;
         }
         case "aegir-abyssal": {

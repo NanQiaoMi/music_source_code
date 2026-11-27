@@ -14,9 +14,10 @@
 
 import type { ArkAudioFrame } from "./arknightsAudio";
 import type { ArkCameraState } from "./arknightsCamera";
-import { fillCottonPaperTexture, fillFilmGrainOverlay } from "./arknightsGraphics";
+import { fillMaterialTextureOverlay } from "./arknightsGraphics";
 import {
   type ArkArtStyleSpec,
+  type ArkMaterialTextureKind,
   type ArkPalette,
   clamp,
   hexToRgba,
@@ -212,21 +213,22 @@ export function applyArknightsPostFx(
     ctx.restore();
   }
 
-  // 3. Look-Dev Procedural Material Overlay (Pre-Baked 256×256 Gaussian Film Grain / Paper Fibers)
+  // 3. Look-Dev Procedural Material Overlay (Pre-Baked 256×256 Film Grain / Paper / Vellum / Caustic Tiles)
   const grainIntensity = clamp(options?.grainTexture ?? 0.85, 0, 1.5);
   if (grainIntensity > 0.04) {
     const stepIdx = reducedMotion ? 0 : (options?.stepIdx ?? 0);
-    if (
-      style.material === "cotton-paper" ||
-      style.material === "xuan-topo" ||
-      style.material === "gilded-vellum"
-    ) {
-      fillCottonPaperTexture(ctx, width, height, (style.isLight ? 0.22 : 0.14) * grainIntensity);
-    }
-    fillFilmGrainOverlay(ctx, width, height, lightSafe, style.grainAlpha * grainIntensity, stepIdx);
+    const materialKind: ArkMaterialTextureKind =
+      style.materialTexture ?? (palette.isLight ? "cotton-paper" : "film-grain");
+    const materialAlpha =
+      materialKind === "film-grain"
+        ? style.grainAlpha * grainIntensity
+        : materialKind === "caustic-etch"
+          ? Math.max(style.grainAlpha * 1.4, 0.12) * grainIntensity
+          : Math.max(style.grainAlpha, style.isLight ? 0.2 : 0.14) * grainIntensity;
+    fillMaterialTextureOverlay(ctx, width, height, materialKind, materialAlpha, stepIdx, lightSafe);
   }
 
-  // 4. Crisp style-aware vignette + scanlines ONLY for PRTS / Endfield terminal media
+  // 4. Bespoke Optical Finish per Style Profile + Perimeter Vignette (Strict Polarity Fuse)
   if (fx > 0.02) {
     ctx.save();
     ctx.globalCompositeOperation = "source-over";
@@ -246,11 +248,138 @@ export function applyArknightsPostFx(
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, width, height);
 
-    // Subtle CRT scanlines strictly restricted to terminal styles (`PRTS-01` / `EF-04`)
-    if (!lightSafe && profile.scanlines && fx >= 0.4) {
-      ctx.fillStyle = "rgba(255, 255, 255, 0.015)";
-      for (let y = 0; y < height; y += 4) {
-        ctx.fillRect(0, y, width, 1);
+    const fxStrength = clamp(fx, 0, 1.2);
+    switch (style.frameKind) {
+      case "laterano-liturgical": {
+        // LTR-06: Light-safe warm golden sunbeam multiply/normal wash (NEVER screen/lighter!)
+        ctx.globalCompositeOperation = lightSafe ? "multiply" : "source-over";
+        const beamGrad = ctx.createLinearGradient(0, 0, width * 0.72, height * 0.85);
+        beamGrad.addColorStop(0, hexToRgba("#D49B2A", 0.09 * fxStrength));
+        beamGrad.addColorStop(0.55, hexToRgba("#E9D7AD", 0.05 * fxStrength));
+        beamGrad.addColorStop(1, hexToRgba("#F4EFE4", 0));
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        ctx.moveTo(width * 0.14, 0);
+        ctx.lineTo(width * 0.48, 0);
+        ctx.lineTo(width * 0.9, height);
+        ctx.lineTo(width * 0.44, height);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.globalCompositeOperation = "source-over";
+        const sunHalo = ctx.createRadialGradient(
+          width * 0.5,
+          height * 0.14,
+          0,
+          width * 0.5,
+          height * 0.14,
+          outerR * 0.75
+        );
+        sunHalo.addColorStop(0, hexToRgba("#F2C96B", 0.08 * fxStrength));
+        sunHalo.addColorStop(1, hexToRgba("#F2C96B", 0));
+        ctx.fillStyle = sunHalo;
+        ctx.fillRect(0, 0, width, height);
+        break;
+      }
+
+      case "siracusa-noir": {
+        // SRC-04: Crimson shadow halation vignette
+        ctx.globalCompositeOperation = "source-over";
+        const halation = ctx.createRadialGradient(
+          width * 0.5,
+          height * 0.5,
+          outerR * 0.38,
+          width * 0.5,
+          height * 0.5,
+          outerR * 0.98
+        );
+        halation.addColorStop(0, hexToRgba(palette.accent, 0));
+        halation.addColorStop(0.76, hexToRgba(palette.accent, 0.065 * fxStrength));
+        halation.addColorStop(1, hexToRgba("#1A0406", 0.24 * fxStrength));
+        ctx.fillStyle = halation;
+        ctx.fillRect(0, 0, width, height);
+        break;
+      }
+
+      case "yan-cartography": {
+        // YAN-05: Zero RGB chromatic split soft ink vignette + delicate celadon center breath
+        ctx.globalCompositeOperation = "source-over";
+        const inkBreath = ctx.createRadialGradient(
+          width * 0.5,
+          height * 0.48,
+          0,
+          width * 0.5,
+          height * 0.48,
+          outerR * 0.7
+        );
+        inkBreath.addColorStop(0, hexToRgba(palette.accent2, 0.035 * fxStrength));
+        inkBreath.addColorStop(1, hexToRgba("#0A0F0D", 0));
+        ctx.fillStyle = inkBreath;
+        ctx.fillRect(0, 0, width, height);
+        break;
+      }
+
+      case "aegir-abyssal": {
+        // AEG-07: Cool cyan underwater edge refraction (polarity-safe)
+        ctx.globalCompositeOperation = !lightSafe ? "screen" : "source-over";
+        const edgeGrad = ctx.createRadialGradient(
+          width * 0.5,
+          height * 0.5,
+          outerR * 0.48,
+          width * 0.5,
+          height * 0.5,
+          outerR
+        );
+        edgeGrad.addColorStop(0, hexToRgba(palette.accent, 0));
+        edgeGrad.addColorStop(0.8, hexToRgba(palette.accent, 0.055 * fxStrength));
+        edgeGrad.addColorStop(1, hexToRgba("#0B3F4C", 0.12 * fxStrength));
+        ctx.fillStyle = edgeGrad;
+        ctx.fillRect(0, 0, width, height);
+        break;
+      }
+
+      case "babel-folio": {
+        // BBL-03: Light-safe warm archival paper edge multiply shadow
+        ctx.globalCompositeOperation = "multiply";
+        const edgeGrad = ctx.createRadialGradient(
+          width * 0.5,
+          height * 0.5,
+          outerR * 0.52,
+          width * 0.5,
+          height * 0.5,
+          outerR
+        );
+        edgeGrad.addColorStop(0, "rgba(232, 228, 218, 0)");
+        edgeGrad.addColorStop(1, hexToRgba("#8C775C", 0.14 * fxStrength));
+        ctx.fillStyle = edgeGrad;
+        ctx.fillRect(0, 0, width, height);
+        break;
+      }
+
+      case "apollo-orbital": {
+        // RL-02: Subtle atmospheric orbital limb glow along upper horizon
+        if (!lightSafe) {
+          ctx.globalCompositeOperation = "source-over";
+          const limb = ctx.createLinearGradient(0, 0, 0, height * 0.28);
+          limb.addColorStop(0, hexToRgba(palette.accent, 0.06 * fxStrength));
+          limb.addColorStop(1, hexToRgba(palette.accent, 0));
+          ctx.fillStyle = limb;
+          ctx.fillRect(0, 0, width, height * 0.28);
+        }
+        break;
+      }
+
+      case "prts-tactical":
+      case "endfield-industrial":
+      default: {
+        // Subtle CRT scanlines strictly restricted to terminal styles (`PRTS-01` / `EF-04`)
+        if (!lightSafe && profile.scanlines && fx >= 0.4) {
+          ctx.fillStyle = "rgba(255, 255, 255, 0.015)";
+          for (let y = 0; y < height; y += 4) {
+            ctx.fillRect(0, y, width, 1);
+          }
+        }
+        break;
       }
     }
     ctx.restore();

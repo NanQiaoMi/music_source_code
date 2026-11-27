@@ -559,14 +559,105 @@ function prototypeDimensions(
     case "KINETIC_TRACKING_RING":
       return { w: 1140, h: 580, zoom: 1.0 };
     case "PRTS_TACTICAL_VIEWPORT":
+      return { w: clamp(1260 + len * 8, 1260, 1420), h: 580, zoom: 0.96 };
     case "APOLLO_ORBITAL_PLATE":
+      return { w: clamp(1460 + len * 6, 1460, 1560), h: 540, zoom: 0.9 };
     case "BABEL_REDACTED_FOLIO":
+      return { w: clamp(1140 + len * 10, 1140, 1320), h: 660, zoom: 0.96 };
     case "ENDFIELD_CAD_MONOLITH":
+      return { w: clamp(1460 + len * 6, 1460, 1560), h: 560, zoom: 0.91 };
     case "NOIR_CONTACT_SHEET":
+      return { w: clamp(1440 + len * 6, 1440, 1540), h: 600, zoom: 0.92 };
     case "YAN_CARTOGRAPHY_SCROLL":
+      return { w: clamp(920 + len * 6, 920, 1060), h: 760, zoom: 0.93 };
     case "LATERANO_ROSE_ALTAR":
+      return { w: clamp(1340 + len * 6, 1340, 1440), h: 680, zoom: 0.92 };
     case "AEGIR_ABYSSAL_CHART":
-      return { w: clamp(1240 + len * 8, 1240, 1380), h: 580, zoom: 0.95 };
+      return { w: clamp(1480 + len * 6, 1480, 1580), h: 560, zoom: 0.89 };
+  }
+}
+
+const ROMAN_NUMERALS = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+const CJK_NUMERALS = ["壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖", "拾", "拾壹", "拾贰"];
+
+function toRomanNumeral(n: number): string {
+  if (n >= 1 && n <= ROMAN_NUMERALS.length) return ROMAN_NUMERALS[n - 1]!;
+  return String(n);
+}
+
+function toCjkNumeral(n: number): string {
+  if (n >= 1 && n <= CJK_NUMERALS.length) return CJK_NUMERALS[n - 1]!;
+  return String(n);
+}
+
+function buildStyleNativeWatermark(
+  styleId: number,
+  actIndex: number,
+  seqIndex: number,
+  section: ArkSectionKind,
+  codePrefix: string,
+  title: string,
+  nodeIndex: number,
+  enteringNewAct: boolean
+): { text: string; subtext: string } {
+  const actNum = actIndex + 1;
+  const seqNum = seqIndex + 1;
+  const padAct = String(actNum).padStart(2, "0");
+  const padSeq = String(seqNum).padStart(2, "0");
+  const padNode = String(nodeIndex + 1).padStart(2, "0");
+  const romanAct = toRomanNumeral(actNum);
+  const romanSeq = toRomanNumeral(seqNum);
+  const cjkAct = toCjkNumeral(actNum);
+  const cjkSeq = toCjkNumeral(seqNum);
+  const sectionUpper = section.toUpperCase();
+  const safeTitle = title.trim() || "SIGNAL";
+
+  switch (styleId) {
+    case 1:
+      return {
+        text: enteringNewAct ? `EPOCH ${romanAct} // LONE TRAIL` : `ORBITAL EPOCH · ${romanSeq}`,
+        subtext: `TRIMOUNT APOLLO · ${sectionUpper} // ${codePrefix}-${padNode}`,
+      };
+    case 2:
+      return {
+        text: enteringNewAct ? `CODEX ${romanAct} · BABEL` : `FOLIO ${romanSeq} · ARCHIVE`,
+        subtext: `KAZDEL MANUSCRIPT · ${sectionUpper} // ${codePrefix}-${padNode}`,
+      };
+    case 3:
+      return {
+        text: enteringNewAct ? `PHASE-${padAct} // ENDFIELD` : `GRID-${padSeq} // ${sectionUpper}`,
+        subtext: `TALOS-II BUS · ${safeTitle} // ${codePrefix}-${padNode}`,
+      };
+    case 4:
+      return {
+        text: enteringNewAct
+          ? `ATTO ${romanAct} · SIRACUSA`
+          : `ATTO ${romanAct} · SCENA ${romanSeq}`,
+        subtext: `PELLICOLA 35MM · ${sectionUpper} // ${codePrefix}-${padNode}`,
+      };
+    case 5:
+      return {
+        text: enteringNewAct ? `大荒勘测 · 幕${cjkAct}` : `大荒勘测 · 卷${cjkSeq}`,
+        subtext: `${safeTitle} · 舆图 ${cjkSeq} // ${codePrefix}-${padNode}`,
+      };
+    case 6:
+      return {
+        text: enteringNewAct ? `HYMNUS ${romanAct} · LATERANO` : `CANTICLE ${romanSeq} · SANCTUS`,
+        subtext: `LITURGICAL FOLIO · ${sectionUpper} // ${codePrefix}-${padNode}`,
+      };
+    case 7:
+      return {
+        text: enteringNewAct
+          ? `TRENCH ${romanAct} · AEGIR`
+          : `ABYSSAL ZONE -${3800 + seqNum * 400}M`,
+        subtext: `BATHYMETRY · ${sectionUpper} // ${codePrefix}-${padNode}`,
+      };
+    case 0:
+    default:
+      return {
+        text: enteringNewAct ? `ACT-${padAct} // PRTS` : `SEC-${padSeq} // ${sectionUpper}`,
+        subtext: `${safeTitle} :: ${codePrefix}-${padNode}`,
+      };
   }
 }
 
@@ -1115,13 +1206,21 @@ export function buildArknightsWorldPlan(input: ArkPlanInput): ArkWorldPlan {
     }
 
     if (draft.section !== prevSection || enteringNewAct) {
+      const wmLabels = buildStyleNativeWatermark(
+        act.styleId,
+        act.actIndex,
+        watermarks.length,
+        draft.section,
+        actStyle.codePrefix,
+        input.title,
+        i,
+        enteringNewAct
+      );
       watermarks.push({
         x: nx - dims.w * 0.35,
         y: ny - dims.h * 0.72,
-        text: enteringNewAct
-          ? `ACT-${String(act.actIndex + 1).padStart(2, "0")} // ${actStyle.shortName}`
-          : `SEC-${String(watermarks.length + 1).padStart(2, "0")} // ${draft.section.toUpperCase()}`,
-        subtext: `${input.title.trim() || "TERRA"} :: ${actStyle.codePrefix}-${String(i + 1).padStart(2, "0")}`,
+        text: wmLabels.text,
+        subtext: wmLabels.subtext,
         section: draft.section,
         rot: 0,
         actIndex: act.actIndex,

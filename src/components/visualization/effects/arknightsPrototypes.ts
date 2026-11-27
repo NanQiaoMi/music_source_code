@@ -60,6 +60,7 @@ import {
   findUniqueHeroSpan,
   measureCached,
   resolveKineticRevealFraction,
+  resolveStyleTypographyParams,
   wrapArkLines,
   wrapArkLinesWithUnits,
 } from "./arknightsTypography";
@@ -166,10 +167,13 @@ export function renderArknightsNode(rc: ArkPrototypeRenderContext): void {
     ctx.rotate(node.rot);
   }
 
-  // Subtle stepped micro-boil jitter on active tactical accents (disabled in reduced motion or 60fps smooth mode)
+  // Subtle stepped micro-boil jitter on active accents scaled by style.cameraProfile.boilMul
   const stepIdx = Math.floor(t12 * effectiveStepFps);
+  const boilMul =
+    (style as ArkArtStyleSpec & { cameraProfile?: { boilMul?: number } }).cameraProfile?.boilMul ??
+    1;
   const boilScale =
-    !reducedMotion && lifecycle.phase === "active" && effectiveStepFps < 58 ? 1.3 : 0;
+    !reducedMotion && lifecycle.phase === "active" && effectiveStepFps < 58 ? 1.3 * boilMul : 0;
   const boilX = boilScale > 0 ? (hash2D(node.seed, stepIdx) - 0.5) * boilScale : 0;
   const boilY = boilScale > 0 ? (hash2D(node.seed + 53, stepIdx) - 0.5) * boilScale : 0;
   ctx.translate(boilX, boilY);
@@ -521,7 +525,7 @@ function renderStylePostDepartureSeal(
       ctx.fillStyle = palette.accent;
       ctx.fillRect(sx, sy, 30, 30);
       ctx.fillStyle = "#FAF9F6";
-      ctx.font = buildArkFont("CJK_SERIF", 11, 900);
+      ctx.font = buildArkFont(style.fontPrimaryCjk, 11, 900);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(style.sealGlyph, sx + 15, sy + 15);
@@ -761,11 +765,16 @@ function renderSwissStaircase(rc: ArkPrototypeRenderContext, style: ArkArtStyleS
   });
 
   if (node.translation) {
-    ctx.fillStyle = palette.muted;
-    ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T5, 600);
-    ctx.textAlign = "right";
-    ctx.textBaseline = "bottom";
-    ctx.fillText(node.translation, hw - 16, hh - 28, node.w * 0.72);
+    drawStyleNativeBilingualLockup(
+      ctx,
+      style,
+      node.translation,
+      hw - 16,
+      hh - 28,
+      node.w * 0.72,
+      "right",
+      node.index
+    );
   }
 
   drawRegistrationCross(ctx, -hw + 12, -hh + 18, 12, 4, palette.accent, 1.4);
@@ -807,6 +816,7 @@ function renderVerticalStele(rc: ArkPrototypeRenderContext, style: ArkArtStyleSp
   const textCenterY = (textTopY + textBottomY) * 0.5;
 
   const isCjk = isCjkDominant(node.text);
+  const { fontWeightPrimary } = resolveStyleTypographyParams(style);
   if (isCjk) {
     const graphemes = segmentLyricFilmGraphemes(node.text.replace(/\s+/g, ""));
     const maxPerCol = 10;
@@ -815,7 +825,7 @@ function renderVerticalStele(rc: ArkPrototypeRenderContext, style: ArkArtStyleSp
     const glyphSize = clamp(Math.floor((textSpanH / Math.max(4, perCol)) * 0.78), 26, 58);
     const glyphStep = Math.min(glyphSize * 1.18, textSpanH / Math.max(1, perCol));
 
-    ctx.font = buildArkFont("CJK_SERIF", glyphSize, 900);
+    ctx.font = buildArkFont(style.fontPrimaryCjk, glyphSize, fontWeightPrimary);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
@@ -838,7 +848,7 @@ function renderVerticalStele(rc: ArkPrototypeRenderContext, style: ArkArtStyleSp
     ctx.save();
     ctx.translate(0, textCenterY);
     ctx.rotate(-Math.PI * 0.5);
-    ctx.font = buildArkFont(style.fontPrimaryLatin, 40, 800, style.fontItalicHero);
+    ctx.font = buildArkFont(style.fontPrimaryLatin, 40, fontWeightPrimary, style.fontItalicHero);
     ctx.fillStyle = palette.ink;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -863,7 +873,7 @@ function renderVerticalStele(rc: ArkPrototypeRenderContext, style: ArkArtStyleSp
   ctx.lineWidth = 2.2;
   ctx.strokeRect(hw * 0.68, -hh + 20, 44, 44);
   ctx.fillStyle = palette.danger;
-  ctx.font = buildArkFont("CJK_SERIF", 18, 900);
+  ctx.font = buildArkFont(style.fontPrimaryCjk, 18, 900);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(style.sealGlyph, hw * 0.68 + 22, -hh + 42);
@@ -951,10 +961,17 @@ function renderPolaritySlam(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpe
   ctx.fillText(`${style.codePrefix} // ${node.section.toUpperCase()}`, -hw + 46, -hh + 53);
 
   if (node.translation && rev > 0.25) {
-    ctx.fillStyle = hexToRgba(textFill, 0.78);
-    ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T5, 600);
-    ctx.textAlign = "center";
-    ctx.fillText(node.translation, 0, hh - 50, node.w - 120);
+    drawStyleNativeBilingualLockup(
+      ctx,
+      style,
+      node.translation,
+      0,
+      hh - 50,
+      node.w - 120,
+      "center",
+      node.index,
+      hexToRgba(textFill, 0.82)
+    );
   }
 
   ctx.restore();
@@ -964,20 +981,261 @@ function renderPolaritySlam(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpe
 // 5. PORTAL_THROUGH_LETTER — Z-Dive Portal Glyph & Originium Rhombus
 // ---------------------------------------------------------------------------
 
-function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
-  const { ctx, node, lifecycle, palette, audio, t60, worldToScreenScale, measureCache } = rc;
+function renderPortalFrameGeometry(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
+  const { ctx, node, palette, audio, t60 } = rc;
   const hw = node.w * 0.5;
   const hh = node.h * 0.5;
-  const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
+  const portalR = Math.min(hw, hh) * (0.82 + audio.subBass * 0.06);
 
-  drawOriginiumRhombus(ctx, 0, 0, Math.min(hw, hh) * (0.82 + audio.subBass * 0.06), {
-    fill: hexToRgba(palette.surface, 0.36),
-    stroke: palette.accent,
-    innerStroke: hexToRgba(palette.accent2, 0.85),
-    lineWidth: 2.2,
-    hollowCore: true,
-    radarSweepRad: t60 * 0.9,
-  });
+  switch (style.frameKind) {
+    case "apollo-orbital": {
+      // Apollo twin-orbit ring portal
+      ctx.save();
+      ctx.strokeStyle = hexToRgba(palette.accent, 0.78);
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, portalR * 1.18, portalR * 0.64, t60 * 0.16 + 0.28, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = hexToRgba(palette.accent2, 0.72);
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, portalR * 0.92, portalR * 0.92, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const probeAng = t60 * 0.72 + node.seed;
+      const px = Math.cos(probeAng) * portalR * 1.18;
+      const py = Math.sin(probeAng) * portalR * 0.64;
+      ctx.fillStyle = palette.accent2;
+      ctx.beginPath();
+      ctx.arc(px, py, 5, 0, Math.PI * 2);
+      ctx.fill();
+      drawRegistrationCross(ctx, -hw + 36, -hh + 36, 12, 4, palette.accent, 1.2);
+      drawRegistrationCross(ctx, hw - 36, hh - 36, 12, 4, palette.accent, 1.2);
+      ctx.restore();
+      break;
+    }
+    case "babel-folio": {
+      // Babel torn manuscript aperture
+      ctx.save();
+      ctx.rotate(-0.024);
+      ctx.fillStyle = hexToRgba(palette.surface, 0.52);
+      ctx.strokeStyle = hexToRgba(palette.ink, 0.55);
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      const steps = 16;
+      for (let i = 0; i <= steps; i += 1) {
+        const u = i / steps;
+        const px = lerp(-hw + 44, hw - 44, u);
+        const py = -hh + 34 + (hash2D(node.seed + i * 7, 13) - 0.5) * 14;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      for (let i = 0; i <= steps; i += 1) {
+        const u = i / steps;
+        const px = lerp(hw - 44, -hw + 44, u);
+        const py = hh - 34 + (hash2D(node.seed + i * 11, 29) - 0.5) * 14;
+        ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = hexToRgba(palette.accent, 0.75);
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, portalR * 0.96, portalR * 0.76, 0.08, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+    case "endfield-industrial": {
+      // Endfield hex blast gate
+      ctx.save();
+      const traceHex = (rad: number, rotOff: number) => {
+        ctx.beginPath();
+        for (let i = 0; i < 6; i += 1) {
+          const a = (i / 6) * Math.PI * 2 + rotOff;
+          const hx = Math.cos(a) * rad;
+          const hy = Math.sin(a) * rad;
+          if (i === 0) ctx.moveTo(hx, hy);
+          else ctx.lineTo(hx, hy);
+        }
+        ctx.closePath();
+      };
+      traceHex(portalR * 1.06, 0);
+      ctx.fillStyle = hexToRgba(palette.surface, 0.42);
+      ctx.fill();
+      ctx.strokeStyle = palette.accent;
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+
+      traceHex(portalR * 0.76, Math.PI / 6);
+      ctx.strokeStyle = hexToRgba(palette.accent2, 0.8);
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // Brutalist corner caution ticks
+      ctx.fillStyle = palette.accent;
+      ctx.fillRect(-hw + 24, -hh + 24, 32, 6);
+      ctx.fillRect(hw - 56, hh - 30, 32, 6);
+      ctx.restore();
+      break;
+    }
+    case "siracusa-noir": {
+      // Siracusa 45° noir slash portal (borderless)
+      ctx.save();
+      const skew = node.w * 0.14;
+      ctx.fillStyle = hexToRgba(palette.surface, 0.36);
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.56 + skew, -hh + 28);
+      ctx.lineTo(hw * 0.64 + skew, -hh + 28);
+      ctx.lineTo(hw * 0.56 - skew, hh - 28);
+      ctx.lineTo(-hw * 0.64 - skew, hh - 28);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = palette.accent;
+      ctx.lineWidth = 2.6 + audio.snarePulse * 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.68, hh * 0.82);
+      ctx.lineTo(hw * 0.68, -hh * 0.82);
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+    case "yan-cartography": {
+      // Yan moon-gate portal with ice-crackle lattice mullions
+      ctx.save();
+      ctx.fillStyle = hexToRgba(palette.surface, 0.34);
+      ctx.strokeStyle = palette.accent;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, portalR * 0.94, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, portalR * 0.94, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.strokeStyle = hexToRgba(palette.accent2, 0.34);
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-portalR * 0.52, -portalR);
+      ctx.lineTo(-portalR * 0.18, portalR);
+      ctx.moveTo(portalR * 0.44, -portalR);
+      ctx.lineTo(portalR * 0.22, portalR);
+      ctx.moveTo(-portalR, portalR * 0.26);
+      ctx.lineTo(portalR, -portalR * 0.18);
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+    case "laterano-liturgical": {
+      // Laterano pointed rose window portal (light-safe)
+      ctx.save();
+      const archW = portalR * 1.48;
+      const archHw = archW * 0.5;
+      ctx.fillStyle = hexToRgba(palette.surface, 0.38);
+      ctx.strokeStyle = palette.accent;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-archHw, hh - 24);
+      ctx.lineTo(-archHw, -hh + archHw * 0.72);
+      ctx.quadraticCurveTo(-archHw, -hh + 22, 0, -hh + 14);
+      ctx.quadraticCurveTo(archHw, -hh + 22, archHw, -hh + archHw * 0.72);
+      ctx.lineTo(archHw, hh - 24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = hexToRgba(palette.accent2, 0.58);
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, portalR * 0.74, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 8; i += 1) {
+        const a = (i / 8) * Math.PI * 2 + t60 * 0.08;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * portalR * 0.74, Math.sin(a) * portalR * 0.74);
+        ctx.stroke();
+      }
+      ctx.restore();
+      break;
+    }
+    case "aegir-abyssal": {
+      // Aegir concentric sonar portal
+      ctx.save();
+      ctx.fillStyle = hexToRgba(palette.surface, 0.36);
+      ctx.strokeStyle = palette.accent;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(0, 0, portalR * 0.96, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = hexToRgba(palette.accent2, 0.56);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, portalR * 0.66, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = palette.accent;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, portalR * 0.82, t60 * 0.9, t60 * 0.9 + Math.PI * 0.45);
+      ctx.stroke();
+
+      ctx.fillStyle = palette.accent2;
+      for (let k = 0; k < 8; k += 1) {
+        const a = (k / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(
+          Math.cos(a) * (portalR * 0.96 + 8),
+          Math.sin(a) * (portalR * 0.96 + 8),
+          2.6,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      }
+      ctx.restore();
+      break;
+    }
+    case "prts-tactical":
+    default: {
+      // Rhodes Originium rhombus portal
+      drawOriginiumRhombus(ctx, 0, 0, portalR, {
+        fill: hexToRgba(palette.surface, 0.36),
+        stroke: palette.accent,
+        innerStroke: hexToRgba(palette.accent2, 0.85),
+        lineWidth: 2.2,
+        hollowCore: true,
+        radarSweepRad: t60 * 0.9,
+      });
+      drawCornerBrackets(
+        ctx,
+        -hw + 24,
+        -hh + 24,
+        node.w - 48,
+        node.h - 48,
+        28,
+        hexToRgba(palette.ink, 0.5),
+        1.4
+      );
+      break;
+    }
+  }
+}
+
+function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
+  const { ctx, node, lifecycle, palette, worldToScreenScale, measureCache } = rc;
+  const hh = node.h * 0.5;
+  const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
+  const { fontWeightPrimary, fontWeightHero } = resolveStyleTypographyParams(style);
+
+  renderPortalFrameGeometry(rc, style);
 
   const heroWord = getHeroWord(node);
   const graphemes = segmentLyricFilmGraphemes(heroWord.trim() || node.text.trim());
@@ -989,9 +1247,9 @@ function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtS
   if (portalState.visible) {
     ctx.save();
     ctx.font = buildArkFont(
-      isCjkDominant(heroGlyph) ? "CJK_SERIF" : "LATIN_WIDE",
+      isCjkDominant(heroGlyph) ? style.fontPrimaryCjk : style.fontPrimaryLatin,
       heroWorldFont,
-      900
+      fontWeightHero
     );
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -1012,7 +1270,7 @@ function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtS
   const bodyFont = buildArkFont(
     cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
     ARK_TYPE_SCALE.T2 * 0.96,
-    800,
+    fontWeightPrimary,
     !cjk && style.fontItalicHero
   );
   const lines = wrapArkLines(ctx, measureCache, bodyFont, node.text, node.w - 140, 2);
@@ -1032,21 +1290,18 @@ function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtS
     if (slice) ctx.fillText(slice, 0, startY + idx * lineH, node.w - 130);
   });
 
-  drawCornerBrackets(
-    ctx,
-    -hw + 24,
-    -hh + 24,
-    node.w - 48,
-    node.h - 48,
-    28,
-    hexToRgba(palette.ink, 0.5),
-    1.4
-  );
-  ctx.fillStyle = palette.muted;
-  ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T6, 600);
-  ctx.textAlign = "center";
-  ctx.textBaseline = "bottom";
-  ctx.fillText(`PORTAL APERTURE // EFF ${Math.round(effFontPx)}PX // ${node.codeTag}`, 0, hh - 32);
+  if (node.translation) {
+    drawStyleNativeBilingualLockup(
+      ctx,
+      style,
+      node.translation,
+      0,
+      hh - 36,
+      node.w - 140,
+      "center",
+      node.index
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1244,7 +1499,11 @@ function renderPrtsDecodeStream(rc: ArkPrototypeRenderContext, style: ArkArtStyl
   const effectiveStepFps = clamp(rc.boilFps ?? 12, 1, 60);
   const stepIndex = Math.floor(t12 * effectiveStepFps);
   const cjk = isCjkDominant(node.text);
-  const font = buildArkFont(cjk ? "CJK_SANS" : "MONO_DATA", ARK_TYPE_SCALE.T2 * 0.82, 700);
+  const font = buildArkFont(
+    cjk ? style.fontPrimaryCjk : "MONO_DATA",
+    ARK_TYPE_SCALE.T2 * 0.82,
+    700
+  );
   const maxTextW = Math.max(180, node.w - 110);
   const wrapped = wrapArkLines(ctx, measureCache, font, node.text, maxTextW, 2);
   const fullGraphemes = segmentLyricFilmGraphemes(wrapped.join("\n"));
@@ -1495,11 +1754,16 @@ function renderConstructivistSlash(rc: ArkPrototypeRenderContext, style: ArkArtS
 
   // Translation + editorial folio rule
   if (node.translation) {
-    ctx.fillStyle = palette.muted;
-    ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T5, 600);
-    ctx.textAlign = "right";
-    ctx.textBaseline = "bottom";
-    ctx.fillText(node.translation.toUpperCase(), hw - 24, hh - 16, node.w * 0.72);
+    drawStyleNativeBilingualLockup(
+      ctx,
+      style,
+      node.translation,
+      hw - 24,
+      hh - 20,
+      node.w * 0.72,
+      "right",
+      node.index
+    );
   }
 
   ctx.fillStyle = palette.accent;
@@ -1582,20 +1846,29 @@ function renderMonumentalMaskReveal(rc: ArkPrototypeRenderContext, style: ArkArt
   ctx.fillRect(-hw + 24, baselineY - 2, barW, 4);
 
   // Translation & metadata cleanly docked beneath the baseline
-  ctx.fillStyle = palette.muted;
-  ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T5, 600);
-  ctx.textAlign = "left";
-  ctx.textBaseline = "top";
-  ctx.fillText(
-    node.translation || `${style.actTitle} // ${node.subLabel}`,
-    -hw + 24,
-    baselineY + 18,
-    node.w * 0.68
-  );
+  if (node.translation) {
+    drawStyleNativeBilingualLockup(
+      ctx,
+      style,
+      node.translation,
+      -hw + 24,
+      baselineY + 26,
+      node.w * 0.68,
+      "left",
+      node.index
+    );
+  } else {
+    ctx.fillStyle = palette.muted;
+    ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T5, 600);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillText(`${style.actTitle} // ${node.subLabel}`, -hw + 24, baselineY + 18, node.w * 0.68);
+  }
 
   ctx.fillStyle = palette.accent;
   ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T6, 700);
   ctx.textAlign = "right";
+  ctx.textBaseline = "top";
   ctx.fillText(node.codeTag, hw - 24, baselineY + 20);
 }
 
@@ -1689,11 +1962,16 @@ function renderSplitEditorialSpread(rc: ArkPrototypeRenderContext, style: ArkArt
   ctx.stroke();
 
   if (node.translation) {
-    ctx.fillStyle = palette.muted;
-    ctx.font = buildArkFont("CJK_SANS", ARK_TYPE_SCALE.T5, 500);
-    ctx.textAlign = "left";
-    ctx.textBaseline = "top";
-    ctx.fillText(node.translation, rightX, hh - 48, rightW);
+    drawStyleNativeBilingualLockup(
+      ctx,
+      style,
+      node.translation,
+      rightX,
+      hh - 42,
+      rightW,
+      "left",
+      node.index
+    );
   }
 }
 
@@ -1740,6 +2018,7 @@ function renderTopographicInkStele(rc: ArkPrototypeRenderContext, style: ArkArtS
 
   // Multi-column vertical monument inscription (CJK vertical columns; non-CJK rotated preserving spaces)
   const isCjk = isCjkDominant(node.text);
+  const { fontWeightPrimary } = resolveStyleTypographyParams(style);
   if (isCjk) {
     const compactText = node.text.replace(/\s+/g, "");
     const graphemes = segmentLyricFilmGraphemes(compactText);
@@ -1759,7 +2038,7 @@ function renderTopographicInkStele(rc: ArkPrototypeRenderContext, style: ArkArtS
     const glyphSize = clamp(Math.floor((spanH / Math.max(4, perCol)) * 0.8), 32, 66);
     const glyphStep = Math.min(glyphSize * 1.22, spanH / Math.max(1, perCol));
 
-    ctx.font = buildArkFont("CJK_SERIF", glyphSize, 900);
+    ctx.font = buildArkFont(style.fontPrimaryCjk, glyphSize, fontWeightPrimary);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
@@ -1794,7 +2073,7 @@ function renderTopographicInkStele(rc: ArkPrototypeRenderContext, style: ArkArtS
     ctx.save();
     ctx.translate(0, -16);
     ctx.rotate(-Math.PI * 0.5);
-    ctx.font = buildArkFont(style.fontPrimaryLatin, 44, 900, style.fontItalicHero);
+    ctx.font = buildArkFont(style.fontPrimaryLatin, 44, fontWeightPrimary, style.fontItalicHero);
     ctx.fillStyle = palette.ink;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -1814,18 +2093,23 @@ function renderTopographicInkStele(rc: ArkPrototypeRenderContext, style: ArkArtS
   ctx.lineWidth = 2;
   ctx.strokeRect(sealX + 4, sealY + 4, 40, 40);
   ctx.fillStyle = "#FAF9F6";
-  ctx.font = buildArkFont("CJK_SERIF", 18, 900);
+  ctx.font = buildArkFont(style.fontPrimaryCjk, 18, 900);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(style.sealGlyph, sealX + 24, sealY + 24);
 
   // Horizontal translation / survey caption along bottom
   if (node.translation) {
-    ctx.fillStyle = palette.muted;
-    ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T5, 600);
-    ctx.textAlign = "right";
-    ctx.textBaseline = "bottom";
-    ctx.fillText(node.translation, hw - 48, hh - 32, node.w - 170);
+    drawStyleNativeBilingualLockup(
+      ctx,
+      style,
+      node.translation,
+      hw - 48,
+      hh - 34,
+      node.w - 170,
+      "right",
+      node.index
+    );
   }
 }
 
@@ -1956,9 +2240,15 @@ function renderKineticTrackingRing(rc: ArkPrototypeRenderContext, style: ArkArtS
   ctx.fillText(`${style.actTitle} // ${node.codeTag}`, 0, -hh + 18);
 
   if (node.translation) {
-    ctx.fillStyle = hexToRgba(palette.ink, 0.76);
-    ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T5, 600);
-    ctx.textBaseline = "bottom";
-    ctx.fillText(node.translation, 0, hh - 18, node.w - 80);
+    drawStyleNativeBilingualLockup(
+      ctx,
+      style,
+      node.translation,
+      0,
+      hh - 22,
+      node.w - 80,
+      "center",
+      node.index
+    );
   }
 }

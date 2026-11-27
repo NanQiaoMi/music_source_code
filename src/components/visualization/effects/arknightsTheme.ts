@@ -40,6 +40,21 @@ export type ArkMaterialKind =
   | "gilded-vellum"
   | "abyssal-etching";
 
+export type ArkMaterialTextureKind =
+  | "film-grain"
+  | "cotton-paper"
+  | "xuan-paper"
+  | "gilded-vellum"
+  | "caustic-etch";
+
+export interface ArkCameraProfile {
+  overshootMul: number;
+  skewMul: number;
+  boilMul: number;
+  driftMul: number;
+  easeTension: number;
+}
+
 export type ArkFarArchitectureKind =
   | "octahedron"
   | "orbital-rings"
@@ -91,15 +106,20 @@ export interface ArkArtStyleSpec extends ArkPalette {
   actTitle: string;
   actSubtitle: string;
   material: ArkMaterialKind;
+  materialTexture: ArkMaterialTextureKind;
   grainAlpha: number;
   fontPrimaryCjk: ArkFontRole;
   fontPrimaryLatin: ArkFontRole;
   fontSecondary: ArkFontRole;
+  fontWeightPrimary: number;
+  fontWeightHero: number;
+  letterSpacingEm: number;
   fontItalicHero: boolean;
   farArchitecture: ArkFarArchitectureKind;
   traceStyle: ArkTraceStyleKind;
   hudMode: ArkHudMode;
   frameKind: ArkFrameKind;
+  cameraProfile: ArkCameraProfile;
   postFxProfile: ArkPostFxProfile;
   sealGlyph: string;
   codePrefix: string;
@@ -233,6 +253,7 @@ export const ARK_FONTS = {
   CJK_SANS: '"Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif',
   CJK_BRUSH: '"Ma Shan Zheng", "Liu Jian Mao Cao", "Noto Serif SC", serif',
   CJK_ELEGANT: '"ZCOOL XiaoWei", "Noto Serif SC", "Songti SC", serif',
+  CJK_CURSIVE: '"Long Cang", "Liu Jian Mao Cao", "Ma Shan Zheng", serif',
   LATIN_COND: '"Barlow Condensed", "Oswald", "DIN Condensed", "Arial Narrow", sans-serif',
   LATIN_WIDE: '"Syne", "Space Grotesk", "Montserrat", sans-serif',
   LATIN_EDITORIAL: '"Cormorant Garamond", "Playfair Display", "Didot", "Bodoni MT", Georgia, serif',
@@ -249,15 +270,26 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     actTitle: "RHODES ISLAND",
     actSubtitle: "TACTICAL NEURAL TERMINAL",
     material: "crt-grain",
+    materialTexture: "film-grain",
     grainAlpha: 0.055,
     fontPrimaryCjk: "CJK_SANS",
     fontPrimaryLatin: "LATIN_TECH",
     fontSecondary: "MONO_DATA",
+    fontWeightPrimary: 700,
+    fontWeightHero: 900,
+    letterSpacingEm: -0.02,
     fontItalicHero: true,
     farArchitecture: "octahedron",
     traceStyle: "pcb-welded",
     hudMode: "tactical",
     frameKind: "prts-tactical",
+    cameraProfile: {
+      overshootMul: 1.0,
+      skewMul: 1.0,
+      boilMul: 1.0,
+      driftMul: 1.0,
+      easeTension: 1.0,
+    },
     postFxProfile: {
       scanlines: true,
       chromaticMode: "rgb-hard",
@@ -269,13 +301,13 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     archivedLabel: "LOGGED // SEAL",
     lockingLabel: "LOCKING",
     prototypeWeights: {
-      PRTS_TACTICAL_VIEWPORT: 2.5,
-      PRTS_DOSSIER: 1.5,
-      PRTS_DECODE_STREAM: 1.4,
-      CONSTRUCTIVIST_SLASH: 1.3,
-      MSR_SYNESTHESIA_WAVE: 1.3,
-      PORTAL_THROUGH_LETTER: 1.2,
-      POLARITY_SLAM: 1.1,
+      PRTS_TACTICAL_VIEWPORT: 4.5,
+      PRTS_DOSSIER: 2.0,
+      PRTS_DECODE_STREAM: 1.5,
+      CONSTRUCTIVIST_SLASH: 0.6,
+      MSR_SYNESTHESIA_WAVE: 0.5,
+      PORTAL_THROUGH_LETTER: 0.5,
+      POLARITY_SLAM: 0.4,
     },
   },
   {
@@ -284,15 +316,26 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     actTitle: "LONE TRAIL",
     actSubtitle: "TRIMOUNT ORBITAL TELEMETRY",
     material: "orbital-dust",
+    materialTexture: "film-grain",
     grainAlpha: 0.045,
-    fontPrimaryCjk: "CJK_SERIF",
+    fontPrimaryCjk: "CJK_SANS",
     fontPrimaryLatin: "LATIN_WIDE",
     fontSecondary: "MONO_DATA",
+    fontWeightPrimary: 300,
+    fontWeightHero: 700,
+    letterSpacingEm: 0.22,
     fontItalicHero: false,
     farArchitecture: "orbital-rings",
     traceStyle: "orbital-arc",
     hudMode: "tactical",
     frameKind: "apollo-orbital",
+    cameraProfile: {
+      overshootMul: 0.15,
+      skewMul: 0.25,
+      boilMul: 0,
+      driftMul: 0.6,
+      easeTension: 0.55,
+    },
     postFxProfile: {
       scanlines: false,
       chromaticMode: "optical-soft",
@@ -304,12 +347,12 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     archivedLabel: "ORBIT // RECORDED",
     lockingLabel: "TRACKING",
     prototypeWeights: {
-      APOLLO_ORBITAL_PLATE: 2.6,
-      LONE_TRAIL_TELEMETRY: 1.6,
-      KINETIC_TRACKING_RING: 1.6,
-      MONUMENTAL_MASK_REVEAL: 1.4,
-      PORTAL_THROUGH_LETTER: 1.2,
-      SWISS_STAIRCASE: 1.1,
+      APOLLO_ORBITAL_PLATE: 4.8,
+      LONE_TRAIL_TELEMETRY: 2.8,
+      KINETIC_TRACKING_RING: 0.9,
+      MONUMENTAL_MASK_REVEAL: 0.6,
+      PORTAL_THROUGH_LETTER: 0.5,
+      SWISS_STAIRCASE: 0.4,
     },
   },
   {
@@ -318,15 +361,26 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     actTitle: "BABEL ARCHIVE",
     actSubtitle: "KAZDEL COTTON MANUSCRIPT",
     material: "cotton-paper",
+    materialTexture: "cotton-paper",
     grainAlpha: 0.095,
     fontPrimaryCjk: "CJK_SERIF",
     fontPrimaryLatin: "LATIN_EDITORIAL",
     fontSecondary: "MONO_DATA",
+    fontWeightPrimary: 400,
+    fontWeightHero: 700,
+    letterSpacingEm: 0.02,
     fontItalicHero: true,
     farArchitecture: "redacted-archive",
     traceStyle: "red-ink-rule",
     hudMode: "editorial",
     frameKind: "babel-folio",
+    cameraProfile: {
+      overshootMul: 0.35,
+      skewMul: 0.3,
+      boilMul: 0.8,
+      driftMul: 0.3,
+      easeTension: 0.75,
+    },
     postFxProfile: {
       scanlines: false,
       chromaticMode: "paper-plate",
@@ -338,12 +392,12 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     archivedLabel: "FILE // ARCHIVED",
     lockingLabel: "INDEXING",
     prototypeWeights: {
-      BABEL_REDACTED_FOLIO: 2.6,
-      SPLIT_EDITORIAL_SPREAD: 1.7,
-      SWISS_STAIRCASE: 1.4,
-      MONUMENTAL_MASK_REVEAL: 1.3,
-      VERTICAL_STELE: 1.2,
-      PORTAL_THROUGH_LETTER: 1.1,
+      BABEL_REDACTED_FOLIO: 5.5,
+      SPLIT_EDITORIAL_SPREAD: 2.2,
+      SWISS_STAIRCASE: 0.8,
+      MONUMENTAL_MASK_REVEAL: 0.6,
+      VERTICAL_STELE: 0.5,
+      PORTAL_THROUGH_LETTER: 0.4,
     },
   },
   {
@@ -352,15 +406,26 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     actTitle: "ENDFIELD IND.",
     actSubtitle: "TALOS-II PROTOCOL GRID",
     material: "industrial-matte",
+    materialTexture: "film-grain",
     grainAlpha: 0.06,
     fontPrimaryCjk: "CJK_SANS",
     fontPrimaryLatin: "LATIN_TECH",
     fontSecondary: "MONO_DATA",
+    fontWeightPrimary: 900,
+    fontWeightHero: 900,
+    letterSpacingEm: 0,
     fontItalicHero: true,
     farArchitecture: "holo-grid",
     traceStyle: "hazard-bus",
     hudMode: "tactical",
     frameKind: "endfield-industrial",
+    cameraProfile: {
+      overshootMul: 1.0,
+      skewMul: 1.0,
+      boilMul: 1.0,
+      driftMul: 1.0,
+      easeTension: 1.0,
+    },
     postFxProfile: {
       scanlines: true,
       chromaticMode: "rgb-hard",
@@ -372,12 +437,12 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     archivedLabel: "BUS // COMMITTED",
     lockingLabel: "SYNCING",
     prototypeWeights: {
-      ENDFIELD_CAD_MONOLITH: 2.6,
+      ENDFIELD_CAD_MONOLITH: 4.8,
       CONSTRUCTIVIST_SLASH: 1.6,
-      POLARITY_SLAM: 1.5,
-      MSR_SYNESTHESIA_WAVE: 1.4,
-      KINETIC_TRACKING_RING: 1.2,
-      PORTAL_THROUGH_LETTER: 1.2,
+      POLARITY_SLAM: 1.4,
+      MSR_SYNESTHESIA_WAVE: 0.9,
+      KINETIC_TRACKING_RING: 0.7,
+      PORTAL_THROUGH_LETTER: 0.6,
     },
   },
   {
@@ -386,15 +451,26 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     actTitle: "IL SIRACUSANO",
     actSubtitle: "NEO-NOIR CINEMA MONOGRAPH",
     material: "noir-halftone",
+    materialTexture: "film-grain",
     grainAlpha: 0.09,
     fontPrimaryCjk: "CJK_SERIF",
     fontPrimaryLatin: "LATIN_EDITORIAL",
     fontSecondary: "LATIN_COND",
+    fontWeightPrimary: 300,
+    fontWeightHero: 700,
+    letterSpacingEm: 0.08,
     fontItalicHero: true,
     farArchitecture: "noir-curtain",
     traceStyle: "noir-hairline",
     hudMode: "editorial",
     frameKind: "siracusa-noir",
+    cameraProfile: {
+      overshootMul: 0,
+      skewMul: 0.15,
+      boilMul: 0,
+      driftMul: 0.25,
+      easeTension: 0.6,
+    },
     postFxProfile: {
       scanlines: false,
       chromaticMode: "noir-crimson",
@@ -406,12 +482,11 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     archivedLabel: "SCENE // CLOSED",
     lockingLabel: "FOCUSING",
     prototypeWeights: {
-      NOIR_CONTACT_SHEET: 2.7,
-      CONSTRUCTIVIST_SLASH: 1.7,
-      SPLIT_EDITORIAL_SPREAD: 1.6,
-      MONUMENTAL_MASK_REVEAL: 1.5,
-      POLARITY_SLAM: 1.2,
-      PORTAL_THROUGH_LETTER: 1.1,
+      NOIR_CONTACT_SHEET: 5.8,
+      SPLIT_EDITORIAL_SPREAD: 2.0,
+      MONUMENTAL_MASK_REVEAL: 1.0,
+      CONSTRUCTIVIST_SLASH: 0.7,
+      PORTAL_THROUGH_LETTER: 0.5,
     },
   },
   {
@@ -420,15 +495,26 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     actTitle: "HERE A PEOPLE SOWS",
     actSubtitle: "DAHUANG TOPOGRAPHIC SURVEY",
     material: "xuan-topo",
+    materialTexture: "xuan-paper",
     grainAlpha: 0.08,
-    fontPrimaryCjk: "CJK_SERIF",
+    fontPrimaryCjk: "CJK_ELEGANT",
     fontPrimaryLatin: "LATIN_WIDE",
     fontSecondary: "CJK_ELEGANT",
+    fontWeightPrimary: 400,
+    fontWeightHero: 900,
+    letterSpacingEm: 0.04,
     fontItalicHero: false,
     farArchitecture: "topo-contours",
     traceStyle: "survey-elevation",
     hudMode: "editorial",
     frameKind: "yan-cartography",
+    cameraProfile: {
+      overshootMul: 0,
+      skewMul: 0,
+      boilMul: 0,
+      driftMul: 0.2,
+      easeTension: 0.5,
+    },
     postFxProfile: {
       scanlines: false,
       chromaticMode: "ink-wash",
@@ -440,12 +526,12 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     archivedLabel: "卷宗 // 钤印",
     lockingLabel: "勘测",
     prototypeWeights: {
-      YAN_CARTOGRAPHY_SCROLL: 2.7,
-      TOPOGRAPHIC_INK_STELE: 1.9,
-      SPLIT_EDITORIAL_SPREAD: 1.5,
-      VERTICAL_STELE: 1.3,
-      MONUMENTAL_MASK_REVEAL: 1.2,
-      PORTAL_THROUGH_LETTER: 1.1,
+      YAN_CARTOGRAPHY_SCROLL: 4.8,
+      TOPOGRAPHIC_INK_STELE: 2.4,
+      VERTICAL_STELE: 1.0,
+      SPLIT_EDITORIAL_SPREAD: 0.7,
+      MONUMENTAL_MASK_REVEAL: 0.6,
+      PORTAL_THROUGH_LETTER: 0.5,
     },
   },
   {
@@ -454,15 +540,26 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     actTitle: "LATERANO",
     actSubtitle: "ROSE WINDOW LITURGICAL FOLIO",
     material: "gilded-vellum",
+    materialTexture: "gilded-vellum",
     grainAlpha: 0.08,
     fontPrimaryCjk: "CJK_SERIF",
     fontPrimaryLatin: "LATIN_EDITORIAL",
     fontSecondary: "MONO_DATA",
+    fontWeightPrimary: 600,
+    fontWeightHero: 700,
+    letterSpacingEm: 0.12,
     fontItalicHero: true,
     farArchitecture: "stained-glass-cathedral",
     traceStyle: "gilded-ray",
     hudMode: "editorial",
     frameKind: "laterano-liturgical",
+    cameraProfile: {
+      overshootMul: 0,
+      skewMul: 0.1,
+      boilMul: 0,
+      driftMul: 0.4,
+      easeTension: 0.5,
+    },
     postFxProfile: {
       scanlines: false,
       chromaticMode: "paper-plate",
@@ -474,12 +571,12 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     archivedLabel: "HYMN // SEALED",
     lockingLabel: "CANTICLE",
     prototypeWeights: {
-      LATERANO_ROSE_ALTAR: 2.7,
-      SPLIT_EDITORIAL_SPREAD: 1.7,
-      MONUMENTAL_MASK_REVEAL: 1.5,
-      KINETIC_TRACKING_RING: 1.4,
-      SWISS_STAIRCASE: 1.2,
-      PORTAL_THROUGH_LETTER: 1.2,
+      LATERANO_ROSE_ALTAR: 5.5,
+      SPLIT_EDITORIAL_SPREAD: 2.1,
+      MONUMENTAL_MASK_REVEAL: 0.8,
+      KINETIC_TRACKING_RING: 0.7,
+      SWISS_STAIRCASE: 0.5,
+      PORTAL_THROUGH_LETTER: 0.4,
     },
   },
   {
@@ -488,15 +585,26 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     actTitle: "AEGIR ABYSS",
     actSubtitle: "DEEP BATHYMETRIC ETCHING",
     material: "abyssal-etching",
+    materialTexture: "caustic-etch",
     grainAlpha: 0.055,
-    fontPrimaryCjk: "CJK_SERIF",
+    fontPrimaryCjk: "CJK_ELEGANT",
     fontPrimaryLatin: "LATIN_WIDE",
     fontSecondary: "MONO_DATA",
+    fontWeightPrimary: 400,
+    fontWeightHero: 700,
+    letterSpacingEm: 0.1,
     fontItalicHero: false,
     farArchitecture: "abyssal-sonar",
     traceStyle: "bathymetry-line",
     hudMode: "tactical",
     frameKind: "aegir-abyssal",
+    cameraProfile: {
+      overshootMul: 0.1,
+      skewMul: 0.15,
+      boilMul: 0,
+      driftMul: 0.8,
+      easeTension: 0.45,
+    },
     postFxProfile: {
       scanlines: false,
       chromaticMode: "optical-soft",
@@ -508,12 +616,11 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     archivedLabel: "DEPTH // CHARTED",
     lockingLabel: "SONAR",
     prototypeWeights: {
-      AEGIR_ABYSSAL_CHART: 2.7,
-      KINETIC_TRACKING_RING: 1.6,
-      LONE_TRAIL_TELEMETRY: 1.5,
-      MONUMENTAL_MASK_REVEAL: 1.4,
-      TOPOGRAPHIC_INK_STELE: 1.2,
-      PORTAL_THROUGH_LETTER: 1.2,
+      AEGIR_ABYSSAL_CHART: 5.2,
+      KINETIC_TRACKING_RING: 1.5,
+      TOPOGRAPHIC_INK_STELE: 1.3,
+      MONUMENTAL_MASK_REVEAL: 1.2,
+      PORTAL_THROUGH_LETTER: 0.8,
     },
   },
 ] as const;

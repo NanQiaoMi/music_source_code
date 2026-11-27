@@ -23,6 +23,7 @@ import {
   drawRegistrationCross,
 } from "./arknightsGraphics";
 import type { ArkWorldPlan } from "./arknightsPlanner";
+import { drawFactionEmblem } from "./arknightsStyleArtwork";
 import {
   type ArkArtStyleSpec,
   type ArkPalette,
@@ -89,29 +90,221 @@ function toRomanNumeral(n: number): string {
 
 const SOLAR_TERMS = ["谷雨", "芒种", "白露", "霜降", "立夏", "小满", "处暑", "秋分"] as const;
 
+const PROTOTYPE_CLEAN_DESCRIPTORS: Readonly<Record<string, string>> = {
+  PRTS_DOSSIER: "DOSSIER PLATE",
+  SWISS_STAIRCASE: "GRID STAIRCASE",
+  VERTICAL_STELE: "VERTICAL STELE",
+  POLARITY_SLAM: "POLARITY CUT",
+  PORTAL_THROUGH_LETTER: "APERTURE PORTAL",
+  LONE_TRAIL_TELEMETRY: "ORBITAL TELEMETRY",
+  PRTS_DECODE_STREAM: "CIPHER STREAM",
+  MSR_SYNESTHESIA_WAVE: "SYNESTHESIA WAVE",
+  CONSTRUCTIVIST_SLASH: "DIAGONAL SLASH",
+  MONUMENTAL_MASK_REVEAL: "MASK MONOLITH",
+  SPLIT_EDITORIAL_SPREAD: "EDITORIAL SPREAD",
+  TOPOGRAPHIC_INK_STELE: "SURVEY STELE",
+  KINETIC_TRACKING_RING: "TRACKING RING",
+  PRTS_TACTICAL_VIEWPORT: "TACTICAL VIEWPORT",
+  APOLLO_ORBITAL_PLATE: "ORBITAL PLATE",
+  BABEL_REDACTED_FOLIO: "REDACTED FOLIO",
+  ENDFIELD_CAD_MONOLITH: "CAD MONOLITH",
+  NOIR_CONTACT_SHEET: "CONTACT SHEET",
+  YAN_CARTOGRAPHY_SCROLL: "SCROLL SURVEY",
+  LATERANO_ROSE_ALTAR: "SANCTUARY ALTAR",
+  AEGIR_ABYSSAL_CHART: "ABYSSAL CHART",
+};
+
+function resolveCleanNodeDescriptor(prototype: string | undefined, fallbackPrefix: string): string {
+  if (!prototype) return fallbackPrefix;
+  return PROTOTYPE_CLEAN_DESCRIPTORS[prototype] ?? fallbackPrefix;
+}
+
+function drawKeyFretCorner(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  dirX: number,
+  dirY: number,
+  size: number,
+  color: string
+): void {
+  const s = size;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + dirX * s, y);
+  ctx.lineTo(x + dirX * s, y + dirY * s * 0.68);
+  ctx.lineTo(x + dirX * s * 0.36, y + dirY * s * 0.68);
+  ctx.lineTo(x + dirX * s * 0.36, y + dirY * s * 0.34);
+  ctx.lineTo(x + dirX * s * 0.68, y + dirY * s * 0.34);
+  ctx.stroke();
+}
+
 export function drawCinemaLetterbox(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
   palette: ArkPalette,
-  letterboxAmount: number
+  letterboxAmount: number,
+  style?: ArkArtStyleSpec
 ): number {
   const barH = computeLetterboxBarHeight(width, height, letterboxAmount);
   if (barH <= 0) return 0;
 
+  const s = style ?? resolveArkArtStyle(palette.id);
+
   ctx.save();
   ctx.globalCompositeOperation = "source-over";
   ctx.globalAlpha = 1;
-  ctx.fillStyle = palette.isLight ? "#181715" : "#060709";
-  ctx.fillRect(0, 0, width, barH);
-  ctx.fillRect(0, height - barH, width, barH);
 
-  // Subtle 1px cinema gate inner trim
-  ctx.fillStyle = hexToRgba(palette.accent, palette.isLight ? 0.42 : 0.28);
-  ctx.fillRect(0, barH, width, 1);
-  ctx.fillRect(0, height - barH - 1, width, 1);
+  switch (s.frameKind) {
+    case "babel-folio": {
+      // Warm sepia/dark-brown archival folder edge + stepped physical index tabs on right margin
+      ctx.fillStyle = "#2C221D";
+      ctx.fillRect(0, 0, width, barH);
+      ctx.fillRect(0, height - barH, width, barH);
+
+      ctx.fillStyle = hexToRgba(palette.danger, 0.52);
+      ctx.fillRect(0, barH - 2, width, 2);
+      ctx.fillRect(0, height - barH, width, 2);
+
+      // Stepped physical index tabs (TAB I / TAB II / TAB III) on right margin
+      if (width >= 420 && barH >= 14) {
+        const tabs = [
+          { label: "TAB I", fill: "#DBD6C8", ink: "#2C221D", stepY: 0 },
+          { label: "TAB II", fill: "#C9BDA6", ink: "#2C221D", stepY: 3 },
+          { label: "TAB III", fill: palette.accent, ink: "#FAF9F6", stepY: 6 },
+        ] as const;
+        const tabW = width < 760 ? 48 : 62;
+        const tabH = Math.min(18, Math.max(12, barH * 0.42));
+        const startX = width - 22 - tabs.length * (tabW + 4);
+        ctx.font = buildArkFont("MONO_DATA", width < 760 ? 7.5 : 8.5, 700);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        tabs.forEach((tab, idx) => {
+          const tx = startX + idx * (tabW + 4);
+          const ty = barH - tabH + tab.stepY * 0.5;
+          drawChamferRect(ctx, tx, ty, tabW, tabH, {
+            chamfers: [5, 5, 0, 0],
+            fill: tab.fill,
+            stroke: hexToRgba("#141416", 0.45),
+            lineWidth: 0.8,
+          });
+          ctx.fillStyle = tab.ink;
+          ctx.fillText(tab.label, tx + tabW * 0.5, ty + tabH * 0.52);
+        });
+      }
+      break;
+    }
+
+    case "yan-cartography": {
+      // Celadon/indigo brocade silk handscroll mount borders + fine double 回纹 rules
+      ctx.fillStyle = "#1C2621";
+      ctx.fillRect(0, 0, width, barH);
+      ctx.fillRect(0, height - barH, width, barH);
+
+      const celadonRule = hexToRgba(s.accent2, 0.58);
+      const cinnabarRule = hexToRgba(s.accent, 0.42);
+      ctx.fillStyle = celadonRule;
+      ctx.fillRect(0, barH - 4, width, 1);
+      ctx.fillRect(0, height - barH + 3, width, 1);
+      ctx.fillStyle = cinnabarRule;
+      ctx.fillRect(0, barH - 1, width, 1);
+      ctx.fillRect(0, height - barH, width, 1);
+
+      if (barH >= 18 && width >= 420) {
+        const fretSize = Math.min(16, barH * 0.48);
+        drawKeyFretCorner(ctx, 18, barH - 6, 1, -1, fretSize, celadonRule);
+        drawKeyFretCorner(ctx, width - 18, barH - 6, -1, -1, fretSize, celadonRule);
+        drawKeyFretCorner(ctx, 18, height - barH + 6, 1, 1, fretSize, celadonRule);
+        drawKeyFretCorner(ctx, width - 18, height - barH + 6, -1, 1, fretSize, celadonRule);
+      }
+      break;
+    }
+
+    case "laterano-liturgical": {
+      // Light-safe soft warm vellum vignette + pointed Gothic spandrel corner tracery
+      const vigReach = barH + Math.min(26, height * 0.04);
+      const topGrad = ctx.createLinearGradient(0, 0, 0, vigReach);
+      topGrad.addColorStop(0, "rgba(214, 198, 166, 0.90)");
+      topGrad.addColorStop(0.58, "rgba(232, 220, 194, 0.46)");
+      topGrad.addColorStop(1, "rgba(244, 239, 228, 0)");
+      ctx.fillStyle = topGrad;
+      ctx.fillRect(0, 0, width, vigReach);
+
+      const botGrad = ctx.createLinearGradient(0, height - vigReach, 0, height);
+      botGrad.addColorStop(0, "rgba(244, 239, 228, 0)");
+      botGrad.addColorStop(0.42, "rgba(232, 220, 194, 0.46)");
+      botGrad.addColorStop(1, "rgba(214, 198, 166, 0.90)");
+      ctx.fillStyle = botGrad;
+      ctx.fillRect(0, height - vigReach, width, vigReach);
+
+      // Pointed Gothic spandrel corner tracery
+      const spandrelW = Math.min(96, width * 0.09);
+      const spandrelH = Math.max(16, barH * 0.92);
+      const goldStroke = hexToRgba(s.accent, 0.62);
+      const cobaltStroke = hexToRgba(s.accent2, 0.36);
+
+      const drawCornerSpandrel = (ox: number, oy: number, sx: number, sy: number) => {
+        ctx.strokeStyle = goldStroke;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(ox, oy + sy * spandrelH);
+        ctx.quadraticCurveTo(
+          ox + sx * spandrelW * 0.32,
+          oy + sy * spandrelH * 0.28,
+          ox + sx * spandrelW,
+          oy
+        );
+        ctx.stroke();
+
+        ctx.strokeStyle = cobaltStroke;
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(ox + sx * 6, oy + sy * (spandrelH * 0.72));
+        ctx.quadraticCurveTo(
+          ox + sx * spandrelW * 0.28,
+          oy + sy * spandrelH * 0.22,
+          ox + sx * spandrelW * 0.72,
+          oy + sy * 4
+        );
+        ctx.stroke();
+      };
+
+      drawCornerSpandrel(14, 6, 1, 1);
+      drawCornerSpandrel(width - 14, 6, -1, 1);
+      drawCornerSpandrel(14, height - 6, 1, -1);
+      drawCornerSpandrel(width - 14, height - 6, -1, -1);
+      break;
+    }
+
+    case "siracusa-noir": {
+      // True dark 2.39:1 cinema letterbox bars with subtle crimson cinema gate trim
+      ctx.fillStyle = "#050507";
+      ctx.fillRect(0, 0, width, barH);
+      ctx.fillRect(0, height - barH, width, barH);
+
+      ctx.fillStyle = hexToRgba(palette.accent, 0.36);
+      ctx.fillRect(0, barH, width, 1);
+      ctx.fillRect(0, height - barH - 1, width, 1);
+      break;
+    }
+
+    default: {
+      // Dark technical bars for PRTS-01, RL-02, EF-04, AEG-07
+      ctx.fillStyle = palette.isLight ? "#181715" : "#060709";
+      ctx.fillRect(0, 0, width, barH);
+      ctx.fillRect(0, height - barH, width, barH);
+
+      ctx.fillStyle = hexToRgba(palette.accent, palette.isLight ? 0.42 : 0.28);
+      ctx.fillRect(0, barH, width, 1);
+      ctx.fillRect(0, height - barH - 1, width, 1);
+      break;
+    }
+  }
+
   ctx.restore();
-
   return barH;
 }
 
@@ -197,11 +390,15 @@ function drawTrajectoryMinimap(
     const mx = toMapX(node.x);
     const my = toMapY(node.y);
     if (node.index === camera.activeNodeIndex) {
-      drawOriginiumRhombus(ctx, mx, my, 4.5, {
-        fill: palette.accent,
-        stroke: palette.ink,
-        lineWidth: 1,
-      });
+      if (style.id === 0) {
+        drawOriginiumRhombus(ctx, mx, my, 4.5, {
+          fill: palette.accent,
+          stroke: palette.ink,
+          lineWidth: 1,
+        });
+      } else {
+        drawFactionEmblem(ctx, mx, my, 4.5, style);
+      }
     } else if (node.index < camera.activeNodeIndex) {
       ctx.fillStyle = hexToRgba(palette.ink, 0.72);
       ctx.fillRect(mx - 2, my - 2, 4, 4);
@@ -233,187 +430,450 @@ function drawTrajectoryMinimap(
 }
 
 // ---------------------------------------------------------------------------
-// 8 Style-Specific Act Slate Chapter Plates
+// RL-02 Compact Curved Polar Orbital Dial (Replaces Rectangular Minimap)
+// ---------------------------------------------------------------------------
+
+function drawApolloPolarDial(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  marginX: number,
+  topInset: number,
+  bottomInset: number,
+  trY: number,
+  compact: boolean,
+  palette: ArkPalette,
+  style: ArkArtStyleSpec,
+  plan: ArkWorldPlan,
+  camera: ArkCameraState
+): void {
+  if (plan.nodes.length === 0) return;
+
+  const narrowDock = width < 1150;
+  const radius = narrowDock ? (compact ? 34 : 42) : width < 1360 ? 48 : 56;
+  const cx = width - marginX - radius - 14;
+  const narrowTopCy = trY + 40 + radius;
+  const maxCy = height - bottomInset - radius - 16;
+  const cy =
+    narrowDock && narrowTopCy + radius <= height - bottomInset - 36
+      ? narrowTopCy
+      : Math.max(topInset + radius + 14, maxCy);
+
+  ctx.save();
+  // Translucent circular orbital glass
+  ctx.fillStyle = hexToRgba(palette.surface, 0.78);
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.52);
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+
+  // Inner dashed transfer orbit + azimuth tick marks
+  ctx.strokeStyle = hexToRgba(palette.muted, 0.36);
+  ctx.setLineDash([4, 5]);
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.58, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.strokeStyle = hexToRgba(palette.muted, 0.5);
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  for (let i = 0; i < 12; i += 1) {
+    const a = (i / 12) * Math.PI * 2;
+    const inner = i % 3 === 0 ? radius - 8 : radius - 4;
+    ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+    ctx.lineTo(cx + Math.cos(a) * radius, cy + Math.sin(a) * radius);
+  }
+  ctx.stroke();
+
+  // Map nodes into polar radial dial
+  const maxSpan = Math.max(1, Math.hypot(plan.bounds.width * 0.5, plan.bounds.height * 0.5));
+  for (const node of plan.nodes) {
+    const dx = node.x - plan.bounds.centerX;
+    const dy = node.y - plan.bounds.centerY;
+    const normR = clamp(Math.hypot(dx, dy) / maxSpan, 0.08, 0.88);
+    const ang = Math.atan2(dy, dx);
+    const px = cx + Math.cos(ang) * normR * (radius - 6);
+    const py = cy + Math.sin(ang) * normR * (radius - 6);
+    if (node.index === camera.activeNodeIndex) {
+      drawFactionEmblem(ctx, px, py, 4.2, style);
+    } else if (node.index < camera.activeNodeIndex) {
+      ctx.fillStyle = hexToRgba(palette.ink, 0.68);
+      ctx.beginPath();
+      ctx.arc(px, py, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = hexToRgba(palette.muted, 0.42);
+      ctx.beginPath();
+      ctx.arc(px, py, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Sweeping camera bearing arc
+  const camAng = Math.atan2(camera.y - plan.bounds.centerY, camera.x - plan.bounds.centerX);
+  ctx.strokeStyle = palette.accent2;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius + 3, camAng - 0.35, camAng + 0.35);
+  ctx.stroke();
+
+  ctx.fillStyle = palette.muted;
+  ctx.font = buildArkFont("MONO_DATA", 8, 700);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  ctx.fillText("ORBIT // POLAR", cx, cy + radius + 5);
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
+// AEG-07 Vertical Scrolling Bathymetric Depth Gauge (-3,800M .. -4,600M)
+// ---------------------------------------------------------------------------
+
+function drawAegirBathymetricGauge(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  marginX: number,
+  topInset: number,
+  bottomInset: number,
+  trY: number,
+  compact: boolean,
+  palette: ArkPalette,
+  style: ArkArtStyleSpec,
+  plan: ArkWorldPlan,
+  camera: ArkCameraState
+): void {
+  if (plan.nodes.length === 0) return;
+
+  const narrowDock = width < 1150;
+  const gaugeW = narrowDock ? (compact ? 74 : 88) : 102;
+  const gaugeH = narrowDock ? (compact ? 116 : 142) : Math.min(184, Math.max(120, height * 0.24));
+  const gx = width - marginX - gaugeW - 10;
+  const narrowTopY = trY + (compact ? 38 : 44);
+  const maxGy = height - bottomInset - gaugeH - 8;
+  const gy =
+    narrowDock && narrowTopY + gaugeH <= height - bottomInset - 36
+      ? narrowTopY
+      : Math.max(topInset + 8, maxGy);
+
+  const rawDepth = 3800 + Math.abs(camera.x * 0.08 + camera.y * 0.15);
+  const clampedDepth = clamp(rawDepth, 3800, 4600);
+  const depthNorm = (clampedDepth - 3800) / 800;
+
+  ctx.save();
+  drawChamferRect(ctx, gx, gy, gaugeW, gaugeH, {
+    chamfers: [0, 10, 0, 10],
+    fill: hexToRgba(palette.surface, 0.78),
+    stroke: hexToRgba(palette.accent, 0.36),
+    lineWidth: 1,
+    accentTab: palette.accent2,
+  });
+
+  ctx.fillStyle = palette.accent;
+  ctx.font = buildArkFont("MONO_DATA", 8, 700);
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillText("BATHY // GAUGE", gx + 10, gy + 6);
+
+  const scaleTop = gy + 22;
+  const scaleH = Math.max(40, gaugeH - 36);
+  const railX = gx + gaugeW - 22;
+
+  // Scrolling tick marks spanning -3,800M .. -4,600M
+  ctx.strokeStyle = hexToRgba(palette.muted, 0.45);
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(railX, scaleTop);
+  ctx.lineTo(railX, scaleTop + scaleH);
+  for (let i = 0; i <= 8; i += 1) {
+    const ty = scaleTop + (i / 8) * scaleH;
+    const isMajor = i % 2 === 0;
+    ctx.moveTo(railX - (isMajor ? 9 : 4), ty);
+    ctx.lineTo(railX, ty);
+  }
+  ctx.stroke();
+
+  // Major depth labels (-3,800M, -4,200M, -4,600M)
+  ctx.fillStyle = palette.muted;
+  ctx.font = buildArkFont("MONO_DATA", 7.5, 500);
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText("-3,800M", gx + 8, scaleTop);
+  ctx.fillText("-4,200M", gx + 8, scaleTop + scaleH * 0.5);
+  ctx.fillText("-4,600M", gx + 8, scaleTop + scaleH);
+
+  // Trench node trace along vertical timeline
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.45);
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  const total = Math.max(1, plan.nodes.length - 1);
+  for (const node of plan.nodes) {
+    const p = node.index / total;
+    const ny = scaleTop + p * scaleH;
+    const nx = gx + 54 + Math.sin(node.index * 0.9 + node.seed) * 10;
+    if (node.index === 0) ctx.moveTo(nx, ny);
+    else ctx.lineTo(nx, ny);
+  }
+  ctx.stroke();
+
+  const activeNode = camera.activeNodeIndex >= 0 ? plan.nodes[camera.activeNodeIndex] : undefined;
+  if (activeNode) {
+    const p = activeNode.index / total;
+    const ay = scaleTop + p * scaleH;
+    const ax = gx + 54 + Math.sin(activeNode.index * 0.9 + activeNode.seed) * 10;
+    drawFactionEmblem(ctx, ax, ay, 4.2, style);
+  }
+
+  // Live depth cursor needle
+  const needleY = scaleTop + depthNorm * scaleH;
+  ctx.fillStyle = palette.accent;
+  ctx.beginPath();
+  ctx.moveTo(railX + 2, needleY);
+  ctx.lineTo(railX + 9, needleY - 4);
+  ctx.lineTo(railX + 9, needleY + 4);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
+// 8 Style-Specific Act Slate Chapter Plates (Structurally Distinct!)
 // ---------------------------------------------------------------------------
 
 function drawStyledActSlate(
   ctx: CanvasRenderingContext2D,
   width: number,
+  height: number,
+  marginX: number,
   topInset: number,
+  bottomInset: number,
   slate: ArkActSlateInfo
 ): void {
   const s = slate.style;
   ctx.save();
   ctx.globalAlpha = clamp(slate.alpha, 0, 1);
-  const slateW = Math.min(430, width * 0.46);
-  const slateH = 52;
   const slideOffset = (1 - slate.alpha) * 18;
-  const sx = (width - slateW) * 0.5;
   const sy = topInset + 10 - slideOffset;
   const actTag = `ACT ${String(slate.actNumber).padStart(2, "0")}/${String(slate.totalActs).padStart(2, "0")}`;
+  const roman = toRomanNumeral(slate.actNumber);
 
   switch (s.frameKind) {
     case "siracusa-noir": {
-      // Minimal cinema intertitle bar with crimson center hairline
-      ctx.fillStyle = hexToRgba(s.bg, 0.88);
-      ctx.fillRect(sx, sy, slateW, slateH);
+      // Centered italic intertitle card WITHOUT box
+      const midX = width * 0.5;
       ctx.fillStyle = s.accent;
-      ctx.fillRect(sx, sy, slateW, 2);
+      ctx.fillRect(midX - 96, sy + 2, 192, 1.2);
       ctx.fillStyle = s.muted;
       ctx.font = buildArkFont("LATIN_EDITORIAL", 11, 600, true);
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
-      ctx.fillText(
-        `ATTO ${toRomanNumeral(slate.actNumber)}  ·  ${s.actSubtitle}`,
-        width * 0.5,
-        sy + 8
-      );
+      ctx.fillText(`ATTO ${roman}  ·  ${s.actSubtitle}`, midX, sy + 9);
       ctx.fillStyle = s.ink;
-      ctx.font = buildArkFont("LATIN_EDITORIAL", 20, 700, true);
-      ctx.fillText(s.actTitle, width * 0.5, sy + 24, slateW - 24);
+      ctx.font = buildArkFont("LATIN_EDITORIAL", 24, 700, true);
+      ctx.fillText(s.actTitle, midX, sy + 24, Math.min(440, width * 0.55));
       break;
     }
+
     case "babel-folio": {
-      // Tilted 2° archival classification stamp slip
-      ctx.translate(width * 0.5, sy + slateH * 0.5);
-      ctx.rotate(-0.032);
+      // Off-center tilted archival classification stamp slip with circular red stamp
+      const slipW = Math.min(360, width * 0.4);
+      const slipH = 54;
+      const cx = Math.max(marginX + slipW * 0.5 + 24, width * 0.42);
+      const cy = sy + slipH * 0.5 + 8;
+      ctx.translate(cx, cy);
+      ctx.rotate(-0.044);
       ctx.fillStyle = hexToRgba(s.surface, 0.94);
-      ctx.fillRect(-slateW * 0.5, -slateH * 0.5, slateW, slateH);
-      ctx.strokeStyle = s.accent;
-      ctx.lineWidth = 1.6;
-      ctx.strokeRect(-slateW * 0.5, -slateH * 0.5, slateW, slateH);
+      ctx.fillRect(-slipW * 0.5, -slipH * 0.5, slipW, slipH);
       ctx.fillStyle = s.accent;
-      ctx.font = buildArkFont("MONO_DATA", 10, 700);
-      ctx.textAlign = "left";
-      ctx.textBaseline = "top";
-      ctx.fillText(`CLASSIFIED // ${actTag} · ${s.code}`, -slateW * 0.5 + 16, -slateH * 0.5 + 8);
-      ctx.fillStyle = s.ink;
-      ctx.font = buildArkFont("CJK_SERIF", 18, 900);
-      ctx.fillText(
-        `${s.actTitle} · ${s.name}`,
-        -slateW * 0.5 + 16,
-        -slateH * 0.5 + 24,
-        slateW - 32
-      );
-      break;
-    }
-    case "yan-cartography": {
-      // Vermilion double-ruled traditional scroll plaque + seal stamp
-      ctx.fillStyle = hexToRgba(s.surface, 0.92);
-      ctx.fillRect(sx, sy, slateW, slateH);
-      ctx.strokeStyle = s.accent;
-      ctx.lineWidth = 1.4;
-      ctx.strokeRect(sx, sy, slateW, slateH);
-      ctx.strokeStyle = hexToRgba(s.accent2, 0.55);
-      ctx.lineWidth = 0.8;
-      ctx.strokeRect(sx + 4, sy + 4, slateW - 8, slateH - 8);
-      // Cinnabar seal box
+      ctx.fillRect(-slipW * 0.5, -slipH * 0.5, 6, slipH);
+      ctx.strokeStyle = hexToRgba(s.ink, 0.42);
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-slipW * 0.5, -slipH * 0.5, slipW, slipH);
+
       ctx.fillStyle = s.accent;
-      ctx.fillRect(sx + 12, sy + 10, 32, 32);
-      ctx.fillStyle = s.ink;
-      ctx.font = buildArkFont("CJK_SERIF", 12, 900);
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(s.sealGlyph, sx + 28, sy + 26);
+      ctx.font = buildArkFont("MONO_DATA", 9.5, 700);
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
-      ctx.fillStyle = s.accent2;
-      ctx.font = buildArkFont("MONO_DATA", 10, 600);
-      ctx.fillText(`${actTag} // ${s.actSubtitle}`, sx + 56, sy + 9);
+      ctx.fillText(`CLASSIFIED // ${actTag} · ${s.code}`, -slipW * 0.5 + 16, -slipH * 0.5 + 9);
       ctx.fillStyle = s.ink;
-      ctx.font = buildArkFont("CJK_SERIF", 18, 900);
-      ctx.fillText(s.name, sx + 56, sy + 24, slateW - 72);
-      break;
-    }
-    case "laterano-liturgical": {
-      // Gilded vellum liturgical title plate with diamond finial
-      ctx.fillStyle = hexToRgba(s.surface, 0.95);
-      ctx.fillRect(sx, sy, slateW, slateH);
-      ctx.strokeStyle = s.accent;
+      ctx.font = buildArkFont("CJK_SERIF", 17, 900);
+      ctx.fillText(`${s.actTitle} · ${s.name}`, -slipW * 0.5 + 16, -slipH * 0.5 + 25, slipW - 72);
+
+      // Circular stamp on right side of slip
+      ctx.strokeStyle = hexToRgba(s.accent, 0.72);
       ctx.lineWidth = 1.2;
-      ctx.strokeRect(sx, sy, slateW, slateH);
-      drawOriginiumRhombus(ctx, sx + 22, sy + slateH * 0.5, 9, {
-        fill: s.accent,
-        stroke: s.ink,
-        lineWidth: 1,
-      });
-      ctx.fillStyle = s.accent2;
-      ctx.font = buildArkFont("LATIN_EDITORIAL", 11, 700, true);
-      ctx.textAlign = "left";
-      ctx.textBaseline = "top";
-      ctx.fillText(`CANTICLE ${toRomanNumeral(slate.actNumber)} · ${actTag}`, sx + 42, sy + 9);
-      ctx.fillStyle = s.ink;
-      ctx.font = buildArkFont("LATIN_EDITORIAL", 19, 700, false);
-      ctx.fillText(`${s.actTitle} · ${s.actSubtitle}`, sx + 42, sy + 24, slateW - 58);
-      break;
-    }
-    case "apollo-orbital": {
-      // NASA mission patch circular badge + wide Syne banner
-      ctx.fillStyle = hexToRgba(s.surface, 0.9);
-      ctx.fillRect(sx, sy, slateW, slateH);
-      ctx.strokeStyle = hexToRgba(s.accent, 0.65);
-      ctx.lineWidth = 1.2;
-      ctx.strokeRect(sx, sy, slateW, slateH);
       ctx.beginPath();
-      ctx.arc(sx + 26, sy + slateH * 0.5, 14, 0, Math.PI * 2);
+      ctx.arc(slipW * 0.5 - 26, 0, 15, 0, Math.PI * 2);
       ctx.stroke();
       ctx.fillStyle = s.accent;
+      ctx.font = buildArkFont("MONO_DATA", 7.5, 700);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(s.codePrefix, slipW * 0.5 - 26, 0);
+      break;
+    }
+
+    case "yan-cartography": {
+      // Right-side vertical ink scroll cartouche inside safe area
+      const safeH = Math.max(120, height - topInset - bottomInset);
+      const colW = 68;
+      const colH = Math.min(230, Math.max(140, safeH * 0.42));
+      const rx = width - marginX - colW - 26;
+      const ry = Math.min(height - bottomInset - colH - 16, topInset + 58 + slideOffset * 0.4);
+
+      ctx.fillStyle = hexToRgba(s.surface, 0.92);
+      ctx.fillRect(rx, ry, colW, colH);
+      ctx.strokeStyle = hexToRgba(s.accent2, 0.65);
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(rx, ry, colW, colH);
+      ctx.strokeStyle = hexToRgba(s.accent, 0.52);
+      ctx.lineWidth = 0.8;
+      ctx.strokeRect(rx + 4, ry + 4, colW - 8, colH - 8);
+
+      // Top cinnabar seal square
+      ctx.fillStyle = s.accent;
+      ctx.fillRect(rx + colW * 0.5 - 14, ry + 12, 28, 28);
+      ctx.fillStyle = s.ink;
+      ctx.font = buildArkFont("CJK_SERIF", 11, 900);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(s.sealGlyph, rx + colW * 0.5, ry + 26);
+
+      // Vertical stacked title characters
+      const chars = Array.from(`第${roman}幕·${s.shortName}`).slice(0, 8);
+      ctx.fillStyle = s.ink;
+      ctx.font = buildArkFont("CJK_ELEGANT", 14, 400);
+      const startY = ry + 54;
+      const stepY = Math.min(20, (colH - 68) / Math.max(1, chars.length));
+      chars.forEach((ch, idx) => {
+        ctx.fillText(ch, rx + colW * 0.5, startY + idx * stepY);
+      });
+      break;
+    }
+
+    case "laterano-liturgical": {
+      // Centered gilded hairline + diamond canticle header (no box!)
+      const midX = width * 0.5;
+      const lineSpan = Math.min(340, width * 0.36);
+      ctx.fillStyle = s.accent2;
+      ctx.font = buildArkFont("LATIN_EDITORIAL", 11, 600, true);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillText(`CANTICLE ${roman}  ·  ${actTag}`, midX, sy + 2);
+
+      // Gilded horizontal hairline broken by center cathedral emblem
+      ctx.strokeStyle = hexToRgba(s.accent, 0.78);
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(midX - lineSpan * 0.5, sy + 20);
+      ctx.lineTo(midX - 16, sy + 20);
+      ctx.moveTo(midX + 16, sy + 20);
+      ctx.lineTo(midX + lineSpan * 0.5, sy + 20);
+      ctx.stroke();
+      drawFactionEmblem(ctx, midX, sy + 20, 7.5, s);
+
+      ctx.fillStyle = s.ink;
+      ctx.font = buildArkFont("LATIN_EDITORIAL", 20, 700, false);
+      ctx.fillText(`◆  ${s.actTitle} · ${s.actSubtitle}  ◆`, midX, sy + 30, lineSpan + 80);
+      break;
+    }
+
+    case "apollo-orbital": {
+      // Open horizontal telemetry ribbon + circular mission ring (no heavy rectangle box)
+      const spanW = Math.min(410, width * 0.44);
+      const sx = (width - spanW) * 0.5;
+      ctx.strokeStyle = hexToRgba(s.accent, 0.7);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(sx + 20, sy + 24, 16, 0, Math.PI * 2);
+      ctx.moveTo(sx + 44, sy + 4);
+      ctx.lineTo(sx + spanW, sy + 4);
+      ctx.moveTo(sx + 44, sy + 44);
+      ctx.lineTo(sx + spanW, sy + 44);
+      ctx.stroke();
+
+      ctx.fillStyle = s.accent;
       ctx.font = buildArkFont("MONO_DATA", 10, 700);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(String(slate.actNumber).padStart(2, "0"), sx + 26, sy + slateH * 0.5);
+      ctx.fillText(String(slate.actNumber).padStart(2, "0"), sx + 20, sy + 24);
+
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
-      ctx.fillText(`ORBIT MISSION ${actTag} // ${s.code}`, sx + 50, sy + 9);
+      ctx.fillText(`ORBIT MISSION ${actTag} // ${s.code}`, sx + 48, sy + 9);
       ctx.fillStyle = s.ink;
       ctx.font = buildArkFont("LATIN_WIDE", 16, 800);
-      ctx.fillText(`${s.actTitle} · ${s.actSubtitle}`, sx + 50, sy + 24, slateW - 64);
+      ctx.fillText(`${s.actTitle} · ${s.actSubtitle}`, sx + 48, sy + 24, spanW - 56);
       break;
     }
+
     case "aegir-abyssal": {
-      // Bathymetric brass/cyan sonar placard
+      // Chamfered sonar transponder strip with depth tick baseline
+      const slateW = Math.min(390, width * 0.42);
+      const slateH = 46;
+      const sx = (width - slateW) * 0.5;
       drawChamferRect(ctx, sx, sy, slateW, slateH, {
-        chamfers: [0, 14, 0, 14],
-        fill: hexToRgba(s.surface, 0.9),
+        chamfers: [0, 16, 0, 16],
+        fill: hexToRgba(s.surface, 0.88),
         stroke: s.accent,
         lineWidth: 1.2,
         accentTab: s.accent2,
       });
+      ctx.strokeStyle = hexToRgba(s.accent, 0.65);
+      ctx.beginPath();
+      ctx.arc(sx + 24, sy + slateH * 0.5, 9, 0, Math.PI * 2);
+      ctx.arc(sx + 24, sy + slateH * 0.5, 4, 0, Math.PI * 2);
+      ctx.stroke();
+
       ctx.fillStyle = s.accent;
-      ctx.font = buildArkFont("MONO_DATA", 10, 700);
+      ctx.font = buildArkFont("MONO_DATA", 9.5, 700);
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
-      ctx.fillText(`SONAR ${actTag} // DEPTH -${3200 + slate.actNumber * 420}M`, sx + 20, sy + 9);
+      ctx.fillText(`SONAR ${actTag} // DEPTH -${3800 + slate.actNumber * 120}M`, sx + 44, sy + 7);
       ctx.fillStyle = s.ink;
-      ctx.font = buildArkFont("LATIN_WIDE", 16, 700);
-      ctx.fillText(`${s.actTitle} · ${s.actSubtitle}`, sx + 20, sy + 24, slateW - 36);
+      ctx.font = buildArkFont("LATIN_WIDE", 15, 700);
+      ctx.fillText(`${s.actTitle} · ${s.actSubtitle}`, sx + 44, sy + 22, slateW - 56);
       break;
     }
+
     case "endfield-industrial": {
-      // Black & volt-yellow industrial hazard banner
+      // Left-anchored brutalist hazard tab below top-left telemetry
+      const slateW = Math.min(350, width * 0.38);
+      const slateH = 50;
+      const sx = marginX + 16;
+      const ey = topInset + 56 - slideOffset * 0.5;
       ctx.fillStyle = hexToRgba(s.bg, 0.94);
-      ctx.fillRect(sx, sy, slateW, slateH);
+      ctx.fillRect(sx, ey, slateW, slateH);
       ctx.fillStyle = s.accent;
-      ctx.fillRect(sx, sy, 10, slateH);
+      ctx.fillRect(sx, ey, 12, slateH);
       ctx.strokeStyle = hexToRgba(s.accent, 0.85);
-      ctx.lineWidth = 1.6;
-      ctx.strokeRect(sx, sy, slateW, slateH);
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(sx, ey, slateW, slateH);
       ctx.fillStyle = s.accent;
       ctx.font = buildArkFont("MONO_DATA", 10, 700);
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
       ctx.fillText(
         `[SEC-${String(slate.actNumber).padStart(2, "0")}] // ${s.code}`,
-        sx + 20,
-        sy + 9
+        sx + 22,
+        ey + 8
       );
       ctx.fillStyle = s.ink;
-      ctx.font = buildArkFont("LATIN_TECH", 18, 700, true);
-      ctx.fillText(`${s.actTitle} · ${s.actSubtitle}`, sx + 20, sy + 24, slateW - 36);
+      ctx.font = buildArkFont("LATIN_TECH", 17, 700, true);
+      ctx.fillText(`${s.actTitle} · ${s.actSubtitle}`, sx + 22, ey + 24, slateW - 34);
       break;
     }
+
     case "prts-tactical":
     default: {
+      const slateW = Math.min(410, width * 0.44);
+      const slateH = 50;
+      const sx = (width - slateW) * 0.5;
       drawChamferRect(ctx, sx, sy, slateW, slateH, {
         chamfers: [14, 0, 14, 0],
         fill: hexToRgba(s.surface, 0.9),
@@ -425,7 +885,7 @@ function drawStyledActSlate(
       ctx.font = buildArkFont("MONO_DATA", 10, 700);
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
-      ctx.fillText(`${actTag} // ${s.code}`, sx + 20, sy + 9);
+      ctx.fillText(`${actTag} // ${s.code}`, sx + 20, sy + 8);
       ctx.fillStyle = s.ink;
       ctx.font = buildArkFont("LATIN_TECH", 18, 700, s.fontItalicHero);
       ctx.fillText(`${s.actTitle} · ${s.actSubtitle}`, sx + 20, sy + 24, slateW - 36);
@@ -502,11 +962,8 @@ export function drawPrtsViewfinderHud(
         ctx.fillRect(sprocketX, sy, 6, 11);
         ctx.fillRect(width - sprocketX - 6, sy, 6, 11);
       }
-      ctx.strokeStyle = hexToRgba(palette.ink, 0.22);
-      ctx.lineWidth = 0.65;
-      ctx.strokeRect(marginX + 12, topInset, width - (marginX + 12) * 2, safeH);
 
-      // Top-left opera act & crimson divider
+      // Top-left opera act & crimson divider (no rectangular inner strokeRect — Arthouse 35mm print breathing room)
       ctx.fillStyle = palette.accent;
       ctx.fillRect(tlX + 10, tlY + 2, 18, 2);
       ctx.fillStyle = palette.ink;
@@ -718,12 +1175,10 @@ export function drawPrtsViewfinderHud(
       ctx.lineTo(midX + 60, topInset);
       ctx.stroke();
 
-      drawOriginiumRhombus(ctx, marginX + 4, topInset, 6, { fill: palette.accent });
-      drawOriginiumRhombus(ctx, width - marginX - 4, topInset, 6, { fill: palette.accent });
-      drawOriginiumRhombus(ctx, marginX + 4, height - bottomInset, 6, { fill: palette.accent2 });
-      drawOriginiumRhombus(ctx, width - marginX - 4, height - bottomInset, 6, {
-        fill: palette.accent2,
-      });
+      drawFactionEmblem(ctx, marginX + 4, topInset, 6, style);
+      drawFactionEmblem(ctx, width - marginX - 4, topInset, 6, style);
+      drawFactionEmblem(ctx, marginX + 4, height - bottomInset, 6, style);
+      drawFactionEmblem(ctx, width - marginX - 4, height - bottomInset, 6, style);
 
       // Top-left liturgical rubric
       ctx.fillStyle = palette.accent2;
@@ -856,7 +1311,7 @@ export function drawPrtsViewfinderHud(
       );
 
       if (detail >= 0.45) {
-        drawTrajectoryMinimap(
+        drawApolloPolarDial(
           ctx,
           width,
           height,
@@ -865,7 +1320,6 @@ export function drawPrtsViewfinderHud(
           bottomInset,
           trY,
           compact,
-          false,
           palette,
           style,
           plan,
@@ -933,7 +1387,7 @@ export function drawPrtsViewfinderHud(
       );
 
       if (detail >= 0.45) {
-        drawTrajectoryMinimap(
+        drawAegirBathymetricGauge(
           ctx,
           width,
           height,
@@ -942,7 +1396,6 @@ export function drawPrtsViewfinderHud(
           bottomInset,
           trY,
           compact,
-          false,
           palette,
           style,
           plan,
@@ -988,7 +1441,7 @@ export function drawPrtsViewfinderHud(
       ctx.fillStyle = palette.accent;
       ctx.font = buildArkFont("MONO_DATA", compact ? 9 : 11, 700);
       ctx.fillText(
-        `[${sectionLabel}]  ${activeNode?.prototype ?? style.codePrefix}`,
+        `[${sectionLabel}]  ${resolveCleanNodeDescriptor(activeNode?.prototype, style.codePrefix)}`,
         trX,
         trY + 18
       );
@@ -1096,7 +1549,7 @@ export function drawPrtsViewfinderHud(
       ctx.fillStyle = palette.accent;
       ctx.font = buildArkFont("MONO_DATA", compact ? 9 : 11, 700);
       ctx.fillText(
-        `[${sectionLabel}]  ${activeNode?.prototype ?? style.codePrefix}`,
+        `[${sectionLabel}]  ${resolveCleanNodeDescriptor(activeNode?.prototype, style.codePrefix)}`,
         trX,
         trY + (compact ? 15 : 19)
       );
@@ -1151,7 +1604,7 @@ export function drawPrtsViewfinderHud(
   // Post-cut 1.6s Act Slate banner strictly inside safe area
   const slate = options?.actSlate;
   if (slate && slate.alpha > 0.02 && !compact) {
-    drawStyledActSlate(ctx, width, topInset, slate);
+    drawStyledActSlate(ctx, width, height, marginX, topInset, bottomInset, slate);
   }
 
   ctx.restore();

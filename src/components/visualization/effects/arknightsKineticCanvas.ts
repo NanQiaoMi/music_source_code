@@ -441,37 +441,284 @@ function renderMacroPosterSkeleton(
   blueprintDensity: number
 ): void {
   const { bounds, chorusHub, edges } = plan;
+  const density = clamp(blueprintDensity, 0.2, 1.5);
 
   ctx.save();
-  ctx.strokeStyle = hexToRgba(
-    style.muted,
-    (style.isLight ? 0.24 : 0.18) * clamp(blueprintDensity, 0.2, 1.5)
-  );
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.moveTo(bounds.minX - 600, 0);
-  ctx.lineTo(bounds.maxX + 600, 0);
-  ctx.moveTo(0, bounds.minY - 600);
-  ctx.lineTo(0, bounds.maxY + 600);
-  ctx.stroke();
 
-  drawRegistrationCross(ctx, 0, 0, 38, 10, hexToRgba(style.accent, 0.7), 2);
+  switch (style.farArchitecture) {
+    case "orbital-rings": {
+      // RL-02: Hohmann twin-ellipse ephemeris hub + ecliptic meridian axis
+      ctx.strokeStyle = hexToRgba(style.muted, 0.16 * density);
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(bounds.minX - 600, chorusHub.y);
+      ctx.lineTo(bounds.maxX + 600, chorusHub.y);
+      ctx.stroke();
 
-  drawOriginiumRhombus(ctx, chorusHub.x, chorusHub.y, chorusHub.radius, {
-    stroke: hexToRgba(style.accent, style.isLight ? 0.32 : 0.22),
-    innerStroke: hexToRgba(style.accent2, style.isLight ? 0.24 : 0.16),
-    lineWidth: 2.0,
-    hollowCore: true,
-    radarSweepRad: t60 * 0.32,
-  });
+      ctx.strokeStyle = hexToRgba(style.accent, 0.28);
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(
+        chorusHub.x,
+        chorusHub.y,
+        chorusHub.radius * 1.45,
+        chorusHub.radius * 0.62,
+        0.28 + t60 * 0.03,
+        0,
+        Math.PI * 2
+      );
+      ctx.stroke();
 
-  ctx.strokeStyle = hexToRgba(style.muted, style.isLight ? 0.2 : 0.14);
-  ctx.lineWidth = 1.3;
-  ctx.setLineDash([12, 10]);
-  ctx.beginPath();
-  ctx.arc(chorusHub.x, chorusHub.y, chorusHub.radius * 1.38, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.24);
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.ellipse(
+        chorusHub.x,
+        chorusHub.y,
+        chorusHub.radius * 1.12,
+        chorusHub.radius * 0.48,
+        -0.46 - t60 * 0.025,
+        0,
+        Math.PI * 2
+      );
+      ctx.stroke();
+
+      ctx.strokeStyle = hexToRgba(style.muted, 0.22);
+      ctx.setLineDash([6, 10]);
+      ctx.beginPath();
+      ctx.arc(chorusHub.x, chorusHub.y, chorusHub.radius * 0.34, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const orbitAngle = t60 * 0.42;
+      const px = chorusHub.x + Math.cos(orbitAngle) * chorusHub.radius * 1.45;
+      const py = chorusHub.y + Math.sin(orbitAngle) * chorusHub.radius * 0.62;
+      ctx.fillStyle = hexToRgba(style.accent, 0.72);
+      ctx.beginPath();
+      ctx.arc(px, py, 7, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
+    case "redacted-archive": {
+      // BBL-03: Red-ink archival index tree + editorial spine rules
+      ctx.strokeStyle = hexToRgba(style.accent, 0.24 * density);
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(chorusHub.x, bounds.minY - 500);
+      ctx.lineTo(chorusHub.x, bounds.maxY + 500);
+      ctx.moveTo(bounds.minX - 500, chorusHub.y);
+      ctx.lineTo(bounds.maxX + 500, chorusHub.y);
+      ctx.stroke();
+
+      // Index tree branch ticks along spine
+      ctx.strokeStyle = hexToRgba(style.ink, 0.2);
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      for (let k = -4; k <= 4; k += 1) {
+        if (k === 0) continue;
+        const ty = chorusHub.y + k * 240;
+        const dir = k % 2 === 0 ? 1 : -1;
+        ctx.moveTo(chorusHub.x, ty);
+        ctx.lineTo(chorusHub.x + dir * 160, ty);
+        ctx.lineTo(chorusHub.x + dir * 160, ty + 28);
+      }
+      ctx.stroke();
+
+      // Double archival ring stamp around hub
+      ctx.strokeStyle = hexToRgba(style.accent, 0.34);
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(chorusHub.x, chorusHub.y, chorusHub.radius * 0.92, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = hexToRgba(style.ink, 0.22);
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.arc(chorusHub.x, chorusHub.y, chorusHub.radius * 0.78, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
+
+    case "holo-grid": {
+      // EF-04: Isometric industrial bus hub + chamfered power rails
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.22 * density);
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(bounds.minX - 600, chorusHub.y - 12);
+      ctx.lineTo(bounds.maxX + 600, chorusHub.y - 12);
+      ctx.moveTo(bounds.minX - 600, chorusHub.y + 12);
+      ctx.lineTo(bounds.maxX + 600, chorusHub.y + 12);
+      ctx.moveTo(chorusHub.x, bounds.minY - 600);
+      ctx.lineTo(chorusHub.x, bounds.maxY + 600);
+      ctx.stroke();
+
+      // Hexagonal isometric bus hub
+      ctx.strokeStyle = hexToRgba(style.accent, 0.3);
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i += 1) {
+        const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+        const hx = chorusHub.x + Math.cos(a) * chorusHub.radius;
+        const hy = chorusHub.y + Math.sin(a) * chorusHub.radius;
+        if (i === 0) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      }
+      ctx.closePath();
+      ctx.stroke();
+
+      // Volt-yellow terminal anchor blocks
+      ctx.fillStyle = hexToRgba(style.accent, 0.35);
+      ctx.fillRect(chorusHub.x - 16, chorusHub.y - 16, 32, 32);
+      break;
+    }
+
+    case "noir-curtain": {
+      // SRC-04: Minimal 0.7px crimson diagonal sightline with ZERO radar/cross
+      ctx.strokeStyle = hexToRgba(style.accent, 0.55);
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(bounds.minX - 600, bounds.maxY + 600);
+      ctx.lineTo(bounds.maxX + 600, bounds.minY - 600);
+      ctx.stroke();
+
+      ctx.strokeStyle = hexToRgba(style.ink, 0.14);
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.arc(chorusHub.x, chorusHub.y, chorusHub.radius * 0.95, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
+
+    case "topo-contours": {
+      // YAN-05: Mountain elevation peak contours + stone steles
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.2 * density);
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(bounds.minX - 500, chorusHub.y);
+      ctx.lineTo(bounds.maxX + 500, chorusHub.y);
+      ctx.stroke();
+
+      for (let ring = 1; ring <= 4; ring += 1) {
+        const rad = chorusHub.radius * (0.34 + ring * 0.24);
+        ctx.strokeStyle =
+          ring % 2 === 0 ? hexToRgba(style.accent2, 0.28) : hexToRgba(style.muted, 0.18);
+        ctx.lineWidth = ring === 4 ? 1.6 : 1.0;
+        ctx.beginPath();
+        for (let s = 0; s <= 40; s += 1) {
+          const theta = (s / 40) * Math.PI * 2;
+          const mod = 1 + 0.12 * Math.sin(theta * 3 + ring * 0.6) + 0.06 * Math.cos(theta * 5);
+          const px = chorusHub.x + Math.cos(theta) * rad * mod;
+          const py = chorusHub.y + Math.sin(theta) * rad * 0.74 * mod;
+          if (s === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.stroke();
+      }
+
+      // Flanking stone stele plinths
+      ctx.strokeStyle = hexToRgba(style.accent, 0.34);
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(chorusHub.x - chorusHub.radius * 0.9, chorusHub.y - 38, 18, 76);
+      ctx.strokeRect(chorusHub.x + chorusHub.radius * 0.9 - 18, chorusHub.y - 38, 18, 76);
+      break;
+    }
+
+    case "stained-glass-cathedral": {
+      // LTR-06: 12-ray gilded rose star hub
+      ctx.strokeStyle = hexToRgba(style.accent, 0.24 * density);
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(chorusHub.x, bounds.minY - 500);
+      ctx.lineTo(chorusHub.x, bounds.maxY + 500);
+      ctx.moveTo(bounds.minX - 500, chorusHub.y);
+      ctx.lineTo(bounds.maxX + 500, chorusHub.y);
+      ctx.stroke();
+
+      // 12 radiating gilded rose rays
+      ctx.strokeStyle = hexToRgba(style.accent, 0.32);
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      for (let i = 0; i < 12; i += 1) {
+        const a = (i / 12) * Math.PI * 2;
+        const innerR = i % 2 === 0 ? 22 : 42;
+        const outerR = chorusHub.radius * (i % 2 === 0 ? 1.25 : 0.95);
+        ctx.moveTo(chorusHub.x + Math.cos(a) * innerR, chorusHub.y + Math.sin(a) * innerR);
+        ctx.lineTo(chorusHub.x + Math.cos(a) * outerR, chorusHub.y + Math.sin(a) * outerR);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.28);
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(chorusHub.x, chorusHub.y, chorusHub.radius * 0.86, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
+
+    case "abyssal-sonar": {
+      // AEG-07: Bathymetric trench epicenter + concentric isobath pressure rings
+      ctx.strokeStyle = hexToRgba(style.accent, 0.22 * density);
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(bounds.minX - 500, chorusHub.y);
+      ctx.lineTo(bounds.maxX + 500, chorusHub.y);
+      for (let tx = bounds.minX - 300; tx <= bounds.maxX + 300; tx += 180) {
+        ctx.moveTo(tx, chorusHub.y - 8);
+        ctx.lineTo(tx, chorusHub.y + 8);
+      }
+      ctx.stroke();
+
+      for (let r = 1; r <= 3; r += 1) {
+        ctx.strokeStyle = r === 2 ? hexToRgba(style.accent2, 0.28) : hexToRgba(style.accent, 0.24);
+        ctx.lineWidth = r === 1 ? 1.6 : 1.1;
+        ctx.beginPath();
+        ctx.arc(chorusHub.x, chorusHub.y, chorusHub.radius * (0.38 * r), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Faint sweeping sonar bearing arc
+      const sonarAng = t60 * 0.28;
+      ctx.strokeStyle = hexToRgba(style.accent, 0.38);
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(chorusHub.x, chorusHub.y, chorusHub.radius * 1.15, sonarAng, sonarAng + 0.55);
+      ctx.stroke();
+      break;
+    }
+
+    case "octahedron":
+    default: {
+      // PRTS-01: Originium radar + cross axes
+      ctx.strokeStyle = hexToRgba(style.muted, (style.isLight ? 0.24 : 0.18) * density);
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(bounds.minX - 600, 0);
+      ctx.lineTo(bounds.maxX + 600, 0);
+      ctx.moveTo(0, bounds.minY - 600);
+      ctx.lineTo(0, bounds.maxY + 600);
+      ctx.stroke();
+
+      drawRegistrationCross(ctx, 0, 0, 38, 10, hexToRgba(style.accent, 0.7), 2);
+
+      drawOriginiumRhombus(ctx, chorusHub.x, chorusHub.y, chorusHub.radius, {
+        stroke: hexToRgba(style.accent, style.isLight ? 0.32 : 0.22),
+        innerStroke: hexToRgba(style.accent2, style.isLight ? 0.24 : 0.16),
+        lineWidth: 2.0,
+        hollowCore: true,
+        radarSweepRad: t60 * 0.32,
+      });
+
+      ctx.strokeStyle = hexToRgba(style.muted, style.isLight ? 0.2 : 0.14);
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([12, 10]);
+      ctx.beginPath();
+      ctx.arc(chorusHub.x, chorusHub.y, chorusHub.radius * 1.38, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      break;
+    }
+  }
 
   for (const edge of edges) {
     const isLit = musicTime >= edge.tActivate - 0.24;
@@ -1140,7 +1387,14 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
     }
   );
 
-  drawCinemaLetterbox(ctx, width, height, styleFrame.effectivePalette, settings.letterbox);
+  drawCinemaLetterbox(
+    ctx,
+    width,
+    height,
+    styleFrame.effectivePalette,
+    settings.letterbox,
+    styleFrame.effectiveStyle
+  );
 
   const lyricSourceMode: ArkLyricSourceMode = !plan.instrumental
     ? "real"
