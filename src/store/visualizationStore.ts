@@ -21,7 +21,8 @@ export type VisualizationEffect =
   | "kiroSunnyCollage"
   | "kiroHoloLyricMV"
   | "kiroChromeTribal"
-  | "kiroCinemaShowcase";
+  | "kiroCinemaShowcase"
+  | "arknightsKineticCanvas";
 
 export type NumericEffectSettings = Record<string, number>;
 export type EffectSettings = Record<VisualizationEffect, NumericEffectSettings>;
@@ -194,6 +195,15 @@ const defaultEffectSettings: EffectSettings = {
     glitchIntensity: 1.0,
     hudDetail: 1.0,
   },
+  arknightsKineticCanvas: {
+    colorScheme: 0,
+    cameraEnergy: 1.0,
+    parallaxDepth: 1.0,
+    blueprintDensity: 1.0,
+    hudDetail: 1.0,
+    motionFx: 1.0,
+    boilFps: 12,
+  },
 };
 
 const defaultPresets: VisualizationPreset[] = [
@@ -331,6 +341,34 @@ const defaultPresets: VisualizationPreset[] = [
       letterbox: 0.7,
       glitchIntensity: 1.0,
       hudDetail: 1.0,
+    },
+  },
+  {
+    id: "preset-ark-prts-terminal",
+    name: "泰拉 PRTS 战术终端 (PRTS Kinetic)",
+    effect: "arknightsKineticCanvas",
+    settings: {
+      colorScheme: 0,
+      cameraEnergy: 1.05,
+      parallaxDepth: 1.1,
+      blueprintDensity: 1.0,
+      hudDetail: 1.0,
+      motionFx: 1.0,
+      boilFps: 12,
+    },
+  },
+  {
+    id: "preset-ark-babel-archive",
+    name: "泰拉 巴别塔旧档纸白 (Babel Archive)",
+    effect: "arknightsKineticCanvas",
+    settings: {
+      colorScheme: 2,
+      cameraEnergy: 0.95,
+      parallaxDepth: 1.0,
+      blueprintDensity: 1.1,
+      hudDetail: 1.0,
+      motionFx: 0.9,
+      boilFps: 12,
     },
   },
 ];

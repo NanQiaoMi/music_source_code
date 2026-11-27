@@ -74,6 +74,8 @@ export function RecordingPanel({ isOpen, onClose, canvasRef, effectName }: Recor
   const currentSong = useAudioStore((state) => state.currentSong);
   const currentTime = useAudioStore((state) => state.currentTime);
   const isPlaying = useAudioStore((state) => state.isPlaying);
+  const hasBuiltInCanvasLyrics =
+    effectName === "泰拉无限画布" || effectName === "温光浮字" || effectName === "全息恋人 MV";
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioDestinationRef = useRef<MediaStreamAudioDestinationNode | null>(null);
@@ -370,6 +372,11 @@ export function RecordingPanel({ isOpen, onClose, canvasRef, effectName }: Recor
                     <div>
                       <div className="text-xs font-semibold text-white">电影画报双语字幕</div>
                       <div className="text-[11px] text-white/40">居中浮现于底部12%安全区</div>
+                      {hasBuiltInCanvasLyrics && includeLyrics && (
+                        <div className="text-[10px] text-amber-300/90 mt-0.5">
+                          当前特效已自带画布歌词，建议关闭外挂字幕避免重叠
+                        </div>
+                      )}
                     </div>
                   </div>
                   <div

@@ -20,3 +20,4 @@ export * from "./kiroSunnyCollage";
 export * from "./kiroHoloLyricMV";
 export * from "./kiroChromeTribal";
 export * from "./kiroCinemaShowcase";
+export * from "./arknightsKineticCanvas";
