@@ -190,7 +190,8 @@ describe("KIRO Motion Studio 5 visualizers — full scene coverage & edge cases"
     vi.clearAllMocks();
   });
 
-  it("renders all 10 scenes and 4 color schemes of kiroSignalMotion cleanly", () => {
+  it("renders all 13 scenes (including RISE sub-cuts, RECALL montage, and OUTRO blueprint) and 4 color schemes of kiroSignalMotion", () => {
+    expect(SIGNAL_SCENE_NAMES.length).toBe(14);
     for (let sceneMode = 0; sceneMode < SIGNAL_SCENE_NAMES.length; sceneMode++) {
       for (let colorScheme = 0; colorScheme <= 3; colorScheme++) {
         const { effectCtx, calls } = createEffectContext({
@@ -208,6 +209,16 @@ describe("KIRO Motion Studio 5 visualizers — full scene coverage & edge cases"
         expect(() => drawKiroSignalMotion(effectCtx)).not.toThrow();
         expect(calls.length).toBeGreaterThan(0);
       }
+    }
+    // Sweep all 8 sub-cuts of SCENE 06 — RISE (sceneMode = 6)
+    for (let k = 0; k < 8; k++) {
+      const { effectCtx, calls } = createEffectContext({
+        params: { sceneMode: 6, colorScheme: 0, bpm: 120 },
+        time: Math.round((k + 0.5) * 500),
+        musicTime: (k + 0.5) * 0.5,
+      });
+      expect(() => drawKiroSignalMotion(effectCtx)).not.toThrow();
+      expect(calls.length).toBeGreaterThan(0);
     }
   });
 
@@ -248,22 +259,80 @@ describe("KIRO Motion Studio 5 visualizers — full scene coverage & edge cases"
     }
   });
 
-  it("renders all 12 holographic scenes and all 3 palettes of kiroHoloLyricMV with & without lyrics", () => {
+  it("renders all 18 holographic scenes and all 3 palettes of kiroHoloLyricMV with & without lyrics", () => {
+    expect(HOLO_SCENE_NAMES.length).toBe(19);
     for (let sceneMode = 0; sceneMode < HOLO_SCENE_NAMES.length; sceneMode++) {
-      const { effectCtx, calls } = createEffectContext({
-        params: {
-          sceneMode,
-          colorScheme: sceneMode % 3,
-          showLyrics: sceneMode % 2,
-          letterbox: 1.0,
-          glowIntensity: 1.0,
-          glitchIntensity: 0.9,
-        },
-        time: 3000 + sceneMode * 1600,
-        musicTime: 5.5,
+      // Test both early phase (u ~ 0.15) and late phase (u ~ 0.72) of each 2-part scene
+      for (const phaseTime of [900, 4600]) {
+        const { effectCtx, calls } = createEffectContext({
+          params: {
+            sceneMode,
+            colorScheme: sceneMode % 3,
+            showLyrics: sceneMode % 2,
+            letterbox: 1.0,
+            glowIntensity: 1.0,
+            glitchIntensity: 0.9,
+          },
+          time: phaseTime,
+          musicTime: 5.5,
+        });
+        expect(() => drawKiroHoloLyricMV(effectCtx)).not.toThrow();
+        expect(calls.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("handles paused playback, instrumental songs, long lyric lines, and backward seek without locking", () => {
+    const prevPlaying = mockSongState.isPlaying;
+    const prevLyrics = mockSongState.currentSong.lyrics;
+    const prevTrans = mockSongState.currentSong.translationLyrics;
+    try {
+      // 1. Paused mid-song: lyricTime stays parked at 42.5 while motion clock advances on wall time
+      mockSongState.isPlaying = false;
+      const { effectCtx: paused1 } = createEffectContext({ time: 1000, musicTime: 42.5 }, 0);
+      const { effectCtx: paused2 } = createEffectContext({ time: 2500, musicTime: 42.5 }, 0);
+      const a1 = analyzeKiroAudio(paused1, 120);
+      const a2 = analyzeKiroAudio(paused2, 120);
+      expect(a1.lyricTime).toBeCloseTo(42.5, 4);
+      expect(a2.lyricTime).toBeCloseTo(42.5, 4);
+      expect(a2.musicTime).toBeGreaterThan(a1.musicTime);
+
+      // 2. Very long lyric line + long translation + backward seek
+      mockSongState.isPlaying = true;
+      mockSongState.currentSong.lyrics =
+        "[00:02.00]这是一句非常非常长超过五十个字符的全息恋人测试歌词用来验证自适应缩放与渲染稳定性不会溢出画布边界\n[00:08.00]Short line";
+      mockSongState.currentSong.translationLyrics =
+        "[00:02.00]An extra long English subtitle translation line that must fit comfortably inside the cinema viewport without clipping";
+      const { effectCtx: longCtx, calls: longCalls } = createEffectContext({
+        params: { sceneMode: 0, showLyrics: 1 },
+        time: 9000,
+        musicTime: 3.5,
       });
-      expect(() => drawKiroHoloLyricMV(effectCtx)).not.toThrow();
-      expect(calls.length).toBeGreaterThan(0);
+      expect(() => drawKiroHoloLyricMV(longCtx)).not.toThrow();
+      expect(longCalls.length).toBeGreaterThan(0);
+
+      // Backward seek reset check
+      const { effectCtx: seekCtx } = createEffectContext({
+        params: { sceneMode: 0, showLyrics: 1 },
+        time: 1200,
+        musicTime: 1.0,
+      });
+      expect(() => drawKiroHoloLyricMV(seekCtx)).not.toThrow();
+
+      // 3. Instrumental track (empty lyrics)
+      mockSongState.currentSong.lyrics = "";
+      mockSongState.currentSong.translationLyrics = "";
+      const { effectCtx: instCtx, calls: instCalls } = createEffectContext({
+        params: { sceneMode: 0, showLyrics: 1 },
+        time: 5000,
+        musicTime: 12.0,
+      });
+      expect(() => drawKiroHoloLyricMV(instCtx)).not.toThrow();
+      expect(instCalls.length).toBeGreaterThan(0);
+    } finally {
+      mockSongState.isPlaying = prevPlaying;
+      mockSongState.currentSong.lyrics = prevLyrics;
+      mockSongState.currentSong.translationLyrics = prevTrans;
     }
   });
 
@@ -349,9 +418,10 @@ describe("KIRO Motion Studio 5 visualizers — full scene coverage & edge cases"
       } as unknown as typeof HTMLCanvasElement.prototype.getContext);
 
     try {
-      // Exercise all 8 shots of kiroSunnyCollage including Shot C Klein-blue glitch, Shot D strips, Shot E space sheep, Shot F mosaic, Shot G cold sweeps, Shot H torn paper strips
+      // Exercise all 8 shots of kiroSunnyCollage including Shot C Klein-blue glitch, Shot D strips + alignment (15.2s), Shot E space sheep, Shot F cached mosaic (20.2-21.7s), Shot G cold sweeps, Shot H torn paper strips
       const sunnyTimes = [
-        1.5, 6.2, 10.1, 10.6, 11.1, 11.6, 13.4, 17.5, 20.8, 21.7, 23.1, 24.1, 26.5, 27.5, 29.0,
+        1.5, 6.2, 10.1, 10.6, 11.1, 11.6, 13.4, 15.2, 17.5, 20.2, 20.8, 21.3, 21.7, 23.1, 24.1,
+        26.5, 27.5, 29.0,
       ];
       for (const mt of sunnyTimes) {
         const { effectCtx, calls } = createEffectContext({
@@ -365,6 +435,10 @@ describe("KIRO Motion Studio 5 visualizers — full scene coverage & edge cases"
           time: mt * 1000,
           musicTime: mt,
         });
+        // Simulate DPR=2 transform on main canvas to test HiDPI offscreen + DPR-safe glitch rects
+        (
+          effectCtx.ctx as unknown as { getTransform: () => { a: number; d: number } }
+        ).getTransform = () => ({ a: 2, d: 2 });
         expect(() => drawKiroSunnyCollage(effectCtx)).not.toThrow();
         expect(calls.length).toBeGreaterThan(0);
       }

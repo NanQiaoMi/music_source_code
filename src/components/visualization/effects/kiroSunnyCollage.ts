@@ -11,6 +11,7 @@ import {
   createRng,
   ein,
   eio,
+  ensureHiDpiOffscreen,
   ensureOffscreen,
   eout,
   expo,
@@ -564,9 +565,11 @@ function drawShotC(
   const p = w - Math.floor(w / BEAT) * BEAT;
 
   const snapshotCurrent = () => {
+    snapCtx.save();
     snapCtx.setTransform(1, 0, 0, 1, 0, 0);
-    snapCtx.clearRect(0, 0, W, H);
-    snapCtx.drawImage(srcCanvas, 0, 0);
+    snapCtx.clearRect(0, 0, snapCanvas.width, snapCanvas.height);
+    snapCtx.drawImage(srcCanvas, 0, 0, snapCanvas.width, snapCanvas.height);
+    snapCtx.restore();
   };
 
   if (b === 0) {
@@ -654,7 +657,8 @@ function drawShotD(
   H: number,
   sc: number,
   d: number,
-  audio: KiroAudioFrame
+  audio: KiroAudioFrame,
+  snapA: HTMLCanvasElement | null
 ): void {
   ctx.fillStyle = "#000000";
   ctx.fillRect(0, 0, W, H);
@@ -663,6 +667,7 @@ function drawShotD(
   const GAP = 10 * sc;
   const SH = (H - GAP * 3) / 4;
   const squeeze = eio(clamp((d - 3.55) / 0.45));
+  const align = d >= 3 ? eout(clamp((d - 3) / 0.45)) : -1;
   const swap = d >= 2 ? 1 : 0;
   const order = swap ? [2, 0, 3, 1] : [0, 1, 2, 3];
 
@@ -680,6 +685,15 @@ function drawShotD(
     ctx.rect(X0 + off, y, SW, Math.max(1, hh));
     ctx.clip();
     ctx.translate(off, 0);
+
+    if (align >= 0 && snapA) {
+      // Unify all 4 horizontal strips into a single aligned Shot A frame before hairline squeeze
+      const ox = (1 - align) * (i % 2 ? 1 : -1) * (170 + i * 55) * sc;
+      ctx.translate(ox, 0);
+      ctx.drawImage(snapA, 0, 0, W, H);
+      ctx.restore();
+      continue;
+    }
 
     const k = order[i];
     const sy = i * (SH + GAP);
@@ -887,7 +901,8 @@ function drawShotF(
   sc: number,
   f: number,
   audio: KiroAudioFrame,
-  stopFps: number
+  stopFps: number,
+  snaps: { a: HTMLCanvasElement | null; b: HTMLCanvasElement | null; e: HTMLCanvasElement | null }
 ): void {
   ctx.fillStyle = "#efebe1";
   ctx.fillRect(0, 0, W, H);
@@ -910,43 +925,31 @@ function drawShotF(
     ctx.scale(pop, pop);
     ctx.translate(-w / 2, -h / 2);
 
-    // White scrapbook border + drop shadow
-    ctx.shadowColor = "rgba(0,0,0,0.28)";
-    ctx.shadowBlur = 12 * sc;
-    ctx.shadowOffsetY = 5 * sc;
+    // White scrapbook border + fast paper backing offset shadow (avoids 12x per-frame shadowBlur)
+    ctx.fillStyle = "rgba(0,0,0,0.22)";
+    ctx.fillRect(-2 * sc, 2 * sc, w + 10 * sc, h + 10 * sc);
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(-5 * sc, -5 * sc, w + 10 * sc, h + 10 * sc);
-    ctx.shadowColor = "transparent";
 
     ctx.beginPath();
     ctx.rect(0, 0, w, h);
     ctx.clip();
 
-    // Fill each tile with varied procedural collage scenery
-    if (b === 0) {
+    // Slice real cached shot snapshots (Shot E -> Shot B -> Shot A -> Aligned Hero Title)
+    if (b === 0 && snaps.e) {
+      ctx.drawImage(snaps.e, -x, -y, W, H);
+    } else if (b === 1 && snaps.b) {
+      ctx.drawImage(snaps.b, -x, -y, W, H);
+    } else if (b >= 2 && snaps.a) {
+      const ox = b === 3 ? (1 - al) * (hash2(i, 3) - 0.5) * 180 * sc : 0;
+      const oy = b === 3 ? (1 - al) * (hash2(i, 4) - 0.5) * 120 * sc : 0;
+      ctx.drawImage(snaps.a, -x + ox, -y + oy, W, H);
+    } else if (b === 0) {
       ctx.drawImage(bank.stars, -x * 0.4, -y * 0.4, W, H);
       if (i % 3 === 0) putSprite(ctx, bank.sheep[i % bank.sheep.length], w / 2, h / 2, 0.55 * sc);
-    } else if (b === 1) {
-      drawSkyGradient(ctx, w, h, "#3a8ae6", "#7cc0f7", "#e3f4ff");
-      ctx.drawImage(bank.hMid, -x * 0.5, h * 0.35, W, H * 0.6);
-      if (i % 2 === 0) putSprite(ctx, bank.daisy, w * 0.6, h * 0.6, 0.48 * sc);
     } else {
-      drawSkyGradient(ctx, w, h, "#3584e4", "#78bdf6", "#e8f6ff");
+      drawSkyGradient(ctx, w, h, "#3a8ae6", "#7cc0f7", "#e3f4ff");
       ctx.drawImage(bank.bed, -x * 0.6, h * 0.45, W, H * 0.5);
-      if (b === 3) {
-        const ox = (1 - al) * (hash2(i, 3) - 0.5) * 180 * sc;
-        const oy = (1 - al) * (hash2(i, 4) - 0.5) * 120 * sc;
-        drawIridescentTitle(
-          ctx,
-          audio.shortTag,
-          W / 2 - x + ox,
-          H / 2 - y + oy,
-          185 * sc,
-          0.1,
-          0,
-          1.04
-        );
-      }
     }
 
     if (b < 3 && hash2(i, b) < 0.32) {
@@ -1033,6 +1036,49 @@ let collageSnap: HTMLCanvasElement | null = null;
 let tearBufferA: HTMLCanvasElement | null = null;
 let tearBufferG: HTMLCanvasElement | null = null;
 
+interface CachedShotSnaps {
+  key: string;
+  a: HTMLCanvasElement | null;
+  b: HTMLCanvasElement | null;
+  e: HTMLCanvasElement | null;
+}
+let cachedShotSnaps: CachedShotSnaps = { key: "", a: null, b: null, e: null };
+
+function ensureShotSnap(
+  kind: "a" | "b" | "e",
+  bank: CollageAssetBank,
+  W: number,
+  H: number,
+  sc: number,
+  audio: KiroAudioFrame,
+  stopFps: number,
+  doodleDensity: number
+): HTMLCanvasElement | null {
+  const key = `${Math.round(W)}x${Math.round(H)}:${audio.shortTag}`;
+  if (cachedShotSnaps.key !== key) {
+    cachedShotSnaps = { key, a: null, b: null, e: null };
+  }
+  if (cachedShotSnaps[kind]) return cachedShotSnaps[kind];
+
+  const sw = Math.max(320, Math.round(W * 0.75));
+  const sh = Math.max(180, Math.round(H * 0.75));
+  const off = ensureOffscreen(null, sw, sh);
+  if (!off) return null;
+  const rx = sw / W;
+  const ry = sh / H;
+  off.ctx.setTransform(rx, 0, 0, ry, 0, 0);
+  const d2 = createDoodler(off.ctx);
+  if (kind === "a") {
+    drawShotA(off.ctx, bank, d2, W, H, sc, 2.5, audio, doodleDensity);
+  } else if (kind === "b") {
+    drawShotB(off.ctx, bank, d2, W, H, sc, 3.4, audio, stopFps, doodleDensity);
+  } else {
+    drawShotE(off.ctx, bank, d2, W, H, sc, 3.2, audio, stopFps);
+  }
+  cachedShotSnaps[kind] = off.canvas;
+  return off.canvas;
+}
+
 export function drawKiroSunnyCollage(effectCtx: EffectContext): void {
   const { ctx, width: W, height: H, params } = effectCtx;
   if (W <= 0 || H <= 0) return;
@@ -1054,14 +1100,11 @@ export function drawKiroSunnyCollage(effectCtx: EffectContext): void {
     return;
   }
 
-  const off = ensureOffscreen(collageStage, W, H);
-  const snapOff = ensureOffscreen(collageSnap, W, H);
+  const off = ensureHiDpiOffscreen(collageStage, W, H, ctx);
+  const snapOff = ensureHiDpiOffscreen(collageSnap, W, H, ctx);
   const g = off ? off.ctx : ctx;
   if (off) {
     collageStage = off.canvas;
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalAlpha = 1;
-    g.globalCompositeOperation = "source-over";
   }
   if (snapOff) collageSnap = snapOff.canvas;
 
@@ -1115,9 +1158,11 @@ export function drawKiroSunnyCollage(effectCtx: EffectContext): void {
     chroma = 4 + audio.beatPulse * 10 * glitchContrast;
     flash = audio.beatPulse * 0.42;
   } else if (T < 16) {
-    // Shot D: 4 Horizontal Split Strips
+    // Shot D: 4 Horizontal Split Strips -> Unified Alignment -> Hairline Squeeze
     const d = T - 12;
-    drawShotD(g, bank, D, W, H, sc, d, audio);
+    const snapA =
+      d >= 3 ? ensureShotSnap("a", bank, W, H, sc, audio, stopFps, doodleDensity) : null;
+    drawShotD(g, bank, D, W, H, sc, d, audio, snapA);
     chroma = 1.6 + audio.beatPulse * 3.8;
   } else if (T < 20) {
     // Shot E: Counting Sheep in Space
@@ -1125,9 +1170,14 @@ export function drawKiroSunnyCollage(effectCtx: EffectContext): void {
     drawShotE(g, bank, D, W, H, sc, e, audio, stopFps);
     chroma = 1.4 + audio.beatPulse * 2.5;
   } else if (T < 22) {
-    // Shot F: Scrapbook 12-Tile Mosaic
+    // Shot F: Scrapbook 12-Tile Mosaic (slicing cached Shot E / B / A snapshots)
     const f = T - 20;
-    drawShotF(g, bank, D, W, H, sc, f, audio, stopFps);
+    const snaps = {
+      a: ensureShotSnap("a", bank, W, H, sc, audio, stopFps, doodleDensity),
+      b: ensureShotSnap("b", bank, W, H, sc, audio, stopFps, doodleDensity),
+      e: ensureShotSnap("e", bank, W, H, sc, audio, stopFps, doodleDensity),
+    };
+    drawShotF(g, bank, D, W, H, sc, f, audio, stopFps, snaps);
     chroma = 1.6 + audio.beatPulse * 5.5;
     flash = Math.max(0, (f - 1.85) / 0.15) * 0.75;
   } else if (T < 26) {
@@ -1140,8 +1190,10 @@ export function drawKiroSunnyCollage(effectCtx: EffectContext): void {
         const p = h - tb;
         if (p >= 0 && p < 0.28) {
           applyDuotone(g, W, H, "#2850ff", 0.75 * (1 - p / 0.28) * clamp(glitchContrast));
+          snapOff.ctx.save();
           snapOff.ctx.setTransform(1, 0, 0, 1, 0, 0);
-          snapOff.ctx.drawImage(off.canvas, 0, 0);
+          snapOff.ctx.drawImage(off.canvas, 0, 0, snapOff.canvas.width, snapOff.canvas.height);
+          snapOff.ctx.restore();
           applyPixelDrag(
             g,
             snapOff.canvas,
@@ -1159,8 +1211,10 @@ export function drawKiroSunnyCollage(effectCtx: EffectContext): void {
       }
       const pMid = h - 2.0;
       if (pMid >= 0 && pMid < 0.24) {
+        snapOff.ctx.save();
         snapOff.ctx.setTransform(1, 0, 0, 1, 0, 0);
-        snapOff.ctx.drawImage(off.canvas, 0, 0);
+        snapOff.ctx.drawImage(off.canvas, 0, 0, snapOff.canvas.width, snapOff.canvas.height);
+        snapOff.ctx.restore();
         applySliceShift(
           g,
           snapOff.canvas,
@@ -1177,8 +1231,8 @@ export function drawKiroSunnyCollage(effectCtx: EffectContext): void {
     // Shot H: Torn Paper Strip Transition -> 4-Quadrant Stop-Motion Foliage Frame Slam
     const k = T - 26;
     if (k < 1) {
-      const bufA = ensureOffscreen(tearBufferA, W, H);
-      const bufG = ensureOffscreen(tearBufferG, W, H);
+      const bufA = ensureHiDpiOffscreen(tearBufferA, W, H, ctx);
+      const bufG = ensureHiDpiOffscreen(tearBufferG, W, H, ctx);
       if (bufA && bufG) {
         tearBufferA = bufA.canvas;
         tearBufferG = bufG.canvas;
@@ -1198,9 +1252,11 @@ export function drawKiroSunnyCollage(effectCtx: EffectContext): void {
           stopFps,
           doodleDensity
         );
-        g.drawImage(bufA.canvas, 0, 0);
+        g.drawImage(bufA.canvas, 0, 0, W, H);
         const N = 8;
         const sw = W / N;
+        const srcSw = bufG.canvas.width / N;
+        const srcH = bufG.canvas.height;
         for (let i = 0; i < N; i++) {
           const p = ein(clamp((k - i * 0.05) / 0.7));
           const dy = (i % 2 ? -1 : 1) * p * (H * 1.28);
@@ -1208,12 +1264,11 @@ export function drawKiroSunnyCollage(effectCtx: EffectContext): void {
           g.save();
           g.translate(i * sw + sw / 2, H / 2 + dy);
           g.rotate(rot);
-          g.shadowColor = "rgba(0,0,0,0.34)";
-          g.shadowBlur = 18 * sc;
+          g.fillStyle = "rgba(0,0,0,0.24)";
+          g.fillRect(-sw / 2 - 2 * sc, -H / 2 + 2 * sc, sw + 10 * sc, H + 10 * sc);
           g.fillStyle = "#fbfaf4";
           g.fillRect(-sw / 2 - 5 * sc, -H / 2 - 5 * sc, sw + 10 * sc, H + 10 * sc);
-          g.shadowColor = "transparent";
-          g.drawImage(bufG.canvas, i * sw, 0, sw, H, -sw / 2, -H / 2, sw, H);
+          g.drawImage(bufG.canvas, i * srcSw, 0, srcSw, srcH, -sw / 2, -H / 2, sw, H);
           g.restore();
         }
       }

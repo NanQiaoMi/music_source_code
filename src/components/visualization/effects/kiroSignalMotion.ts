@@ -22,7 +22,7 @@ import {
   drawWireCube,
   drawWirePoly,
   drawWord,
-  ensureOffscreen,
+  ensureHiDpiOffscreen,
   fontCJK,
   fontDisplay,
   fontMono,
@@ -56,7 +56,7 @@ import {
 // ============================================================================
 // KIRO Signal Motion — 「AE 动力矩阵」
 // Full replication of kiro-motion-studio/examples/2d-canvas (KIRO v3 / render5)
-// 10 choreographed AE motion-graphics scenes + shutter wipes + Tech HUD + PostFX
+// All 13 choreographed AE motion-graphics scenes + shutter wipes + Tech HUD + PostFX
 // ============================================================================
 
 interface SignalPalette {
@@ -180,11 +180,14 @@ export const SIGNAL_SCENE_NAMES = [
   "03 倾斜跑马 MARQUEE",
   "04 透视深空 DEPTH",
   "05 点云蜕变 CLOUD",
-  "06 碎片冲击 IMPACT",
-  "07 曲速隧道 TUNNEL",
-  "08 轴向镜像 MIRROR",
-  "09 字体瀑布 WALL",
-  "10 繁花绽放 BLOOM",
+  "06 极速攀升 RISE",
+  "07 碎片冲击 IMPACT",
+  "08 曲速隧道 TUNNEL",
+  "09 轴向镜像 MIRROR",
+  "10 字体瀑布 WALL",
+  "11 繁花绽放 BLOOM",
+  "12 闪回快切 RECALL",
+  "13 黄金蓝图 KIRO",
 ] as const;
 
 interface SceneMeta {
@@ -1520,9 +1523,520 @@ function sceneBloom(
 
   return {
     fg: pal.white,
-    label: "SCENE 10 — BLOOM",
+    label: "SCENE 11 — BLOOM",
     tgt: { x: W / 2, y: H / 2, r: 185 * sc },
     dark: true,
+  };
+}
+
+// ---------- Scene 6: sBuild (SCENE 06 — RISE) ----------
+const RISE_CUTS: [number, number, number][] = [
+  [0, 0.25, 0],
+  [0.25, 0.5, 1],
+  [0.5, 0.625, 2],
+  [0.625, 0.75, 3],
+  [0.75, 0.8125, 4],
+  [0.8125, 0.875, 5],
+  [0.875, 0.9375, 6],
+  [0.9375, 1.0, 7],
+];
+
+function sceneRise(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  sc: number,
+  lt: number,
+  sceneDur: number,
+  audio: KiroAudioFrame,
+  pal: SignalPalette
+): SceneMeta {
+  const p = clamp(lt / Math.max(0.01, sceneDur));
+  const cut = RISE_CUTS.find((c) => p >= c[0] && p < c[1]) ?? RISE_CUTS[RISE_CUTS.length - 1];
+  const v = cut[2];
+  const clt = (p - cut[0]) * sceneDur;
+  const cdur = Math.max(0.05, (cut[1] - cut[0]) * sceneDur);
+  const cu = clamp(clt / cdur);
+  const glyphs = getHeroGlyphs(audio.shortTag);
+  const heroWord = audio.shortTag.toUpperCase().slice(0, 8) || "KIRO";
+  const isCjkHero = /[\u4e00-\u9fa5]/.test(heroWord);
+
+  let fg = pal.white;
+  let bgc = pal.ink;
+  let tgt: TechHudTarget | null = { x: W / 2, y: H / 2, r: 260 * sc };
+
+  if (v === 0) {
+    // DISORDER split-clip typography + 4 echo strokes + laser tear + glitch bars
+    fillBg(ctx, W, H, pal.ink);
+    drawGrid(ctx, W, H, 76 * sc, pal.accent, 0.25, clt * 180 * sc);
+    const off = (24 + 46 * (1 - oE(cu * 2.2))) * sc;
+    const fSize = 172 * sc;
+    const fnt = fontDisplay(900, fSize);
+    for (let e = 4; e >= 1; e--) {
+      drawWord(ctx, "DISORDER", W / 2 - e * 30 * sc * (1 - oE(cu * 1.8) * 0.5), H / 2, fnt, fSize, {
+        col: pal.secondary,
+        track: 4 * sc,
+        stroke: true,
+        lw: 1.5,
+      });
+    }
+    for (const [top, dx] of [
+      [true, -off],
+      [false, off],
+    ] as [boolean, number][]) {
+      ctx.save();
+      ctx.beginPath();
+      if (top) ctx.rect(0, 0, W, H / 2 + 3);
+      else ctx.rect(0, H / 2 + 3, W, H);
+      ctx.clip();
+      drawWord(ctx, "DISORDER", W / 2 + dx, H / 2, fnt, fSize, { col: pal.white, track: 4 * sc });
+      ctx.restore();
+    }
+    ctx.fillStyle = pal.accent;
+    ctx.fillRect(0, H / 2 + 1, W * oE(cu * 2.8), 5 * sc);
+    const tick = Math.floor(clt * 12);
+    for (let i = 0; i < 6; i++) {
+      const yy = hash(i + tick) * H;
+      const ww = (60 + hash(i * 3 + tick) * 280) * sc;
+      ctx.fillStyle = i % 2 ? pal.accent : pal.white;
+      ctx.globalAlpha = 0.8;
+      ctx.fillRect(hash(i * 7 + tick) * W, yy, ww, 5 * sc);
+    }
+    ctx.globalAlpha = 1;
+    drawDecodeLabel(
+      ctx,
+      `01 / dis—order  ::  entropy ${cu.toFixed(3)}`,
+      W / 2 - 420 * sc,
+      H / 2 - 135 * sc,
+      pr(cu, 0, 0.35),
+      audio.t,
+      pal.secondary,
+      16 * sc
+    );
+    tgt = { x: W / 2, y: H / 2, r: 460 * sc };
+  } else if (v === 1) {
+    // PAPER light contrast + Klein wedge + spinning mark + orbiting dot + wavy "endless"
+    bgc = pal.paper;
+    fg = pal.accent;
+    fillBg(ctx, W, H, pal.paper);
+    drawWedge(ctx, W, H, pal.wedgeRgb);
+    drawGrid(ctx, W, H, 58 * sc, pal.secondary, 0.3, -clt * 95 * sc);
+    drawMarkSeal(ctx, W * 0.24, H / 2, 95 * sc, audio.t, pal.accent, oE(cu * 2.5));
+    ctx.save();
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 2;
+    const la = clt * 6.5;
+    ctx.beginPath();
+    ctx.arc(W * 0.24, H / 2, 128 * sc, la, la + 4.6);
+    ctx.stroke();
+    const ex = W * 0.24 + Math.cos(la + 4.6) * 128 * sc;
+    const ey = H / 2 + Math.sin(la + 4.6) * 128 * sc;
+    ctx.fillStyle = pal.accent;
+    ctx.beginPath();
+    ctx.arc(ex, ey, 6 * sc, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    drawTicks(ctx, W * 0.24, H / 2, 146 * sc, 60, 5 * sc, -clt, pal.accent, 0.6);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(W * 0.34, 0, W, H);
+    ctx.clip();
+    drawWord(
+      ctx,
+      "endless",
+      W * 0.34 + (1 - oE(cu * 2.1)) * -420 * sc,
+      H / 2,
+      fontDisplay(800, 185 * sc),
+      185 * sc,
+      {
+        align: "left",
+        col: pal.accent,
+        dy: (i) => Math.sin(clt * 10 + i * 0.8) * 10 * sc,
+      }
+    );
+    ctx.restore();
+    drawDecodeLabel(
+      ctx,
+      `02 / kiro—loop  ∞  iter ${Math.floor(clt * 240)}`,
+      W * 0.345,
+      H / 2 + 135 * sc,
+      pr(cu, 0, 0.35),
+      audio.t,
+      pal.accent,
+      16 * sc
+    );
+    tgt = { x: W * 0.24, y: H / 2, r: 160 * sc };
+  } else if (v >= 2 && v <= 5) {
+    // 4 rapid giant glyph flash cuts alternating BLUE / INK / PAPER / BLUE + Unicode hex telemetry
+    const bgs = [pal.accent, pal.ink, pal.paper, pal.accent];
+    const fgs = [pal.white, pal.white, pal.accent, pal.white];
+    bgc = bgs[v - 2];
+    fg = fgs[v - 2];
+    fillBg(ctx, W, H, bgc);
+    const s = lerp(1.14, 1, oE(cu));
+    drawTicks(ctx, W / 2, H / 2, 410 * sc, 120, 7 * sc, clt * (v % 2 ? 1.5 : -1.5), fg, 0.7);
+    drawDashedRing(ctx, W / 2, H / 2, 455 * sc, -clt * 2, fg, 0.5, 2, 36, 0.4);
+    const ch = glyphs[v - 2] ?? "K";
+    if (v === 5) {
+      drawMarkSeal(ctx, W / 2, H / 2, 340 * sc * s, audio.t, fg, 1, { spin: clt * 2.2 });
+      drawDashedRing(ctx, W / 2, H / 2, 260 * sc, clt * 4, fg, 0.6, 1.5, 12);
+    } else {
+      const gSize = 680 * sc;
+      const gFont = /[\u4e00-\u9fa5]/.test(ch) ? fontCJK(900, gSize) : fontDisplay(900, gSize);
+      drawWord(ctx, ch, W / 2, H / 2 + 18 * sc, gFont, gSize, {
+        col: fg,
+        stroke: true,
+        lw: 2,
+        scale: s * 1.12,
+      });
+      drawWord(ctx, ch, W / 2, H / 2 + 18 * sc, gFont, gSize, { col: fg, scale: s });
+    }
+    ctx.save();
+    ctx.font = fontMono(20 * sc, 600);
+    ctx.fillStyle = fg;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(`${ch}  /  0${v - 1}`, 76 * sc, 118 * sc);
+    ctx.restore();
+    const codePt = ch.charCodeAt(0);
+    drawDecodeLabel(
+      ctx,
+      `U+${codePt.toString(16).toUpperCase().padStart(4, "0")}  ::  0x${(
+        (codePt * 2654435761) >>>
+        0
+      )
+        .toString(16)
+        .toUpperCase()}`,
+      76 * sc,
+      146 * sc,
+      pr(cu, 0, 0.8),
+      audio.t,
+      fg,
+      13 * sc
+    );
+    tgt = { x: W / 2, y: H / 2, r: 360 * sc };
+  } else if (v === 6) {
+    // 5-layer expanding echo rings
+    fillBg(ctx, W, H, pal.ink);
+    const fSize = (isCjkHero ? 190 : 230) * sc;
+    const fnt = isCjkHero ? fontCJK(900, fSize) : fontDisplay(900, fSize);
+    for (let e = 5; e >= 1; e--) {
+      drawWord(ctx, heroWord, W / 2, H / 2, fnt, fSize, {
+        col: pal.secondary,
+        track: 8 * sc,
+        stroke: true,
+        lw: 1.2,
+        scale: 1 + e * 0.12 * oC(cu),
+      });
+    }
+    drawWord(ctx, heroWord, W / 2, H / 2, fnt, fSize, {
+      col: pal.white,
+      track: 8 * sc,
+      scale: 1 + 0.12 * oC(cu),
+    });
+  } else {
+    // Exponential zoom-through final glyph
+    fillBg(ctx, W, H, pal.ink);
+    const fSize = (isCjkHero ? 190 : 230) * sc;
+    const fnt = isCjkHero ? fontCJK(900, fSize) : fontDisplay(900, fSize);
+    const z = Math.exp(Math.log(32) * Math.pow(cu, 2.1));
+    ctx.save();
+    ctx.translate(W / 2, H / 2);
+    ctx.scale(z, z);
+    ctx.translate(-W / 2, -H / 2);
+    drawWord(ctx, heroWord, W / 2, H / 2, fnt, fSize, { col: pal.white, track: 8 * sc });
+    ctx.restore();
+    tgt = null;
+  }
+
+  const bc = bgc === pal.paper ? pal.accent : pal.white;
+  if (v !== 7) {
+    ctx.save();
+    ctx.fillStyle = bc;
+    ctx.globalAlpha = 0.25;
+    ctx.fillRect(76 * sc, H - 112 * sc, W - 152 * sc, 3);
+    ctx.globalAlpha = 1;
+    ctx.fillRect(76 * sc, H - 112 * sc, (W - 152 * sc) * p, 3);
+    ctx.font = fontMono(14 * sc, 600);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(
+      `LOADING ${heroWord}  ${String(Math.floor(p * 100)).padStart(3, "0")}%`,
+      76 * sc,
+      H - 128 * sc
+    );
+    // 24-segment vertical intensity meter
+    for (let i = 0; i < 24; i++) {
+      ctx.globalAlpha = i / 24 < p ? 0.9 : 0.2;
+      ctx.fillRect(W - 102 * sc, H * 0.74 - i * 14 * sc, 22 * sc, 8 * sc);
+    }
+    ctx.restore();
+  }
+
+  return {
+    fg: bc,
+    label: "SCENE 06 — RISE",
+    tgt,
+    dark: bgc !== pal.paper,
+    flash: v >= 2 && v <= 5 ? dec(clt, 0, 12) * 0.45 : 0,
+  };
+}
+
+// ---------- Scene 12: sMontage (SCENE 12 — RECALL) ----------
+function sceneRecall(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  sc: number,
+  lt: number,
+  sceneDur: number,
+  audio: KiroAudioFrame,
+  pal: SignalPalette
+): SceneMeta {
+  const halfBeat = Math.max(0.18, audio.bp * 0.5);
+  const idx = Math.floor(lt / halfBeat) % 8;
+  const subLt = lt - Math.floor(lt / halfBeat) * halfBeat;
+  const z = 1.08 - 0.08 * oE(subLt / 0.24);
+
+  ctx.save();
+  ctx.translate(W / 2, H / 2);
+  ctx.scale(z, z);
+  ctx.translate(-W / 2, -H / 2);
+
+  let meta: SceneMeta;
+  switch (idx) {
+    case 0:
+      meta = sceneBoot(ctx, W, H, sc, 1.4 + subLt, sceneDur, audio, pal);
+      break;
+    case 1:
+      meta = sceneForm(ctx, W, H, sc, 1.8 + subLt, sceneDur, audio, pal);
+      break;
+    case 2:
+      meta = sceneMarquee(ctx, W, H, sc, 1.1 + subLt, audio, pal);
+      break;
+    case 3:
+      meta = sceneDepthGrid(ctx, W, H, sc, 1.5 + subLt, audio, pal);
+      break;
+    case 4:
+      meta = scenePointCloud(ctx, W, H, sc, 2.2 + subLt, sceneDur, audio, pal);
+      break;
+    case 5:
+      meta = sceneImpact(ctx, W, H, sc, 0.35 + subLt, audio, pal);
+      break;
+    case 6:
+      meta = sceneTunnel(ctx, W, H, sc, 2.0 + subLt, audio, pal);
+      break;
+    default:
+      meta = sceneBloom(ctx, W, H, sc, 1.6 + subLt, audio, pal);
+      break;
+  }
+  ctx.restore();
+
+  drawDecodeLabel(
+    ctx,
+    `RECALL ${String(idx + 1).padStart(2, "0")} / 08`,
+    W / 2,
+    98 * sc,
+    1,
+    audio.t,
+    meta.fg,
+    15 * sc,
+    "center"
+  );
+
+  return {
+    ...meta,
+    label: "SCENE 12 — RECALL",
+    flash: dec(subLt, 0, 14) * 0.42,
+  };
+}
+
+// ---------- Scene 13: sOutro (SCENE 13 — KIRO Golden-Ratio Blueprint Lockup) ----------
+function sceneOutro(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  sc: number,
+  lt: number,
+  sceneDur: number,
+  audio: KiroAudioFrame,
+  pal: SignalPalette
+): SceneMeta {
+  const u = clamp(lt / Math.max(0.01, sceneDur));
+  fillBg(ctx, W, H, pal.paper);
+  drawWedge(ctx, W, H, pal.wedgeRgb);
+  drawGrid(ctx, W, H, 56 * sc, pal.secondary, 0.25);
+
+  const mx = W * 0.29;
+  const gA = pr(u, 0.04, 0.22) * (1 - pr(u, 0.84, 0.98) * 0.45);
+  const sealR = 148 * sc;
+
+  drawRosette(
+    ctx,
+    mx,
+    H / 2,
+    8,
+    3,
+    5,
+    295 * sc,
+    lt * 0.16,
+    oC(pr(u, 0, 0.65)),
+    pal.accent,
+    1,
+    0.32
+  );
+
+  // Golden-ratio construction circles & diagonal guides
+  ctx.save();
+  ctx.strokeStyle = pal.accent;
+  ctx.lineWidth = 1;
+  ctx.globalAlpha = 0.58 * gA;
+  ctx.setLineDash([4, 6]);
+  for (const k of [1.25, 1.618, 2.0]) {
+    ctx.beginPath();
+    ctx.arc(mx, H / 2, sealR * k * oE(pr(u, 0, 0.45)), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(mx, 0);
+  ctx.lineTo(mx, H);
+  ctx.moveTo(0, H / 2);
+  ctx.lineTo(W, H / 2);
+  ctx.moveTo(mx - 340 * sc, H / 2 - 340 * sc);
+  ctx.lineTo(mx + 340 * sc, H / 2 + 340 * sc);
+  ctx.moveTo(mx - 340 * sc, H / 2 + 340 * sc);
+  ctx.lineTo(mx + 340 * sc, H / 2 - 340 * sc);
+  ctx.stroke();
+  ctx.restore();
+
+  if (gA > 0.02) {
+    drawDecodeLabel(
+      ctx,
+      "φ 1.618",
+      mx + sealR * 1.618 * 0.71 + 8 * sc,
+      H / 2 - sealR * 1.618 * 0.71,
+      gA,
+      audio.t,
+      pal.accent,
+      12 * sc
+    );
+    drawDecodeLabel(
+      ctx,
+      "r 165",
+      mx + sealR + 8 * sc,
+      H / 2 - 8 * sc,
+      gA,
+      audio.t,
+      pal.accent,
+      12 * sc
+    );
+  }
+
+  drawMarkSeal(
+    ctx,
+    mx,
+    H / 2,
+    sealR * (1 + 0.03 * audio.beatPulse),
+    audio.t,
+    pal.accent,
+    pr(u, 0, 0.48),
+    {
+      disc: pal.paper,
+    }
+  );
+
+  const brandWord = audio.shortTag.toUpperCase().slice(0, 6) || "KIRO";
+  const isCjk = /[\u4e00-\u9fa5]/.test(brandWord);
+  const fSize = (isCjk ? 155 : 196) * sc;
+  const fnt = isCjk ? fontCJK(900, fSize) : fontDisplay(900, fSize);
+  const track = lerp(4, 24, oC(u)) * sc;
+  const wordX = W * 0.43;
+  const pos = drawWord(ctx, brandWord, wordX, H / 2 - 10 * sc, fnt, fSize, {
+    align: "left",
+    col: pal.accent,
+    track,
+    reveal: (i) => oE(pr(u, 0.05 + i * 0.05, 0.25 + i * 0.05)),
+  });
+
+  const lastPos = pos[pos.length - 1];
+  const firstPos = pos[0];
+  const ww = lastPos && firstPos ? lastPos.x + lastPos.w - firstPos.x : 380 * sc;
+
+  // Vertical letter bounding guides + cap-height / baseline hairlines
+  ctx.save();
+  ctx.strokeStyle = pal.accent;
+  ctx.lineWidth = 1;
+  ctx.globalAlpha = 0.52 * gA;
+  for (const bp of pos) {
+    ctx.beginPath();
+    ctx.moveTo(bp.x, H / 2 - 185 * sc);
+    ctx.lineTo(bp.x, H / 2 + 105 * sc);
+    ctx.moveTo(bp.x + bp.w, H / 2 - 185 * sc);
+    ctx.lineTo(bp.x + bp.w, H / 2 + 105 * sc);
+    ctx.stroke();
+  }
+  for (const gy of [H / 2 - 84 * sc, H / 2 + 66 * sc]) {
+    ctx.beginPath();
+    ctx.moveTo(W * 0.41, gy);
+    ctx.lineTo(wordX + ww + 48 * sc, gy);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  if (gA > 0.02 && pos.length > 1) {
+    for (let i = 0; i < Math.min(pos.length - 1, 4); i++) {
+      drawMeasure(
+        ctx,
+        pos[i].x + pos[i].w,
+        pos[i + 1].x,
+        H / 2 - 138 * sc,
+        pal.accent,
+        `${Math.round(track)}`,
+        gA * 0.9
+      );
+    }
+    drawDecodeLabel(
+      ctx,
+      "CAP HEIGHT 174",
+      wordX + ww + 56 * sc,
+      H / 2 - 80 * sc,
+      gA,
+      audio.t,
+      pal.accent,
+      11 * sc
+    );
+    drawDecodeLabel(
+      ctx,
+      "BASELINE",
+      wordX + ww + 56 * sc,
+      H / 2 + 70 * sc,
+      gA,
+      audio.t,
+      pal.accent,
+      11 * sc
+    );
+  }
+
+  ctx.fillStyle = pal.accent;
+  ctx.fillRect(wordX, H / 2 + 116 * sc, ww * oE(pr(u, 0.3, 0.58)), 3);
+  drawDecodeLabel(
+    ctx,
+    "VISUAL SIGNAL  —  2026",
+    wordX,
+    H / 2 + 156 * sc,
+    pr(u, 0.34, 0.62),
+    audio.t,
+    pal.accent,
+    19 * sc,
+    "left",
+    9
+  );
+
+  return {
+    fg: pal.accent,
+    label: "SCENE 13 — KIRO",
+    tgt: gA > 0.05 ? { x: mx, y: H / 2, r: 190 * sc } : null,
+    dark: false,
   };
 }
 
@@ -1545,22 +2059,19 @@ export function drawKiroSignalMotion(effectCtx: EffectContext): void {
   const pal = resolvePalette(colorScheme, theme.primary);
   const sc = clamp(Math.min(W / 1920, H / 1080), 0.45, 1.3);
 
-  // 8 beats (2 bars) per scene in auto-cycle mode
+  // 8 beats (2 bars) per scene in auto-cycle mode across all 13 render5 scenes
   const sceneDur = audio.bp * 8;
-  const totalScenes = 10;
+  const totalScenes = 13;
   const sceneIdx =
     sceneMode >= 1 && sceneMode <= totalScenes
       ? sceneMode - 1
       : Math.floor(audio.musicTime / sceneDur) % totalScenes;
   const lt = sceneMode >= 1 ? audio.t % sceneDur : audio.musicTime % sceneDur;
 
-  const off = ensureOffscreen(stageBuffer, W, H);
+  const off = ensureHiDpiOffscreen(stageBuffer, W, H, ctx);
   const drawCtx = off ? off.ctx : ctx;
   if (off) {
     stageBuffer = off.canvas;
-    drawCtx.setTransform(1, 0, 0, 1, 0, 0);
-    drawCtx.globalAlpha = 1;
-    drawCtx.globalCompositeOperation = "source-over";
   }
 
   let meta: SceneMeta;
@@ -1581,20 +2092,29 @@ export function drawKiroSignalMotion(effectCtx: EffectContext): void {
       meta = scenePointCloud(drawCtx, W, H, sc, lt, sceneDur, audio, pal);
       break;
     case 5:
-      meta = sceneImpact(drawCtx, W, H, sc, lt, audio, pal);
+      meta = sceneRise(drawCtx, W, H, sc, lt, sceneDur, audio, pal);
       break;
     case 6:
-      meta = sceneTunnel(drawCtx, W, H, sc, lt, audio, pal);
+      meta = sceneImpact(drawCtx, W, H, sc, lt, audio, pal);
       break;
     case 7:
-      meta = sceneMirror(drawCtx, W, H, sc, lt, sceneDur, audio, pal);
+      meta = sceneTunnel(drawCtx, W, H, sc, lt, audio, pal);
       break;
     case 8:
-      meta = sceneWall(drawCtx, W, H, sc, lt, audio, pal);
+      meta = sceneMirror(drawCtx, W, H, sc, lt, sceneDur, audio, pal);
       break;
     case 9:
-    default:
+      meta = sceneWall(drawCtx, W, H, sc, lt, audio, pal);
+      break;
+    case 10:
       meta = sceneBloom(drawCtx, W, H, sc, lt, audio, pal);
+      break;
+    case 11:
+      meta = sceneRecall(drawCtx, W, H, sc, lt, sceneDur, audio, pal);
+      break;
+    case 12:
+    default:
+      meta = sceneOutro(drawCtx, W, H, sc, lt, sceneDur, audio, pal);
       break;
   }
 
