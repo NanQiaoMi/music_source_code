@@ -38,7 +38,11 @@ export type ArkMaterialKind =
   | "noir-halftone"
   | "xuan-topo"
   | "gilded-vellum"
-  | "abyssal-etching";
+  | "abyssal-etching"
+  | "glacier-woodcut"
+  | "brass-velvet"
+  | "aurora-woodcut"
+  | "arena-neon";
 
 export type ArkMaterialTextureKind =
   | "film-grain"
@@ -63,7 +67,11 @@ export type ArkFarArchitectureKind =
   | "noir-curtain"
   | "topo-contours"
   | "stained-glass-cathedral"
-  | "abyssal-sonar";
+  | "abyssal-sonar"
+  | "glacier-peaks"
+  | "clockwork-cathedral"
+  | "boreal-aurora"
+  | "arena-beams";
 
 export type ArkTraceStyleKind =
   | "pcb-welded"
@@ -73,7 +81,11 @@ export type ArkTraceStyleKind =
   | "noir-hairline"
   | "survey-elevation"
   | "gilded-ray"
-  | "bathymetry-line";
+  | "bathymetry-line"
+  | "alpine-contour"
+  | "brass-filigree"
+  | "aurora-ribbon"
+  | "knight-chevron";
 
 export type ArkHudMode = "tactical" | "editorial";
 
@@ -85,7 +97,11 @@ export type ArkFrameKind =
   | "siracusa-noir"
   | "yan-cartography"
   | "laterano-liturgical"
-  | "aegir-abyssal";
+  | "aegir-abyssal"
+  | "kjerag-glacier"
+  | "victoria-brass"
+  | "sami-aurora"
+  | "kazimierz-arena";
 
 export type ArkPostFxChromaticMode =
   | "rgb-hard"
@@ -166,9 +182,9 @@ export const ARK_PALETTES: readonly ArkPalette[] = [
     isLight: true,
     bg: "#E8E4DA",
     surface: "#DBD6C8",
-    ink: "#141416",
+    ink: "#191613",
     muted: "#5E5B54",
-    accent: "#B8292F",
+    accent: "#A82026",
     accent2: "#1F1F23",
     danger: "#9C6B2F",
   },
@@ -224,7 +240,7 @@ export const ARK_PALETTES: readonly ArkPalette[] = [
     surface: "#E9E1CF",
     ink: "#1B1924",
     muted: "#6E6455",
-    accent: "#D49B2A",
+    accent: "#B57C18",
     accent2: "#3366CC",
     danger: "#C23B2B",
   },
@@ -242,6 +258,62 @@ export const ARK_PALETTES: readonly ArkPalette[] = [
     accent2: "#C9A45C",
     danger: "#FF5A6E",
   },
+  {
+    id: 8,
+    code: "KJR-08",
+    name: "谢拉格 KJERAG 雪境圣山版画",
+    tag: "KJERAG // SACRED GLACIER WOODCUT",
+    isLight: true,
+    bg: "#DCE5EE",
+    surface: "#CFDCE8",
+    ink: "#111C2B",
+    muted: "#53687E",
+    accent: "#1E88B5",
+    accent2: "#C83232",
+    danger: "#B42323",
+  },
+  {
+    id: 9,
+    code: "VIC-09",
+    name: "维多利亚 VICTORIA 黄铜歌剧",
+    tag: "VICTORIA // LONDINIUM BRASS OPERA",
+    isLight: false,
+    bg: "#160A0E",
+    surface: "#231117",
+    ink: "#F5ECD8",
+    muted: "#9E848A",
+    accent: "#D9A441",
+    accent2: "#D92B3A",
+    danger: "#FF3B47",
+  },
+  {
+    id: 10,
+    code: "SAM-10",
+    name: "萨米 SAMI 极光木刻幻境",
+    tag: "SAMI // BOREAL AURORA WOODCUT",
+    isLight: false,
+    bg: "#071214",
+    surface: "#0F2024",
+    ink: "#E8F7F2",
+    muted: "#6F9B96",
+    accent: "#36F2A2",
+    accent2: "#A87CFF",
+    danger: "#FF6B7A",
+  },
+  {
+    id: 11,
+    code: "KZM-11",
+    name: "卡西米尔 KAZIMIERZ 霓虹竞技",
+    tag: "KAZIMIERZ // GRAND KNIGHT ARENA",
+    isLight: false,
+    bg: "#0D0A14",
+    surface: "#181224",
+    ink: "#FAF8FF",
+    muted: "#8C82A6",
+    accent: "#FFB800",
+    accent2: "#FF2A7A",
+    danger: "#FF3366",
+  },
 ] as const;
 
 export const ARK_THEME_NAMES: readonly string[] = ARK_PALETTES.map((p) => p.name);
@@ -256,7 +328,8 @@ export const ARK_FONTS = {
   CJK_CURSIVE: '"Long Cang", "Liu Jian Mao Cao", "Ma Shan Zheng", serif',
   LATIN_COND: '"Barlow Condensed", "Oswald", "DIN Condensed", "Arial Narrow", sans-serif',
   LATIN_WIDE: '"Syne", "Space Grotesk", "Montserrat", sans-serif',
-  LATIN_EDITORIAL: '"Cormorant Garamond", "Playfair Display", "Didot", "Bodoni MT", Georgia, serif',
+  LATIN_EDITORIAL: '"Fraunces", "Noto Serif", "Playfair Display", Georgia, serif',
+  LATIN_MONUMENTAL: '"Cinzel", "Fraunces", "Noto Serif", Georgia, serif',
   LATIN_TECH: '"Chakra Petch", "Barlow Condensed", "DIN Alternate", sans-serif',
   MONO_DATA: '"JetBrains Mono", "Space Mono", ui-monospace, "Cascadia Mono", Consolas, monospace',
 } as const;
@@ -321,9 +394,9 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     fontPrimaryCjk: "CJK_SANS",
     fontPrimaryLatin: "LATIN_WIDE",
     fontSecondary: "MONO_DATA",
-    fontWeightPrimary: 300,
-    fontWeightHero: 700,
-    letterSpacingEm: 0.22,
+    fontWeightPrimary: 500,
+    fontWeightHero: 800,
+    letterSpacingEm: 0.1,
     fontItalicHero: false,
     farArchitecture: "orbital-rings",
     traceStyle: "orbital-arc",
@@ -366,10 +439,10 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     fontPrimaryCjk: "CJK_SERIF",
     fontPrimaryLatin: "LATIN_EDITORIAL",
     fontSecondary: "MONO_DATA",
-    fontWeightPrimary: 400,
-    fontWeightHero: 700,
-    letterSpacingEm: 0.02,
-    fontItalicHero: true,
+    fontWeightPrimary: 600,
+    fontWeightHero: 800,
+    letterSpacingEm: 0.01,
+    fontItalicHero: false,
     farArchitecture: "redacted-archive",
     traceStyle: "red-ink-rule",
     hudMode: "editorial",
@@ -543,12 +616,12 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     materialTexture: "gilded-vellum",
     grainAlpha: 0.08,
     fontPrimaryCjk: "CJK_SERIF",
-    fontPrimaryLatin: "LATIN_EDITORIAL",
+    fontPrimaryLatin: "LATIN_MONUMENTAL",
     fontSecondary: "MONO_DATA",
     fontWeightPrimary: 600,
-    fontWeightHero: 700,
-    letterSpacingEm: 0.12,
-    fontItalicHero: true,
+    fontWeightHero: 800,
+    letterSpacingEm: 0.07,
+    fontItalicHero: false,
     farArchitecture: "stained-glass-cathedral",
     traceStyle: "gilded-ray",
     hudMode: "editorial",
@@ -590,9 +663,9 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
     fontPrimaryCjk: "CJK_ELEGANT",
     fontPrimaryLatin: "LATIN_WIDE",
     fontSecondary: "MONO_DATA",
-    fontWeightPrimary: 400,
-    fontWeightHero: 700,
-    letterSpacingEm: 0.1,
+    fontWeightPrimary: 500,
+    fontWeightHero: 800,
+    letterSpacingEm: 0.08,
     fontItalicHero: false,
     farArchitecture: "abyssal-sonar",
     traceStyle: "bathymetry-line",
@@ -621,6 +694,186 @@ export const ARK_ART_STYLES: readonly ArkArtStyleSpec[] = [
       TOPOGRAPHIC_INK_STELE: 1.3,
       MONUMENTAL_MASK_REVEAL: 1.2,
       PORTAL_THROUGH_LETTER: 0.8,
+    },
+  },
+  {
+    ...ARK_PALETTES[8]!,
+    shortName: "KJERAG",
+    actTitle: "KARLAN TRADE",
+    actSubtitle: "KJERAG SACRED GLACIER WOODCUT",
+    material: "glacier-woodcut",
+    materialTexture: "cotton-paper",
+    grainAlpha: 0.085,
+    fontPrimaryCjk: "CJK_SERIF",
+    fontPrimaryLatin: "LATIN_MONUMENTAL",
+    fontSecondary: "MONO_DATA",
+    fontWeightPrimary: 600,
+    fontWeightHero: 800,
+    letterSpacingEm: 0.06,
+    fontItalicHero: false,
+    farArchitecture: "glacier-peaks",
+    traceStyle: "alpine-contour",
+    hudMode: "editorial",
+    frameKind: "kjerag-glacier",
+    cameraProfile: {
+      overshootMul: 0.1,
+      skewMul: 0.1,
+      boilMul: 0.3,
+      driftMul: 0.35,
+      easeTension: 0.52,
+    },
+    postFxProfile: {
+      scanlines: false,
+      chromaticMode: "paper-plate",
+      ghostAlpha: 0.11,
+      vignetteColor: "#142233",
+    },
+    sealGlyph: "喀兰",
+    codePrefix: "KJRG",
+    archivedLabel: "PEAK // ENGRAVED",
+    lockingLabel: "ASCENT",
+    prototypeWeights: {
+      TOPOGRAPHIC_INK_STELE: 3.4,
+      YAN_CARTOGRAPHY_SCROLL: 2.6,
+      SPLIT_EDITORIAL_SPREAD: 1.8,
+      VERTICAL_STELE: 1.0,
+      MONUMENTAL_MASK_REVEAL: 0.7,
+      PORTAL_THROUGH_LETTER: 0.5,
+    },
+  },
+  {
+    ...ARK_PALETTES[9]!,
+    shortName: "VICTORIA",
+    actTitle: "LONDINIUM",
+    actSubtitle: "VICTORIA BRASS & VELVET OPERA",
+    material: "brass-velvet",
+    materialTexture: "film-grain",
+    grainAlpha: 0.075,
+    fontPrimaryCjk: "CJK_SERIF",
+    fontPrimaryLatin: "LATIN_MONUMENTAL",
+    fontSecondary: "LATIN_EDITORIAL",
+    fontWeightPrimary: 600,
+    fontWeightHero: 800,
+    letterSpacingEm: 0.08,
+    fontItalicHero: false,
+    farArchitecture: "clockwork-cathedral",
+    traceStyle: "brass-filigree",
+    hudMode: "editorial",
+    frameKind: "victoria-brass",
+    cameraProfile: {
+      overshootMul: 0.2,
+      skewMul: 0.2,
+      boilMul: 0,
+      driftMul: 0.45,
+      easeTension: 0.58,
+    },
+    postFxProfile: {
+      scanlines: false,
+      chromaticMode: "noir-crimson",
+      ghostAlpha: 0.15,
+      vignetteColor: "#0B0305",
+    },
+    sealGlyph: "伦蒂",
+    codePrefix: "VICT",
+    archivedLabel: "ACT // CURTAIN",
+    lockingLabel: "OVERTURE",
+    prototypeWeights: {
+      LATERANO_ROSE_ALTAR: 3.5,
+      SPLIT_EDITORIAL_SPREAD: 2.4,
+      NOIR_CONTACT_SHEET: 1.8,
+      MONUMENTAL_MASK_REVEAL: 1.2,
+      SWISS_STAIRCASE: 0.6,
+      PORTAL_THROUGH_LETTER: 0.5,
+    },
+  },
+  {
+    ...ARK_PALETTES[10]!,
+    shortName: "SAMI",
+    actTitle: "SAMI ICEFIELD",
+    actSubtitle: "BOREAL AURORA WOODCUT",
+    material: "aurora-woodcut",
+    materialTexture: "caustic-etch",
+    grainAlpha: 0.07,
+    fontPrimaryCjk: "CJK_ELEGANT",
+    fontPrimaryLatin: "LATIN_EDITORIAL",
+    fontSecondary: "MONO_DATA",
+    fontWeightPrimary: 400,
+    fontWeightHero: 800,
+    letterSpacingEm: 0.09,
+    fontItalicHero: true,
+    farArchitecture: "boreal-aurora",
+    traceStyle: "aurora-ribbon",
+    hudMode: "editorial",
+    frameKind: "sami-aurora",
+    cameraProfile: {
+      overshootMul: 0.1,
+      skewMul: 0.1,
+      boilMul: 0.2,
+      driftMul: 0.75,
+      easeTension: 0.45,
+    },
+    postFxProfile: {
+      scanlines: false,
+      chromaticMode: "optical-soft",
+      ghostAlpha: 0.15,
+      vignetteColor: "#020A0C",
+    },
+    sealGlyph: "萨米",
+    codePrefix: "SAMI",
+    archivedLabel: "RUNE // CARVED",
+    lockingLabel: "AURORA",
+    prototypeWeights: {
+      YAN_CARTOGRAPHY_SCROLL: 3.2,
+      TOPOGRAPHIC_INK_STELE: 2.4,
+      KINETIC_TRACKING_RING: 1.8,
+      MONUMENTAL_MASK_REVEAL: 1.3,
+      SPLIT_EDITORIAL_SPREAD: 0.7,
+      PORTAL_THROUGH_LETTER: 0.6,
+    },
+  },
+  {
+    ...ARK_PALETTES[11]!,
+    shortName: "KAZIMIERZ",
+    actTitle: "GRAND KNIGHT",
+    actSubtitle: "KAZIMIERZ MAJOR ARENA",
+    material: "arena-neon",
+    materialTexture: "film-grain",
+    grainAlpha: 0.06,
+    fontPrimaryCjk: "CJK_SANS",
+    fontPrimaryLatin: "LATIN_TECH",
+    fontSecondary: "LATIN_COND",
+    fontWeightPrimary: 800,
+    fontWeightHero: 900,
+    letterSpacingEm: 0.02,
+    fontItalicHero: true,
+    farArchitecture: "arena-beams",
+    traceStyle: "knight-chevron",
+    hudMode: "tactical",
+    frameKind: "kazimierz-arena",
+    cameraProfile: {
+      overshootMul: 1.0,
+      skewMul: 1.0,
+      boilMul: 1.0,
+      driftMul: 0.9,
+      easeTension: 1.0,
+    },
+    postFxProfile: {
+      scanlines: true,
+      chromaticMode: "rgb-hard",
+      ghostAlpha: 0.17,
+      vignetteColor: "#06040C",
+    },
+    sealGlyph: "卡西",
+    codePrefix: "KZMR",
+    archivedLabel: "BOUT // DECIDED",
+    lockingLabel: "SPOTLIGHT",
+    prototypeWeights: {
+      ENDFIELD_CAD_MONOLITH: 3.6,
+      CONSTRUCTIVIST_SLASH: 2.2,
+      POLARITY_SLAM: 1.8,
+      KINETIC_TRACKING_RING: 1.1,
+      MSR_SYNESTHESIA_WAVE: 0.7,
+      PORTAL_THROUGH_LETTER: 0.6,
     },
   },
 ] as const;

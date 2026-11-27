@@ -478,8 +478,7 @@ function bakeStylizedPlateCanvas(
               break;
             }
 
-            case 7:
-            default: {
+            case 7: {
               // AEG-07: Dual ±45° copperplate cross-hatching + glowing bioluminescent cyan Sobel edges
               const xm = Math.max(0, x - 1);
               const xp = Math.min(w - 1, x + 1);
@@ -523,6 +522,121 @@ function bakeStylizedPlateCanvas(
               tr = tr * (1 - glowEdge * 0.9) + accR * (glowEdge * 0.95);
               tg = tg * (1 - glowEdge * 0.9) + accG * (glowEdge * 0.95);
               tb = tb * (1 - glowEdge * 0.9) + accB * (glowEdge * 0.95);
+              break;
+            }
+
+            case 8: {
+              // KJR-08: Glacier Woodcut Relief (light-safe Prussian ink gouge + icy glacier midtone + crimson peak accent)
+              const gouge = Math.sin((x * 0.24 + y * 0.95) * 0.65);
+              const woodcutDark = lum < 0.36 || (lum < 0.54 && gouge > 0.25);
+              const snowLit = lum > 0.76;
+              const redDominance = origR - Math.max(origG, origB);
+              if (redDominance > 36 && lum > 0.28) {
+                tr = acc2R;
+                tg = acc2G;
+                tb = acc2B;
+              } else if (snowLit) {
+                tr = bgR;
+                tg = bgG;
+                tb = bgB;
+              } else if (woodcutDark) {
+                tr = inkR;
+                tg = inkG;
+                tb = inkB;
+              } else {
+                const iceMix = smoothstep(0.36, 0.76, lum);
+                tr = accR * (1 - iceMix * 0.45) + bgR * (iceMix * 0.45);
+                tg = accG * (1 - iceMix * 0.45) + bgG * (iceMix * 0.45);
+                tb = accB * (1 - iceMix * 0.45) + bgB * (iceMix * 0.45);
+              }
+              break;
+            }
+
+            case 9: {
+              // VIC-09: Brass & Velvet Mezzotint (burgundy velvet shadows, brass stipple midtones, royal crimson Sobel)
+              const xm = Math.max(0, x - 1);
+              const xp = Math.min(w - 1, x + 1);
+              const ym = Math.max(0, y - 1);
+              const yp = Math.min(h - 1, y + 1);
+              const gx = lumBuf[y * w + xp]! - lumBuf[y * w + xm]!;
+              const gy = lumBuf[yp * w + x]! - lumBuf[ym * w + x]!;
+              const edge = clamp(Math.hypot(gx, gy) * 1.4, 0, 1);
+              const stipple = hash2D(x * 13 + 7, y * 29 + 3) * 0.14;
+              const qLum = clamp(lum + stipple - 0.07, 0, 1);
+              if (qLum > 0.74) {
+                tr = inkR * 0.72 + accR * 0.28;
+                tg = inkG * 0.72 + accG * 0.28;
+                tb = inkB * 0.72 + accB * 0.28;
+              } else if (qLum > 0.38) {
+                const t = smoothstep(0.38, 0.74, qLum);
+                tr = bgR * (1 - t) + accR * t;
+                tg = bgG * (1 - t) + accG * t;
+                tb = bgB * (1 - t) + accB * t;
+              } else {
+                tr = bgR;
+                tg = bgG;
+                tb = bgB;
+              }
+              if (edge > 0.12) {
+                const eMix = clamp(edge * 0.72, 0, 0.85);
+                tr = tr * (1 - eMix) + acc2R * eMix;
+                tg = tg * (1 - eMix) + acc2G * eMix;
+                tb = tb * (1 - eMix) + acc2B * eMix;
+              }
+              break;
+            }
+
+            case 10: {
+              // SAM-10: Aurora Woodcut Print (pine-night gouge strokes + emerald/amethyst boreal luminance bands)
+              const bark = Math.sin(x * 0.82 + Math.sin(y * 0.08) * 2.2);
+              const auroraWave = 0.5 + 0.5 * Math.sin((x + y * 0.5) * 0.028);
+              const bR = accR * (1 - auroraWave) + acc2R * auroraWave;
+              const bG = accG * (1 - auroraWave) + acc2G * auroraWave;
+              const bB = accB * (1 - auroraWave) + acc2B * auroraWave;
+              if (lum > 0.78) {
+                tr = inkR;
+                tg = inkG;
+                tb = inkB;
+              } else if (lum > 0.34 || bark > 0.55) {
+                const aMix = smoothstep(0.28, 0.78, lum) * 0.88;
+                tr = bgR + (bR - bgR) * aMix;
+                tg = bgG + (bG - bgG) * aMix;
+                tb = bgB + (bB - bgB) * aMix;
+              } else {
+                tr = bgR;
+                tg = bgG;
+                tb = bgB;
+              }
+              break;
+            }
+
+            case 11:
+            default: {
+              // KZM-11: Kazimierz Neon Broadcast (high-contrast duotone + #FFB800 volt highlight + #FF2A7A edge fringe)
+              const sx = Math.max(0, x - 4);
+              const edgeShift = clamp(Math.abs(lum - lumBuf[y * w + sx]!) * 2.4, 0, 1);
+              const scanGate = y % 3 === 0 ? 0.84 : 1.0;
+              const lGate = lum * scanGate;
+              if (lGate > 0.76) {
+                tr = accR;
+                tg = accG;
+                tb = accB;
+              } else if (lGate > 0.45) {
+                const t = smoothstep(0.45, 0.76, lGate);
+                tr = bgR + (inkR - bgR) * t * 0.85;
+                tg = bgG + (inkG - bgG) * t * 0.85;
+                tb = bgB + (inkB - bgB) * t * 0.85;
+              } else {
+                tr = bgR;
+                tg = bgG;
+                tb = bgB;
+              }
+              if (edgeShift > 0.16) {
+                const fMix = clamp(edgeShift * 0.85, 0, 0.9);
+                tr = tr * (1 - fMix) + acc2R * fMix;
+                tg = tg * (1 - fMix) + acc2G * fMix;
+                tb = tb * (1 - fMix) + acc2B * fMix;
+              }
               break;
             }
           }

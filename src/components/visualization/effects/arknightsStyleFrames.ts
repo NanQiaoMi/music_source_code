@@ -153,14 +153,15 @@ export function drawCinemaLetterbox(
   if (barH <= 0) return 0;
 
   const s = style ?? resolveArkArtStyle(palette.id);
+  const frameKind: string = s.frameKind;
 
   ctx.save();
   ctx.globalCompositeOperation = "source-over";
   ctx.globalAlpha = 1;
 
-  switch (s.frameKind) {
+  switch (frameKind) {
     case "babel-folio": {
-      // Warm sepia/dark-brown archival folder edge + stepped physical index tabs on right margin
+      // Warm sepia/dark-brown archival folder edge + stepped physical index tabs on bottom-left rail
       ctx.fillStyle = "#2C221D";
       ctx.fillRect(0, 0, width, barH);
       ctx.fillRect(0, height - barH, width, barH);
@@ -169,30 +170,31 @@ export function drawCinemaLetterbox(
       ctx.fillRect(0, barH - 2, width, 2);
       ctx.fillRect(0, height - barH, width, 2);
 
-      // Stepped physical index tabs (TAB I / TAB II / TAB III) on right margin
+      // Stepped physical index tabs (TAB I / TAB II / TAB III) placed on bottom-left rail (x = 24..220)
+      // strictly clear of top-right UI controls and bottom-right mini-player
       if (width >= 420 && barH >= 14) {
         const tabs = [
           { label: "TAB I", fill: "#DBD6C8", ink: "#2C221D", stepY: 0 },
           { label: "TAB II", fill: "#C9BDA6", ink: "#2C221D", stepY: 3 },
           { label: "TAB III", fill: palette.accent, ink: "#FAF9F6", stepY: 6 },
         ] as const;
-        const tabW = width < 760 ? 48 : 62;
+        const tabW = width < 760 ? 48 : 58;
         const tabH = Math.min(18, Math.max(12, barH * 0.42));
-        const startX = width - 22 - tabs.length * (tabW + 4);
+        const startX = 24;
         ctx.font = buildArkFont("MONO_DATA", width < 760 ? 7.5 : 8.5, 700);
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         tabs.forEach((tab, idx) => {
           const tx = startX + idx * (tabW + 4);
-          const ty = barH - tabH + tab.stepY * 0.5;
+          const ty = height - barH + tab.stepY * 0.5;
           drawChamferRect(ctx, tx, ty, tabW, tabH, {
-            chamfers: [5, 5, 0, 0],
+            chamfers: [0, 0, 5, 5],
             fill: tab.fill,
             stroke: hexToRgba("#141416", 0.45),
             lineWidth: 0.8,
           });
           ctx.fillStyle = tab.ink;
-          ctx.fillText(tab.label, tx + tabW * 0.5, ty + tabH * 0.52);
+          ctx.fillText(tab.label, tx + tabW * 0.5, ty + tabH * 0.5);
         });
       }
       break;
@@ -276,6 +278,80 @@ export function drawCinemaLetterbox(
       drawCornerSpandrel(width - 14, 6, -1, 1);
       drawCornerSpandrel(14, height - 6, 1, -1);
       drawCornerSpandrel(width - 14, height - 6, -1, -1);
+      break;
+    }
+
+    case "kjerag-glacier": {
+      // KJR-08: Light-safe crisp alpine slate-ice margin vignette + mountain ridge rule (ZERO black bars!)
+      const vigReach = barH + Math.min(24, height * 0.036);
+      const topGrad = ctx.createLinearGradient(0, 0, 0, vigReach);
+      topGrad.addColorStop(0, "rgba(190, 208, 224, 0.90)");
+      topGrad.addColorStop(0.62, "rgba(210, 224, 238, 0.44)");
+      topGrad.addColorStop(1, "rgba(220, 229, 238, 0)");
+      ctx.fillStyle = topGrad;
+      ctx.fillRect(0, 0, width, vigReach);
+
+      const botGrad = ctx.createLinearGradient(0, height - vigReach, 0, height);
+      botGrad.addColorStop(0, "rgba(220, 229, 238, 0)");
+      botGrad.addColorStop(0.38, "rgba(210, 224, 238, 0.44)");
+      botGrad.addColorStop(1, "rgba(190, 208, 224, 0.90)");
+      ctx.fillStyle = botGrad;
+      ctx.fillRect(0, height - vigReach, width, vigReach);
+
+      ctx.strokeStyle = hexToRgba(s.accent, 0.46);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(20, barH);
+      ctx.lineTo(width - 20, barH);
+      ctx.moveTo(20, height - barH);
+      ctx.lineTo(width - 20, height - barH);
+      ctx.stroke();
+      break;
+    }
+
+    case "victoria-brass": {
+      // VIC-09: Deep burgundy velvet theater curtain bars + burnished double brass filigree rules
+      ctx.fillStyle = "#14080C";
+      ctx.fillRect(0, 0, width, barH);
+      ctx.fillRect(0, height - barH, width, barH);
+
+      ctx.fillStyle = hexToRgba(s.accent, 0.65);
+      ctx.fillRect(0, barH - 4, width, 1.2);
+      ctx.fillRect(0, height - barH + 2.8, width, 1.2);
+      ctx.fillStyle = hexToRgba(s.accent2, 0.45);
+      ctx.fillRect(0, barH - 1, width, 1);
+      ctx.fillRect(0, height - barH, width, 1);
+      break;
+    }
+
+    case "sami-aurora": {
+      // SAM-10: Boreal spruce-night bars + emerald-to-violet aurora gradient hairline trim
+      ctx.fillStyle = "#061012";
+      ctx.fillRect(0, 0, width, barH);
+      ctx.fillRect(0, height - barH, width, barH);
+
+      const auroraTrim = ctx.createLinearGradient(0, 0, width, 0);
+      auroraTrim.addColorStop(0, hexToRgba(s.accent, 0.58));
+      auroraTrim.addColorStop(0.5, hexToRgba(s.accent2, 0.52));
+      auroraTrim.addColorStop(1, hexToRgba(s.accent, 0.58));
+      ctx.fillStyle = auroraTrim;
+      ctx.fillRect(0, barH - 1.5, width, 1.5);
+      ctx.fillRect(0, height - barH, width, 1.5);
+      break;
+    }
+
+    case "kazimierz-arena": {
+      // KZM-11: Arena broadcast dark bars + dual neon gold/magenta accent rails
+      ctx.fillStyle = "#08060E";
+      ctx.fillRect(0, 0, width, barH);
+      ctx.fillRect(0, height - barH, width, barH);
+
+      ctx.fillStyle = hexToRgba(s.accent, 0.68);
+      ctx.fillRect(0, barH - 2, width * 0.62, 2);
+      ctx.fillRect(width * 0.38, height - barH, width * 0.62, 2);
+      ctx.fillStyle = hexToRgba(s.accent2, 0.58);
+      ctx.fillRect(width * 0.62, barH - 2, width * 0.38, 2);
+      ctx.fillRect(0, height - barH, width * 0.38, 2);
       break;
     }
 
@@ -662,7 +738,8 @@ function drawStyledActSlate(
   const actTag = `ACT ${String(slate.actNumber).padStart(2, "0")}/${String(slate.totalActs).padStart(2, "0")}`;
   const roman = toRomanNumeral(slate.actNumber);
 
-  switch (s.frameKind) {
+  const slateFrameKind: string = s.frameKind;
+  switch (slateFrameKind) {
     case "siracusa-noir": {
       // Centered italic intertitle card WITHOUT box
       const midX = width * 0.5;
@@ -869,6 +946,107 @@ function drawStyledActSlate(
       break;
     }
 
+    case "kjerag-glacier": {
+      // KJR-08: Alpine woodcut prayer-banner crest
+      const slateW = Math.min(390, width * 0.42);
+      const slateH = 50;
+      const sx = (width - slateW) * 0.5;
+      ctx.fillStyle = hexToRgba(s.surface, 0.94);
+      ctx.fillRect(sx, sy, slateW, slateH);
+      ctx.strokeStyle = hexToRgba(s.ink, 0.65);
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(sx, sy, slateW, slateH);
+      ctx.strokeStyle = hexToRgba(s.accent, 0.55);
+      ctx.lineWidth = 0.8;
+      ctx.strokeRect(sx + 4, sy + 4, slateW - 8, slateH - 8);
+      drawFactionEmblem(ctx, sx + 22, sy + slateH * 0.5, 7.5, s);
+      ctx.fillStyle = s.accent;
+      ctx.font = buildArkFont("MONO_DATA", 9.5, 700);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText(`SUMMIT ${roman}  ·  ${actTag}`, sx + 40, sy + 9);
+      ctx.fillStyle = s.ink;
+      ctx.font = buildArkFont(s.fontPrimaryLatin, 18, 700, false);
+      ctx.fillText(`${s.actTitle} · ${s.actSubtitle}`, sx + 40, sy + 24, slateW - 54);
+      break;
+    }
+
+    case "victoria-brass": {
+      // VIC-09: Brass-ruled royal opera playbill plaque
+      const slateW = Math.min(410, width * 0.44);
+      const slateH = 52;
+      const sx = (width - slateW) * 0.5;
+      drawChamferRect(ctx, sx, sy, slateW, slateH, {
+        chamfers: [8, 8, 8, 8],
+        fill: hexToRgba(s.surface, 0.94),
+        stroke: s.accent,
+        lineWidth: 1.4,
+      });
+      ctx.strokeStyle = hexToRgba(s.accent2, 0.55);
+      ctx.lineWidth = 0.8;
+      ctx.strokeRect(sx + 5, sy + 5, slateW - 10, slateH - 10);
+      drawFactionEmblem(ctx, sx + 24, sy + slateH * 0.5, 8, s);
+      ctx.fillStyle = s.accent;
+      ctx.font = buildArkFont("LATIN_EDITORIAL", 11, 600, true);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText(`ACTUS ${roman}  ·  ${actTag}`, sx + 42, sy + 9);
+      ctx.fillStyle = s.ink;
+      ctx.font = buildArkFont(s.fontPrimaryLatin, 18, 700, false);
+      ctx.fillText(`${s.actTitle} · ${s.actSubtitle}`, sx + 42, sy + 24, slateW - 56);
+      break;
+    }
+
+    case "sami-aurora": {
+      // SAM-10: Boxless translucent boreal ribbon with rune emblem
+      const midX = width * 0.5;
+      const lineSpan = Math.min(360, width * 0.4);
+      const auroraGrad = ctx.createLinearGradient(
+        midX - lineSpan * 0.5,
+        0,
+        midX + lineSpan * 0.5,
+        0
+      );
+      auroraGrad.addColorStop(0, hexToRgba(s.accent, 0));
+      auroraGrad.addColorStop(0.5, hexToRgba(s.accent, 0.72));
+      auroraGrad.addColorStop(1, hexToRgba(s.accent2, 0));
+      ctx.fillStyle = auroraGrad;
+      ctx.fillRect(midX - lineSpan * 0.5, sy + 20, lineSpan, 1.5);
+      drawFactionEmblem(ctx, midX, sy + 20, 7, s);
+      ctx.fillStyle = s.accent;
+      ctx.font = buildArkFont("MONO_DATA", 9.5, 700);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillText(`RUNE ${roman}  ·  ${actTag}`, midX, sy + 3);
+      ctx.fillStyle = s.ink;
+      ctx.font = buildArkFont("LATIN_WIDE", 17, 700);
+      ctx.fillText(`${s.actTitle} · ${s.actSubtitle}`, midX, sy + 28, lineSpan + 40);
+      break;
+    }
+
+    case "kazimierz-arena": {
+      // KZM-11: Angled championship broadcast banner
+      const slateW = Math.min(410, width * 0.44);
+      const slateH = 50;
+      const sx = (width - slateW) * 0.5;
+      drawChamferRect(ctx, sx, sy, slateW, slateH, {
+        chamfers: [18, 0, 18, 0],
+        fill: hexToRgba(s.surface, 0.94),
+        stroke: s.accent2,
+        lineWidth: 1.4,
+        accentTab: s.accent,
+      });
+      ctx.fillStyle = s.accent;
+      ctx.font = buildArkFont("MONO_DATA", 10, 700);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText(`ROUND ${roman} // ${actTag} // ${s.code}`, sx + 22, sy + 8);
+      ctx.fillStyle = s.ink;
+      ctx.font = buildArkFont("LATIN_TECH", 18, 700, true);
+      ctx.fillText(`${s.actTitle} · ${s.actSubtitle}`, sx + 22, sy + 24, slateW - 38);
+      break;
+    }
+
     case "prts-tactical":
     default: {
       const slateW = Math.min(410, width * 0.44);
@@ -897,7 +1075,7 @@ function drawStyledActSlate(
 }
 
 // ---------------------------------------------------------------------------
-// 8-Medium Safe-Area Outer Frame & HUD Renderer
+// 12-Medium Safe-Area Outer Frame & HUD Renderer
 // ---------------------------------------------------------------------------
 
 export function drawPrtsViewfinderHud(
@@ -921,7 +1099,7 @@ export function drawPrtsViewfinderHud(
 
   const compact = width < 760 || height < 480;
   const marginX = compact ? 16 : 28;
-  const topInset = Math.max(compact ? 64 : 84, barH + (compact ? 10 : 16));
+  const topInset = Math.max(compact ? 78 : 84, barH + (compact ? 10 : 16));
   const bottomInset = Math.max(compact ? 20 : 28, barH + (compact ? 10 : 16));
   const safeH = Math.max(80, height - topInset - bottomInset);
   const activeNode = camera.activeNodeIndex >= 0 ? plan.nodes[camera.activeNodeIndex] : undefined;
@@ -953,7 +1131,8 @@ export function drawPrtsViewfinderHud(
   ctx.globalCompositeOperation = "source-over";
   ctx.globalAlpha = clamp(detail, 0.15, 1);
 
-  switch (style.frameKind) {
+  const hudFrameKind: string = style.frameKind;
+  switch (hudFrameKind) {
     // 1. SIRACUSA NEO-NOIR: 35mm Film Sprockets, Frame Counter 24A, Opera Slate (ZERO minimap/terminal UI)
     case "siracusa-noir": {
       const sprocketX = marginX;
@@ -1492,7 +1671,260 @@ export function drawPrtsViewfinderHud(
       break;
     }
 
-    // 8. PRTS TACTICAL VIEWFINDER: Original Rhodes Island corner brackets, telemetry, 16-bar EQ, minimap
+    // 8. KJERAG GLACIER: Alpine woodcut double border, Karlan crest, left elevation scale
+    case "kjerag-glacier": {
+      ctx.strokeStyle = hexToRgba(palette.ink, 0.28);
+      ctx.lineWidth = 0.9;
+      ctx.strokeRect(marginX, topInset, width - marginX * 2, safeH);
+
+      if (!compact) {
+        const gx = marginX + 8;
+        ctx.strokeStyle = hexToRgba(palette.accent, 0.45);
+        ctx.beginPath();
+        for (let k = 0; k <= 8; k += 1) {
+          const ky = topInset + 56 + k * ((safeH - 112) / 8);
+          ctx.moveTo(gx, ky);
+          ctx.lineTo(gx + (k % 2 === 0 ? 8 : 4), ky);
+        }
+        ctx.stroke();
+      }
+
+      drawFactionEmblem(ctx, tlX + 12, tlY + 14, 6.5, style);
+      ctx.fillStyle = palette.ink;
+      ctx.font = buildArkFont(style.fontPrimaryLatin, compact ? 11 : 13, 700);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText(`${style.code} // ${style.tag}`, tlX + 26, tlY + 3);
+      ctx.fillStyle = palette.muted;
+      ctx.font = buildArkFont("MONO_DATA", 9.5, 500);
+      ctx.fillText(
+        `ALT +${Math.round(4200 + Math.abs(camera.y * 0.14))}M  ·  MAG x${camera.zoom.toFixed(2)}`,
+        tlX + 26,
+        tlY + 20
+      );
+
+      ctx.fillStyle = palette.ink;
+      ctx.font = buildArkFont("MONO_DATA", compact ? 10 : 12, 700);
+      ctx.textAlign = "right";
+      ctx.fillText(smpte, trX - 8, trY + 3);
+      ctx.fillStyle = palette.accent;
+      ctx.font = buildArkFont("MONO_DATA", 9.5, 700);
+      ctx.fillText(`[${sectionLabel}] // SUMMIT`, trX - 8, trY + 20);
+
+      ctx.textAlign = "left";
+      ctx.fillStyle = hexToRgba(palette.ink, 0.88);
+      ctx.font = buildArkFont(style.fontPrimaryCjk, compact ? 11 : 13, 600);
+      ctx.fillText(songLabel, blX + 10, blY, Math.max(160, width * 0.48));
+      ctx.fillStyle = palette.muted;
+      ctx.font = buildArkFont("MONO_DATA", 9.5, 500);
+      ctx.fillText(
+        `WOODCUT ${String(Math.max(1, camera.activeNodeIndex + 1)).padStart(2, "0")}/${String(plan.nodes.length).padStart(2, "0")} · ${modeTag}`,
+        blX + 10,
+        blY + 17
+      );
+      break;
+    }
+
+    // 9. VICTORIA BRASS: Proscenium brass brackets, opera act rubric, escapement tick arc
+    case "victoria-brass": {
+      drawCornerBrackets(
+        ctx,
+        marginX,
+        topInset,
+        width - marginX * 2,
+        safeH,
+        compact ? 14 : 22,
+        hexToRgba(palette.accent, 0.62),
+        1.2
+      );
+      if (!compact && detail >= 0.5) {
+        const midX = width * 0.5;
+        ctx.strokeStyle = hexToRgba(palette.accent, 0.42);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let t = -6; t <= 6; t += 1) {
+          const tx = midX + t * 14;
+          ctx.moveTo(tx, topInset);
+          ctx.lineTo(tx, topInset + (t % 3 === 0 ? 8 : 4));
+        }
+        ctx.stroke();
+      }
+
+      drawFactionEmblem(ctx, tlX + 10, tlY + 14, 6.5, style);
+      ctx.fillStyle = palette.accent;
+      ctx.font = buildArkFont(style.fontPrimaryLatin, compact ? 11 : 13, 700);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText(
+        `ACTUS ${toRomanNumeral((activeNode?.actIndex ?? 0) + 1)}  ·  ${style.actTitle}`,
+        tlX + 24,
+        tlY + 3
+      );
+      ctx.fillStyle = palette.muted;
+      ctx.font = buildArkFont("MONO_DATA", 9.5, 500);
+      ctx.fillText(
+        `${style.code} // CHRONO x${camera.zoom.toFixed(2)} // ${isPlaying ? "OPERA" : "PAUSE"}`,
+        tlX + 24,
+        tlY + 20
+      );
+
+      ctx.fillStyle = palette.ink;
+      ctx.font = buildArkFont("MONO_DATA", compact ? 10 : 12, 700);
+      ctx.textAlign = "right";
+      ctx.fillText(smpte, trX - 8, trY + 3);
+      ctx.fillStyle = palette.accent2;
+      ctx.font = buildArkFont("LATIN_EDITORIAL", 10.5, 600, true);
+      ctx.fillText(`[${sectionLabel}] · ROYAL STAGE`, trX - 8, trY + 20);
+
+      ctx.textAlign = "left";
+      ctx.fillStyle = hexToRgba(palette.ink, 0.88);
+      ctx.font = buildArkFont(style.fontPrimaryCjk, compact ? 11 : 13, 600);
+      ctx.fillText(songLabel, blX + 8, blY, Math.max(160, width * 0.48));
+      ctx.fillStyle = palette.muted;
+      ctx.font = buildArkFont("MONO_DATA", 9.5, 500);
+      ctx.fillText(`BRASS OPERA · ${modeTag}`, blX + 8, blY + 17);
+      break;
+    }
+
+    // 10. SAMI AURORA: Frameless boreal woodcut corner ticks + aurora spectrum bars
+    case "sami-aurora": {
+      drawCornerBrackets(
+        ctx,
+        marginX,
+        topInset,
+        width - marginX * 2,
+        safeH,
+        compact ? 10 : 16,
+        hexToRgba(palette.accent, 0.48),
+        1
+      );
+      drawFactionEmblem(ctx, tlX + 10, tlY + 14, 6, style);
+      ctx.fillStyle = palette.ink;
+      ctx.font = buildArkFont("LATIN_WIDE", compact ? 10 : 12, 600);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText(`${style.code} // ${style.tag}`, tlX + 24, tlY + 3);
+      ctx.fillStyle = palette.muted;
+      ctx.font = buildArkFont("MONO_DATA", 9.5, 500);
+      ctx.fillText(
+        `BOREAL ${String(Math.max(1, camera.activeNodeIndex + 1)).padStart(2, "0")}/${String(plan.nodes.length).padStart(2, "0")} · MAG x${camera.zoom.toFixed(2)}`,
+        tlX + 24,
+        tlY + 20
+      );
+
+      ctx.fillStyle = palette.ink;
+      ctx.font = buildArkFont("MONO_DATA", compact ? 10 : 12, 700);
+      ctx.textAlign = "right";
+      ctx.fillText(smpte, trX - 8, trY + 3);
+      ctx.fillStyle = palette.accent2;
+      ctx.font = buildArkFont("MONO_DATA", 9.5, 700);
+      ctx.fillText(`[${sectionLabel}] // AURORA`, trX - 8, trY + 20);
+
+      if (!compact && detail >= 0.5) {
+        for (let i = 0; i < 8; i += 1) {
+          const v = audio.bars32[i * 3] ?? 0.12;
+          const bh = Math.max(3, v * 14);
+          ctx.fillStyle = i % 2 === 0 ? palette.accent : palette.accent2;
+          ctx.fillRect(trX - 96 + i * 11, trY + 38 + (14 - bh), 6, bh);
+        }
+      }
+
+      ctx.textAlign = "left";
+      ctx.fillStyle = hexToRgba(palette.ink, 0.88);
+      ctx.font = buildArkFont(style.fontPrimaryCjk, compact ? 11 : 13, 600);
+      ctx.fillText(songLabel, blX + 8, blY, Math.max(160, width * 0.48));
+      ctx.fillStyle = palette.muted;
+      ctx.font = buildArkFont("MONO_DATA", 9.5, 500);
+      ctx.fillText(`SAMI WOODCUT · ${modeTag}`, blX + 8, blY + 17);
+      break;
+    }
+
+    // 11. KAZIMIERZ ARENA: High-energy broadcast chevrons, neon crowd meter, compact minimap
+    case "kazimierz-arena": {
+      drawCornerBrackets(
+        ctx,
+        marginX,
+        topInset,
+        width - marginX * 2,
+        safeH,
+        compact ? 14 : 20,
+        hexToRgba(palette.accent, 0.65),
+        1.4
+      );
+      ctx.fillStyle = palette.accent2;
+      ctx.fillRect(tlX, tlY, 6, compact ? 26 : 38);
+      ctx.fillStyle = palette.ink;
+      ctx.font = buildArkFont("LATIN_TECH", compact ? 11 : 13, 700);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText(`${style.code} // ${style.tag}`, tlX + 14, tlY);
+      ctx.fillStyle = palette.muted;
+      ctx.font = buildArkFont("MONO_DATA", 9.5, 500);
+      ctx.fillText(
+        `MAJOR ARENA // MAG x${camera.zoom.toFixed(2)} // ${isPlaying ? "LIVE" : "HOLD"}`,
+        tlX + 14,
+        tlY + 18
+      );
+
+      ctx.fillStyle = palette.ink;
+      ctx.font = buildArkFont("MONO_DATA", compact ? 11 : 13, 700);
+      ctx.textAlign = "right";
+      ctx.fillText(smpte, trX, trY);
+      ctx.fillStyle = palette.accent;
+      ctx.font = buildArkFont("MONO_DATA", 9.5, 700);
+      ctx.fillText(
+        `[${sectionLabel}]  ${resolveCleanNodeDescriptor(activeNode?.prototype, style.codePrefix)}`,
+        trX,
+        trY + 18
+      );
+
+      if (!compact && detail >= 0.5) {
+        const specW = 132;
+        const specH = 14;
+        const specX = trX - specW;
+        const specY = trY + 35;
+        const barSlot = specW / 12;
+        for (let i = 0; i < 12; i += 1) {
+          const v = audio.bars32[i * 2] ?? 0.1;
+          const bh = Math.max(3, v * specH);
+          ctx.fillStyle = i >= 8 ? palette.accent2 : palette.accent;
+          ctx.fillRect(specX + i * barSlot, specY + specH - bh, barSlot - 2, bh);
+        }
+      }
+
+      ctx.fillStyle = hexToRgba(palette.ink, 0.88);
+      ctx.font = buildArkFont("CJK_SANS", compact ? 11 : 13, 700);
+      ctx.textAlign = "left";
+      ctx.fillText(songLabel, blX, blY, Math.max(160, width * 0.42));
+      ctx.fillStyle = palette.muted;
+      ctx.font = buildArkFont("MONO_DATA", 9.5, 500);
+      ctx.fillText(
+        `ROUND ${String(Math.max(1, camera.activeNodeIndex + 1)).padStart(2, "0")}/${String(plan.nodes.length).padStart(2, "0")} · ${modeTag}`,
+        blX,
+        blY + 17
+      );
+
+      if (detail >= 0.45) {
+        drawTrajectoryMinimap(
+          ctx,
+          width,
+          height,
+          marginX,
+          topInset,
+          bottomInset,
+          trY,
+          compact,
+          !compact && detail >= 0.5,
+          palette,
+          style,
+          plan,
+          camera
+        );
+      }
+      break;
+    }
+
+    // 12. PRTS TACTICAL VIEWFINDER: Original Rhodes Island corner brackets, telemetry, 16-bar EQ, minimap
     case "prts-tactical":
     default: {
       drawCornerBrackets(

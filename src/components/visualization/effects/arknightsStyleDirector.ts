@@ -77,7 +77,7 @@ export interface ArkEmotionHint {
   y: number; // energy [-1..1]
 }
 
-export const MIN_STYLE_SWITCH_INTERVAL_SEC = 12.0;
+export const MIN_STYLE_SWITCH_INTERVAL_SEC = 9.5;
 export const MAX_POLARITY_FLIPS_PER_MIN = 2;
 export const MIN_CUT_NODE_DURATION_SEC = 0.75;
 export const W3_MAX_FLASH_SEC = 0.033;
@@ -88,7 +88,7 @@ interface ArkMvScriptDef {
   id: number;
   name: string;
   quadrantAffinity: "Q1" | "Q2" | "Q3" | "Q4" | "ALL";
-  /** Sequence of style IDs (4..6 acts) for standard-length tracks. */
+  /** Sequence of 8–10 distinct style IDs across 0..11 for standard-length tracks. */
   styles: readonly number[];
 }
 
@@ -97,49 +97,55 @@ export const ARK_MV_SCRIPTS: readonly ArkMvScriptDef[] = [
     id: 0,
     name: "RHODES CHRONICLE",
     quadrantAffinity: "Q1",
-    styles: [0, 1, 2, 3, 6, 0], // PRTS -> Lone Trail -> Babel -> Endfield -> Laterano -> PRTS
+    styles: [0, 1, 11, 3, 2, 6, 9, 10, 7, 5],
   },
   {
     id: 1,
     name: "SIRACUSA NOIR",
     quadrantAffinity: "Q2",
-    styles: [4, 2, 4, 7, 3], // Siracusa -> Babel -> Siracusa -> Aegir -> Endfield
+    styles: [4, 9, 3, 2, 7, 11, 0, 8, 5],
   },
   {
     id: 2,
     name: "DAHUANG SCROLL",
     quadrantAffinity: "Q4",
-    styles: [5, 6, 5, 1, 5], // Yan -> Laterano -> Yan -> Lone Trail -> Yan
+    styles: [5, 10, 6, 8, 1, 7, 9, 0, 4],
   },
   {
     id: 3,
     name: "TRIMOUNT ORBIT",
     quadrantAffinity: "Q1",
-    styles: [1, 0, 3, 6, 1], // Lone Trail -> PRTS -> Endfield -> Laterano -> Lone Trail
+    styles: [1, 7, 10, 8, 6, 3, 11, 0, 9],
   },
   {
     id: 4,
     name: "TALOS OVERDRIVE",
     quadrantAffinity: "Q2",
-    styles: [3, 0, 4, 2, 7, 3], // Endfield -> PRTS -> Siracusa -> Babel -> Aegir -> Endfield
+    styles: [3, 11, 0, 4, 2, 9, 7, 1, 10],
   },
   {
     id: 5,
     name: "KAZDEL ARCHIVE",
     quadrantAffinity: "Q3",
-    styles: [2, 0, 5, 4, 2], // Babel -> PRTS -> Yan -> Siracusa -> Babel
+    styles: [2, 6, 5, 10, 7, 4, 9, 1, 0],
   },
   {
     id: 6,
     name: "LATERANO HYMN",
     quadrantAffinity: "Q4",
-    styles: [6, 1, 4, 6, 0], // Laterano -> Lone Trail -> Siracusa -> Laterano -> PRTS
+    styles: [6, 8, 1, 5, 9, 10, 0, 7, 4],
   },
   {
     id: 7,
     name: "ABYSSAL DESCENT",
     quadrantAffinity: "Q3",
-    styles: [7, 1, 2, 7, 5], // Aegir -> Lone Trail -> Babel -> Aegir -> Yan
+    styles: [7, 10, 1, 8, 2, 4, 5, 9, 3],
+  },
+  {
+    id: 8,
+    name: "KARLAN & ARENA",
+    quadrantAffinity: "Q1",
+    styles: [8, 6, 11, 9, 1, 10, 3, 5, 0, 7],
   },
 ] as const;
 
@@ -214,12 +220,16 @@ function signatureCutForTarget(
     case 7:
       return { kind: "W5", duration: 0.56 + jitter };
     case 2:
+    case 8:
       return { kind: "W6", duration: 0.58 + jitter };
     case 3:
+    case 11:
       return { kind: "W2", duration: 0.48 + jitter };
     case 4:
+    case 9:
       return { kind: "W7", duration: 0.54 + jitter };
     case 5:
+    case 10:
       return { kind: "W8", duration: 0.62 + jitter };
     case 0:
     case 6:
@@ -321,9 +331,11 @@ export function buildStyleDirectorSchedule(options: {
   const desiredCount =
     safeDuration < 32
       ? Math.min(2, maxActsByDuration)
-      : safeDuration < 70
+      : safeDuration < 40
         ? clamp(Math.min(3, maxActsByDuration), 2, 3)
-        : clamp(Math.min(script.styles.length, maxActsByDuration), 4, 6);
+        : safeDuration < 70
+          ? clamp(Math.min(5, maxActsByDuration), 4, 5)
+          : clamp(Math.min(script.styles.length, maxActsByDuration), 6, 10);
 
   const plannedStyles: number[] = [];
   for (let i = 0; i < desiredCount; i += 1) {
@@ -352,13 +364,14 @@ export function buildStyleDirectorSchedule(options: {
   ];
 
   const polarityFlipTimes: number[] = [];
+  const usedStyleIds = new Set<number>([plannedStyles[0]!]);
   let lastW3Time = -99;
 
   for (let a = 1; a < plannedStyles.length; a += 1) {
     const prevAct = acts[acts.length - 1]!;
     const targetTime = (safeDuration * a) / plannedStyles.length;
 
-    // Pick best valid cue near targetTime respecting >= 12s spacing from prevAct.tStart
+    // Pick best valid cue near targetTime respecting >= MIN_STYLE_SWITCH_INTERVAL_SEC spacing
     let chosenTime = targetTime;
     let chosenCue: ArkActCueCandidate | null = null;
 
@@ -398,9 +411,17 @@ export function buildStyleDirectorSchedule(options: {
     const prevStyle = resolveArkArtStyle(prevAct.styleId);
     let nextStyle = resolveArkArtStyle(nextStyleId);
 
-    // Avoid redundant same-style cut
+    // Avoid redundant same-style cut; prefer an unused style when substituting
     if (nextStyleId === prevAct.styleId) {
-      nextStyleId = (prevAct.styleId + 1) % ARK_ART_STYLES.length;
+      const unusedSamePol = ARK_ART_STYLES.find(
+        (s) =>
+          s.id !== prevAct.styleId && !usedStyleIds.has(s.id) && s.isLight === prevStyle.isLight
+      );
+      const unusedAny = ARK_ART_STYLES.find(
+        (s) => s.id !== prevAct.styleId && !usedStyleIds.has(s.id)
+      );
+      nextStyleId =
+        unusedSamePol?.id ?? unusedAny?.id ?? (prevAct.styleId + 1) % ARK_ART_STYLES.length;
       nextStyle = resolveArkArtStyle(nextStyleId);
     }
 
@@ -409,10 +430,12 @@ export function buildStyleDirectorSchedule(options: {
     if (isFlip) {
       const recentFlips = polarityFlipTimes.filter((ft) => chosenTime - ft < 60.0).length;
       if (recentFlips >= MAX_POLARITY_FLIPS_PER_MIN) {
-        // Replace with a distinct same-polarity style so visual variety continues safely
-        const samePolarityAlt = ARK_ART_STYLES.find(
-          (s) => s.isLight === prevStyle.isLight && s.id !== prevStyle.id
-        );
+        // Replace with an unused same-polarity style first so visual variety stays rich
+        const samePolarityAlt =
+          ARK_ART_STYLES.find(
+            (s) =>
+              s.isLight === prevStyle.isLight && s.id !== prevStyle.id && !usedStyleIds.has(s.id)
+          ) ?? ARK_ART_STYLES.find((s) => s.isLight === prevStyle.isLight && s.id !== prevStyle.id);
         if (samePolarityAlt) {
           nextStyleId = samePolarityAlt.id;
           nextStyle = samePolarityAlt;
@@ -423,6 +446,7 @@ export function buildStyleDirectorSchedule(options: {
         polarityFlipTimes.push(chosenTime);
       }
     }
+    usedStyleIds.add(nextStyleId);
 
     const cutSeed = hashString(`${options.seed}:act:${a}:${nextStyleId}`);
     const cut = selectStyleCutTransition(prevStyle, nextStyle, {

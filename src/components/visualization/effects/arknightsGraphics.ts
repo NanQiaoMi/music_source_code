@@ -1427,8 +1427,9 @@ export function drawStyledTrace(
   const ny = dx / chordLen;
 
   // Industrial PCB & Hazard-Bus strictly preserve 0°/45°/90° welded routing segments
-  if (style.traceStyle === "pcb-welded" || style.traceStyle === "hazard-bus") {
-    const isBus = style.traceStyle === "hazard-bus";
+  const traceStyle: string = style.traceStyle;
+  if (traceStyle === "pcb-welded" || traceStyle === "hazard-bus") {
+    const isBus = traceStyle === "hazard-bus";
     const stroke = isBus
       ? isLit
         ? hexToRgba(style.accent, 0.52)
@@ -1451,7 +1452,7 @@ export function drawStyledTrace(
   }
 
   ctx.save();
-  switch (style.traceStyle) {
+  switch (traceStyle) {
     case "orbital-arc": {
       // True quadratic Bezier orbital arc + apsis dots
       const sign = (Math.round(ax + ay) & 1) === 0 ? 1 : -1;
@@ -1642,6 +1643,148 @@ export function drawStyledTrace(
           return [cornerX + (bx - cornerX) * u, cornerY + (by - cornerY) * u];
         });
       }
+      break;
+    }
+
+    case "alpine-contour": {
+      // KJR-08: Crisp woodcut glacier ridge contour line with perpendicular survey elevation ticks
+      const segments = 18;
+      const amp = Math.min(28, chordLen * 0.055);
+      const lineWidth = isLit ? 1.5 : 0.95;
+      ctx.strokeStyle = isLit ? hexToRgba(style.accent, 0.54) : hexToRgba(style.muted, 0.24);
+      ctx.lineWidth = lineWidth;
+      ctx.beginPath();
+      for (let i = 0; i <= segments; i += 1) {
+        const t = i / segments;
+        const ridge = Math.sin(t * Math.PI * 2.5) * Math.sin(t * Math.PI) * amp;
+        const px = ax + dx * t + nx * ridge;
+        const py = ay + dy * t + ny * ridge;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      if (isLit) {
+        ctx.strokeStyle = hexToRgba(style.accent2, 0.6);
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        for (const t of [0.25, 0.5, 0.75]) {
+          const ridge = Math.sin(t * Math.PI * 2.5) * Math.sin(t * Math.PI) * amp;
+          const px = ax + dx * t + nx * ridge;
+          const py = ay + dy * t + ny * ridge;
+          ctx.moveTo(px - nx * 4, py - ny * 4);
+          ctx.lineTo(px + nx * 4, py + ny * 4);
+        }
+        ctx.stroke();
+      }
+      drawParametricCurvePulse(ctx, pulseProgress, style.accent2, lineWidth, (t) => {
+        const ridge = Math.sin(t * Math.PI * 2.5) * Math.sin(t * Math.PI) * amp;
+        return [ax + dx * t + nx * ridge, ay + dy * t + ny * ridge];
+      });
+      break;
+    }
+
+    case "brass-filigree": {
+      // VIC-09: Twin brass opera rules + central escapement rivet ring + diamond finials
+      const offset = 3.0;
+      const lineWidth = isLit ? 1.45 : 0.9;
+      ctx.strokeStyle = isLit ? hexToRgba(style.accent, 0.58) : hexToRgba(style.muted, 0.24);
+      ctx.lineWidth = lineWidth;
+      ctx.beginPath();
+      ctx.moveTo(ax + nx * offset, ay + ny * offset);
+      ctx.lineTo(bx + nx * offset, by + ny * offset);
+      ctx.moveTo(ax - nx * offset, ay - ny * offset);
+      ctx.lineTo(bx - nx * offset, by - ny * offset);
+      ctx.stroke();
+
+      if (isLit) {
+        const mx = (ax + bx) * 0.5;
+        const my = (ay + by) * 0.5;
+        ctx.strokeStyle = style.accent;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(mx, my, 6.5, 0, Math.PI * 2);
+        ctx.stroke();
+        drawStarFinial4(ctx, ax, ay, 5.2, style.accent2);
+        drawStarFinial4(ctx, bx, by, 5.2, style.accent2);
+      }
+      drawParametricCurvePulse(ctx, pulseProgress, style.accent2, lineWidth, (t) => [
+        ax + dx * t,
+        ay + dy * t,
+      ]);
+      break;
+    }
+
+    case "aurora-ribbon": {
+      // SAM-10: Dual-strand undulating boreal aurora ribbon (#36F2A2 + #A87CFF)
+      const amp = Math.min(48, chordLen * 0.09);
+      const segments = 24;
+      const lineWidth = isLit ? 1.7 : 1.0;
+      ctx.strokeStyle = isLit ? hexToRgba(style.accent, 0.54) : hexToRgba(style.muted, 0.22);
+      ctx.lineWidth = lineWidth;
+      ctx.beginPath();
+      for (let i = 0; i <= segments; i += 1) {
+        const t = i / segments;
+        const disp = Math.sin(t * Math.PI * 2.0) * Math.sin(t * Math.PI) * amp;
+        const px = ax + dx * t + nx * disp;
+        const py = ay + dy * t + ny * disp;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      if (isLit) {
+        ctx.strokeStyle = hexToRgba(style.accent2, 0.36);
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        for (let i = 0; i <= segments; i += 1) {
+          const t = i / segments;
+          const disp = Math.cos(t * Math.PI * 2.0) * Math.sin(t * Math.PI) * (amp * 0.72);
+          const px = ax + dx * t + nx * disp;
+          const py = ay + dy * t + ny * disp;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+      drawParametricCurvePulse(ctx, pulseProgress, style.accent2, lineWidth, (t) => {
+        const disp = Math.sin(t * Math.PI * 2.0) * Math.sin(t * Math.PI) * amp;
+        return [ax + dx * t + nx * disp, ay + dy * t + ny * disp];
+      });
+      break;
+    }
+
+    case "knight-chevron": {
+      // KZM-11: High-energy arena neon lance trace with directional knight chevrons
+      const lineWidth = isLit ? 1.9 : 1.05;
+      ctx.strokeStyle = isLit ? hexToRgba(style.accent, 0.58) : hexToRgba(style.muted, 0.22);
+      ctx.lineWidth = lineWidth;
+      if (!isLit) ctx.setLineDash([10, 6]);
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+      if (!isLit) ctx.setLineDash([]);
+
+      if (isLit && chordLen > 60) {
+        const ux = dx / chordLen;
+        const uy = dy / chordLen;
+        ctx.strokeStyle = style.accent2;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (const t of [0.35, 0.5, 0.65]) {
+          const cx = ax + dx * t;
+          const cy = ay + dy * t;
+          ctx.moveTo(cx - ux * 8 + nx * 6, cy - uy * 8 + ny * 6);
+          ctx.lineTo(cx + ux * 4, cy + uy * 4);
+          ctx.lineTo(cx - ux * 8 - nx * 6, cy - uy * 8 - ny * 6);
+        }
+        ctx.stroke();
+      }
+      drawParametricCurvePulse(ctx, pulseProgress, style.accent2, lineWidth, (t) => [
+        ax + dx * t,
+        ay + dy * t,
+      ]);
       break;
     }
   }

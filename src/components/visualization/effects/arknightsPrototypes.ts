@@ -1016,36 +1016,170 @@ function renderPortalFrameGeometry(rc: ArkPrototypeRenderContext, style: ArkArtS
       break;
     }
     case "babel-folio": {
-      // Babel torn manuscript aperture
+      // Museum-grade cotton folio card: soft archival shadow, double-hairline frame, corner ticks, wax-seal accent & quiet watermark
       ctx.save();
-      ctx.rotate(-0.024);
-      ctx.fillStyle = hexToRgba(palette.surface, 0.52);
-      ctx.strokeStyle = hexToRgba(palette.ink, 0.55);
-      ctx.lineWidth = 1.6;
+      ctx.fillStyle = "rgba(36, 26, 18, 0.14)";
+      ctx.fillRect(-hw + 30, -hh + 28, node.w - 52, node.h - 48);
+      ctx.fillStyle = "rgba(36, 26, 18, 0.08)";
+      ctx.fillRect(-hw + 35, -hh + 33, node.w - 52, node.h - 48);
+
+      ctx.fillStyle = hexToRgba(palette.bg, 0.96);
+      ctx.fillRect(-hw + 24, -hh + 20, node.w - 52, node.h - 48);
+
+      // Outer & inner double-hairline editorial frame
+      ctx.strokeStyle = hexToRgba(palette.ink, 0.42);
+      ctx.lineWidth = 1.1;
+      ctx.strokeRect(-hw + 24, -hh + 20, node.w - 52, node.h - 48);
+
+      ctx.strokeStyle = hexToRgba(palette.ink, 0.22);
+      ctx.lineWidth = 0.65;
+      ctx.strokeRect(-hw + 34, -hh + 30, node.w - 72, node.h - 68);
+
+      // Precision archival corner ticks
+      const fx0 = -hw + 24;
+      const fy0 = -hh + 20;
+      const fx1 = hw - 28;
+      const fy1 = hh - 28;
+      const tLen = 10;
+      ctx.strokeStyle = palette.accent;
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      const steps = 16;
-      for (let i = 0; i <= steps; i += 1) {
-        const u = i / steps;
-        const px = lerp(-hw + 44, hw - 44, u);
-        const py = -hh + 34 + (hash2D(node.seed + i * 7, 13) - 0.5) * 14;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      for (let i = 0; i <= steps; i += 1) {
-        const u = i / steps;
-        const px = lerp(hw - 44, -hw + 44, u);
-        const py = hh - 34 + (hash2D(node.seed + i * 11, 29) - 0.5) * 14;
-        ctx.lineTo(px, py);
-      }
+      ctx.moveTo(fx0 - 5, fy0 + tLen);
+      ctx.lineTo(fx0 - 5, fy0 - 5);
+      ctx.lineTo(fx0 + tLen, fy0 - 5);
+      ctx.moveTo(fx1 - tLen, fy0 - 5);
+      ctx.lineTo(fx1 + 5, fy0 - 5);
+      ctx.lineTo(fx1 + 5, fy0 + tLen);
+      ctx.moveTo(fx0 - 5, fy1 - tLen);
+      ctx.lineTo(fx0 - 5, fy1 + 5);
+      ctx.lineTo(fx0 + tLen, fy1 + 5);
+      ctx.moveTo(fx1 - tLen, fy1 + 5);
+      ctx.lineTo(fx1 + 5, fy1 + 5);
+      ctx.lineTo(fx1 + 5, fy1 - tLen);
+      ctx.stroke();
+
+      // Subtle archival bookmark ribbon & wax-seal crest top-left
+      ctx.fillStyle = hexToRgba(palette.accent, 0.85);
+      ctx.fillRect(fx0 + 26, fy0, 12, 34);
+      ctx.beginPath();
+      ctx.arc(fx0 + 32, fy0 + 44, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = hexToRgba(palette.bg, 0.75);
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.arc(fx0 + 32, fy0 + 44, 7.5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Quiet 0.08 folio watermark glyph
+      ctx.fillStyle = hexToRgba(palette.ink, 0.08);
+      ctx.font = buildArkFont(style.fontPrimaryLatin, 120, 700);
+      ctx.textAlign = "right";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(String(node.index + 1).padStart(2, "0"), fx1 - 18, fy1 - 12);
+      ctx.restore();
+      break;
+    }
+    case "kjerag-glacier": {
+      // Stepped alpine woodcut crest portal
+      ctx.save();
+      ctx.fillStyle = hexToRgba(palette.surface, 0.45);
+      ctx.strokeStyle = palette.accent;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(-hw + 44, hh - 28);
+      ctx.lineTo(-hw + 44, -hh + 130);
+      ctx.lineTo(0, -hh + 22);
+      ctx.lineTo(hw - 44, -hh + 130);
+      ctx.lineTo(hw - 44, hh - 28);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      ctx.strokeStyle = hexToRgba(palette.accent, 0.75);
-      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = hexToRgba(palette.accent2, 0.6);
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.ellipse(0, 0, portalR * 0.96, portalR * 0.76, 0.08, 0, Math.PI * 2);
+      ctx.moveTo(-hw + 62, hh - 42);
+      ctx.lineTo(-hw + 62, -hh + 138);
+      ctx.lineTo(0, -hh + 42);
+      ctx.lineTo(hw - 62, -hh + 138);
+      ctx.lineTo(hw - 62, hh - 42);
       ctx.stroke();
+      ctx.restore();
+      break;
+    }
+    case "victoria-brass": {
+      // Gilded octagonal brass opera medallion
+      ctx.save();
+      const oct = (rad: number) => {
+        ctx.beginPath();
+        for (let i = 0; i < 8; i += 1) {
+          const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+          const px = Math.cos(a) * rad * 1.18;
+          const py = Math.sin(a) * rad * 0.92;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      };
+      oct(portalR);
+      ctx.fillStyle = hexToRgba(palette.surface, 0.56);
+      ctx.fill();
+      ctx.strokeStyle = palette.accent;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
+      oct(portalR * 0.86);
+      ctx.strokeStyle = hexToRgba(palette.accent2, 0.72);
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+    case "sami-aurora": {
+      // Nordic rune lozenge frame with auroral arcs
+      ctx.save();
+      ctx.fillStyle = hexToRgba(palette.surface, 0.42);
+      ctx.strokeStyle = palette.accent;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(0, -hh + 20);
+      ctx.lineTo(hw - 56, 0);
+      ctx.lineTo(0, hh - 20);
+      ctx.lineTo(-hw + 56, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = hexToRgba(palette.accent2, 0.65);
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, portalR * 0.78, -0.8, 0.8);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, portalR * 0.78, Math.PI - 0.8, Math.PI + 0.8);
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+    case "kazimierz-arena": {
+      // Skewed neon jumbotron portal with amber/magenta speed rails
+      ctx.save();
+      const skew = node.w * 0.08;
+      ctx.fillStyle = hexToRgba(palette.surface, 0.54);
+      ctx.beginPath();
+      ctx.moveTo(-hw + 40 + skew, -hh + 26);
+      ctx.lineTo(hw - 40 + skew, -hh + 26);
+      ctx.lineTo(hw - 40 - skew, hh - 26);
+      ctx.lineTo(-hw + 40 - skew, hh - 26);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = palette.accent;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
+      ctx.fillStyle = palette.accent2;
+      ctx.fillRect(-hw + 54 + skew, -hh + 26, node.w * 0.36, 6);
+      ctx.fillRect(hw - 54 - skew - node.w * 0.36, hh - 32, node.w * 0.36, 6);
       ctx.restore();
       break;
     }
@@ -1230,10 +1364,10 @@ function renderPortalFrameGeometry(rc: ArkPrototypeRenderContext, style: ArkArtS
 }
 
 function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
-  const { ctx, node, lifecycle, palette, worldToScreenScale, measureCache } = rc;
+  const { ctx, node, palette, worldToScreenScale, measureCache } = rc;
   const hh = node.h * 0.5;
-  const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
-  const { fontWeightPrimary, fontWeightHero } = resolveStyleTypographyParams(style);
+  const { fontWeightPrimary, fontWeightHero, letterSpacingEm } =
+    resolveStyleTypographyParams(style);
 
   renderPortalFrameGeometry(rc, style);
 
@@ -1255,7 +1389,7 @@ function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtS
     ctx.textBaseline = "middle";
 
     if (portalState.fillAlpha > 0.005) {
-      ctx.fillStyle = hexToRgba(palette.ink, portalState.fillAlpha * 0.22);
+      ctx.fillStyle = hexToRgba(palette.ink, portalState.fillAlpha * 0.2);
       ctx.fillText(heroGlyph, 0, 6);
     }
     if (portalState.strokeAlpha > 0.005) {
@@ -1267,27 +1401,41 @@ function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtS
   }
 
   const cjk = isCjkDominant(node.text);
+  const bodySize = ARK_TYPE_SCALE.T2 * 0.94;
   const bodyFont = buildArkFont(
     cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
-    ARK_TYPE_SCALE.T2 * 0.96,
+    bodySize,
     fontWeightPrimary,
     !cjk && style.fontItalicHero
   );
-  const lines = wrapArkLines(ctx, measureCache, bodyFont, node.text, node.w - 140, 2);
-  const lineH = ARK_TYPE_SCALE.T2 * 1.18;
-  const startY = -((lines.length - 1) * lineH) * 0.5;
+  const maxBodyW = node.w - 150;
+  const lineH = ARK_TYPE_SCALE.T2 * 1.2;
+  const wrapped = wrapArkLinesWithUnits(
+    ctx,
+    measureCache,
+    bodyFont,
+    node.text,
+    node.wordUnits,
+    maxBodyW,
+    2,
+    heroWord,
+    1.34,
+    letterSpacingEm
+  );
+  const startY = -((wrapped.length - 1) * lineH) * 0.5 - (node.translation ? 12 : 0);
 
-  ctx.fillStyle = palette.ink;
-  ctx.font = bodyFont;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  const lineGraphemes = lines.map((line) => segmentLyricFilmGraphemes(line));
-  const totalGraphemes = lineGraphemes.reduce((sum, g) => sum + g.length, 0);
-  let budget = Math.max(1, Math.ceil(totalGraphemes * rev));
-  lineGraphemes.forEach((gList, idx) => {
-    const slice = gList.slice(0, Math.max(0, budget)).join("");
-    budget -= gList.length;
-    if (slice) ctx.fillText(slice, 0, startY + idx * lineH, node.w - 130);
+  wrapped.forEach((line, idx) => {
+    drawWordUnitKineticLine(rc, style, {
+      text: line.text,
+      heroWord,
+      x: 0,
+      y: startY + idx * lineH,
+      maxWidth: maxBodyW,
+      baseFontSize: bodySize,
+      align: "center",
+      heroScale: 1.34,
+      lineUnits: line.units,
+    });
   });
 
   if (node.translation) {
@@ -1296,8 +1444,8 @@ function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtS
       style,
       node.translation,
       0,
-      hh - 36,
-      node.w - 140,
+      hh - 44,
+      node.w - 150,
       "center",
       node.index
     );
@@ -1314,6 +1462,7 @@ function renderLoneTrailTelemetry(rc: ArkPrototypeRenderContext, style: ArkArtSt
   const hh = node.h * 0.5;
   const splitX = -hw + node.w * 0.38;
   const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
+  const { fontWeightPrimary, letterSpacingEm } = resolveStyleTypographyParams(style);
 
   drawChamferRect(ctx, -hw, -hh, node.w, node.h, {
     chamfers: [20, 20, 20, 20],
@@ -1383,13 +1532,16 @@ function renderLoneTrailTelemetry(rc: ArkPrototypeRenderContext, style: ArkArtSt
   ctx.textBaseline = "top";
   ctx.fillText(`${style.codePrefix} // TELEMETRY · ${node.codeTag}`, rightX, -hh + 24);
 
-  const lyricSize = ARK_TYPE_SCALE.T2 * 0.84;
+  const oscY = hh - 126;
+  const maxTextBottom = oscY - 18;
+  const lyricTop = -hh + 74;
+  const lyricSize = ARK_TYPE_SCALE.T2 * 0.8;
   const lyricFont = buildArkFont(
     isCjkDominant(node.text) ? style.fontPrimaryCjk : style.fontPrimaryLatin,
     lyricSize,
-    700
+    fontWeightPrimary
   );
-  const lineH = ARK_TYPE_SCALE.T2 * 0.98;
+  const lineH = ARK_TYPE_SCALE.T2 * 0.96;
   const hero = getHeroWord(node);
   const wrapped = wrapArkLinesWithUnits(
     ctx,
@@ -1400,36 +1552,44 @@ function renderLoneTrailTelemetry(rc: ArkPrototypeRenderContext, style: ArkArtSt
     rightW,
     2,
     hero,
-    1.25
+    1.22,
+    letterSpacingEm
   );
+  // Clamp vertical stack so headline + translation NEVER collide with oscilloscope
+  const reserveTrans = node.translation ? 28 : 0;
+  const availH = Math.max(lineH, maxTextBottom - lyricTop - reserveTrans);
+  const clampedLineH = Math.min(lineH, availH / Math.max(1, wrapped.length));
+  const headlineStartY = lyricTop + clampedLineH * 0.42;
+
   wrapped.forEach((line, idx) => {
+    const lineY = Math.min(maxTextBottom - reserveTrans - 10, headlineStartY + idx * clampedLineH);
     drawWordUnitKineticLine(rc, style, {
       text: line.text,
       heroWord: hero,
       x: rightX,
-      y: -hh + 82 + idx * lineH,
+      y: lineY,
       maxWidth: rightW,
       baseFontSize: lyricSize,
       align: "left",
-      heroScale: 1.25,
+      heroScale: 1.22,
       lineUnits: line.units,
     });
   });
 
   if (node.translation) {
+    const lastLineY = headlineStartY + Math.max(0, wrapped.length - 1) * clampedLineH;
+    const transY = clamp(lastLineY + clampedLineH * 0.72, lyricTop + 24, maxTextBottom - 8);
     drawStyleNativeBilingualLockup(
       ctx,
       style,
       node.translation,
       rightX,
-      -hh + 90 + wrapped.length * lineH,
+      transY,
       rightW,
       "left",
       node.index
     );
   }
-
-  const oscY = hh - 126;
   const oscH = 88;
   ctx.fillStyle = hexToRgba(palette.bg, 0.55);
   ctx.fillRect(rightX, oscY, rightW, oscH);
