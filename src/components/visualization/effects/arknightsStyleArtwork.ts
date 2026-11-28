@@ -12,11 +12,18 @@ import type { ArkAudioFrame } from "./arknightsAudio";
 import type { ArkCameraState } from "./arknightsCamera";
 import {
   drawAdaptiveBlueprintGrid,
+  drawArchivalStampAndTape,
+  drawChineseCloudScroll,
+  drawConstellationEphemeris,
+  drawDendriticSnowCrystal,
   drawDotMatrix,
+  drawGothicRoseTracery,
   drawOriginiumOctahedron3D,
   drawOriginiumRhombus,
+  drawPrecisionGearTrain,
   drawRegistrationCross,
   drawRulerScale,
+  drawSonarSweepOverlay,
   proj3D,
 } from "./arknightsGraphics";
 import type { ArkSectorWatermark } from "./arknightsPlanner";
@@ -330,6 +337,17 @@ export function drawArchitecturalStyleArtwork(
         ctx.stroke();
       }
 
+      // Synapse packet pulses travelling along neural links
+      const pulseT = (t60 * 0.75) % 1;
+      for (let i = 0; i < neuralNodes.length; i += 2) {
+        const [nx, ny] = neuralNodes[i]!;
+        const [mx, my] = neuralNodes[(i + 1) % neuralNodes.length]!;
+        const px = nx + (mx - nx) * pulseT;
+        const py = ny + (my - ny) * pulseT;
+        ctx.fillStyle = style.accent;
+        ctx.fillRect(px - 2, py - 2, 4, 4);
+      }
+
       // Vernier caliper scale along bottom edge
       const calX = x + 18;
       const calY = y + h - 28;
@@ -371,67 +389,21 @@ export function drawArchitecturalStyleArtwork(
     }
 
     case "orbital-rings": {
-      // RL-02: Precision Apollo armillary sphere with 5°/15° ticks + L1/L2 Lagrange markers + hyperbolic orbit
-      ctx.strokeStyle = hexToRgba(style.muted, 0.22);
-      ctx.lineWidth = 0.8;
-      ctx.beginPath();
-      ctx.moveTo(x + 12, cy);
-      ctx.lineTo(x + w - 12, cy);
-      ctx.moveTo(cx, y + 12);
-      ctx.lineTo(cx, y + h - 12);
-      ctx.stroke();
+      // RL-02: Full orbital ephemeris + Hohmann transfer arcs + lunar phase strip + star catalog
+      drawConstellationEphemeris(
+        ctx,
+        cx,
+        cy,
+        r * 1.06,
+        style.ink,
+        style.accent,
+        style.accent2,
+        t60,
+        0.92
+      );
 
-      // Graduated outer armillary bezel with 5° minor & 15° major ticks
-      const bezelR = r * 1.08;
-      ctx.strokeStyle = hexToRgba(style.accent, 0.55);
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.arc(cx, cy, bezelR, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.strokeStyle = hexToRgba(style.ink, 0.52);
-      ctx.beginPath();
-      for (let deg = 0; deg < 360; deg += 5) {
-        const rad = (deg * Math.PI) / 180 + t60 * 0.04;
-        const isMajor = deg % 15 === 0;
-        const inner = bezelR - (isMajor ? 9 : 4);
-        ctx.moveTo(cx + Math.cos(rad) * inner, cy + Math.sin(rad) * inner);
-        ctx.lineTo(cx + Math.cos(rad) * bezelR, cy + Math.sin(rad) * bezelR);
-      }
-      ctx.stroke();
-
-      // Tilted inner gimbal ellipses
-      for (let i = 0; i < 3; i += 1) {
-        ctx.strokeStyle = hexToRgba(i === 1 ? style.accent2 : style.accent, 0.62);
-        ctx.lineWidth = 1.25;
-        ctx.beginPath();
-        ctx.ellipse(
-          cx,
-          cy,
-          r * (0.48 + i * 0.21),
-          r * (0.2 + i * 0.12),
-          t60 * (i % 2 === 0 ? 0.18 : -0.14) + i * 0.58,
-          0,
-          Math.PI * 2
-        );
-        ctx.stroke();
-      }
-
-      // Hyperbolic escape trajectory arc sweeping past periapsis
-      ctx.strokeStyle = hexToRgba(style.accent2, 0.82);
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      for (let s = -16; s <= 16; s += 1) {
-        const u = s * 0.095;
-        const hx = cx - r * 0.35 + Math.cosh(u) * r * 0.52;
-        const hy = cy + Math.sinh(u) * r * 0.48;
-        if (s === -16) ctx.moveTo(hx, hy);
-        else ctx.lineTo(hx, hy);
-      }
-      ctx.stroke();
-
-      // L1 & L2 Lagrange markers along orbital axis
-      const l1x = cx - r * 0.72;
+      // Hohmann transfer dashed arc + L1/L2 Lagrange markers
+      const l1x = cx - r * 0.76;
       const l2x = cx + r * 0.86;
       drawRegistrationCross(ctx, l1x, cy, 8, 2.5, style.accent, 1.2);
       drawRegistrationCross(ctx, l2x, cy, 8, 2.5, style.accent2, 1.2);
@@ -442,19 +414,36 @@ export function drawArchitecturalStyleArtwork(
       ctx.fillText("L1", l1x, cy - 10);
       ctx.fillText("L2", l2x, cy - 10);
 
-      // Orbiting probe dot along hyperbolic transfer
-      const probeU = ((t60 * 0.55 + seed * 0.2) % 2.4) - 1.2;
-      const px = cx - r * 0.35 + Math.cosh(probeU) * r * 0.52;
-      const py = cy + Math.sinh(probeU) * r * 0.48;
-      ctx.fillStyle = style.accent2;
-      ctx.beginPath();
-      ctx.arc(px, py, 4 + audio.beatPulse * 1.8, 0, Math.PI * 2);
-      ctx.fill();
+      // Lunar phase strip along bottom margin
+      const phaseY = y + h - 18;
+      for (let m = 0; m < 5; m += 1) {
+        const mx = cx - 44 + m * 22;
+        ctx.strokeStyle = hexToRgba(style.ink, 0.56);
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.arc(mx, phaseY, 5.5, 0, Math.PI * 2);
+        ctx.stroke();
+        if (m === 2) {
+          ctx.fillStyle = style.accent;
+          ctx.fill();
+        } else if (m === 1 || m === 3) {
+          ctx.fillStyle = hexToRgba(style.ink, 0.65);
+          ctx.beginPath();
+          ctx.arc(
+            mx,
+            phaseY,
+            5.5,
+            m === 1 ? Math.PI * 0.5 : -Math.PI * 0.5,
+            m === 1 ? Math.PI * 1.5 : Math.PI * 0.5
+          );
+          ctx.fill();
+        }
+      }
       break;
     }
 
     case "redacted-archive": {
-      // BBL-03: Layered archival dossier card with corner tape/staple + distressed broken double-circle stamp
+      // BBL-03: Multi-layer deckle archival dossier collage + postmark stamp & tape + botanical engraving + photo corners
       const cardX = x + 18;
       const cardY = y + 18;
       const cardW = Math.max(80, w - 36);
@@ -474,28 +463,36 @@ export function drawArchitecturalStyleArtwork(
       // Top cotton folio card
       ctx.fillStyle = hexToRgba(style.bg, 0.96);
       ctx.fillRect(cardX, cardY, cardW, cardH);
-      ctx.strokeStyle = hexToRgba(style.ink, 0.38);
-      ctx.lineWidth = 1.1;
+      ctx.strokeStyle = hexToRgba(style.ink, 0.36);
+      ctx.lineWidth = 1.0;
       ctx.strokeRect(cardX, cardY, cardW, cardH);
 
-      // Corner masking tape (top-right) & twin metallic staple (top-left)
-      ctx.save();
-      ctx.translate(cardX + cardW - 14, cardY + 8);
-      ctx.rotate(0.58);
-      ctx.fillStyle = hexToRgba(style.danger, 0.34);
-      ctx.fillRect(-20, -6, 40, 12);
-      ctx.restore();
-      ctx.strokeStyle = hexToRgba(style.ink, 0.65);
-      ctx.lineWidth = 1.8;
+      // Subtle botanical/architectural line-engraving motif on left margin
+      ctx.strokeStyle = hexToRgba(style.muted, 0.34);
+      ctx.lineWidth = 0.85;
       ctx.beginPath();
-      ctx.moveTo(cardX + 12, cardY + 14);
-      ctx.lineTo(cardX + 28, cardY + 10);
+      ctx.moveTo(cardX + cardW * 0.72, cardY + cardH - 18);
+      ctx.quadraticCurveTo(cardX + cardW * 0.64, cy, cardX + cardW * 0.76, cardY + 26);
       ctx.stroke();
+      for (let lf = 0; lf < 4; lf += 1) {
+        const ly = cardY + 42 + lf * 24;
+        ctx.beginPath();
+        ctx.ellipse(
+          cardX + cardW * 0.7 + (lf % 2 === 0 ? -9 : 9),
+          ly,
+          8,
+          3.2,
+          lf % 2 === 0 ? -0.45 : 0.45,
+          0,
+          Math.PI * 2
+        );
+        ctx.stroke();
+      }
 
       // Ruled lines & black/crimson redaction bars
       for (let row = 0; row < 6; row += 1) {
-        const rw = cardW * (0.28 + hash2D(seed + row * 11, 17) * 0.48);
-        const ry = cardY + 26 + row * ((cardH - 52) / 6);
+        const rw = cardW * (0.26 + hash2D(seed + row * 11, 17) * 0.44);
+        const ry = cardY + 24 + row * ((cardH - 48) / 6);
         ctx.strokeStyle = hexToRgba(style.muted, 0.24);
         ctx.lineWidth = 0.7;
         ctx.beginPath();
@@ -503,41 +500,27 @@ export function drawArchitecturalStyleArtwork(
         ctx.lineTo(cardX + cardW - 14, ry + 11);
         ctx.stroke();
         ctx.fillStyle = row === 2 || row === 4 ? style.accent : hexToRgba(style.ink, 0.84);
-        ctx.fillRect(cardX + 16, ry, rw, row === 2 ? 10 : 6.5);
+        ctx.fillRect(cardX + 16, ry, rw, row === 2 ? 9.5 : 6.5);
       }
 
-      // Distressed broken double-circle crimson stamp
-      const stampR = Math.min(34, Math.min(w, h) * 0.16);
-      ctx.save();
-      ctx.translate(cardX + cardW - stampR - 18, cardY + cardH - stampR - 14);
-      ctx.rotate(-0.24);
-      ctx.strokeStyle = hexToRgba(style.accent, 0.82);
-      ctx.lineWidth = 1.8;
-      const arcGaps = [
-        [0.15, 1.35],
-        [1.55, 2.85],
-        [3.12, 4.45],
-        [4.75, 6.05],
-      ] as const;
-      for (const [a0, a1] of arcGaps) {
-        ctx.beginPath();
-        ctx.arc(0, 0, stampR, a0, a1);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(0, 0, stampR * 0.74, a0 + 0.12, a1 - 0.1);
-        ctx.stroke();
-      }
-      ctx.fillStyle = hexToRgba(style.accent, 0.86);
-      ctx.font = buildArkFont("MONO_DATA", 8, 700);
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("ARCHIVED", 0, 0);
-      ctx.restore();
+      // Photo-mount corners, 45° masking tape, cancellation waves & broken double-circle postmark
+      drawArchivalStampAndTape(
+        ctx,
+        cardX,
+        cardY,
+        cardW,
+        cardH,
+        style.accent,
+        style.ink,
+        "KAZDEL",
+        seed,
+        0.92
+      );
       break;
     }
 
     case "holo-grid": {
-      // EF-04: 3D Talos-II relay truss with internal cross-bracing & dimension arrows (1480.0mm)
+      // EF-04: Isometric 3D Talos-II CAD truss + vernier dimension scales + hazard marquee
       ctx.strokeStyle = hexToRgba(style.accent2, 0.28);
       ctx.lineWidth = 0.9;
       ctx.beginPath();
@@ -547,7 +530,6 @@ export function drawArchitecturalStyleArtwork(
       }
       ctx.stroke();
 
-      // 4-level tapered 3D truss (16 vertices: 4 corners x 4 tiers)
       const tiers = [-1.05, -0.35, 0.35, 1.05] as const;
       const radii = [0.34, 0.46, 0.58, 0.74] as const;
       const yaw = t60 * 0.32 + (seed % 5);
@@ -566,7 +548,6 @@ export function drawArchitecturalStyleArtwork(
         });
       });
 
-      // Horizontal collars + vertical chords
       ctx.strokeStyle = style.accent;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -587,7 +568,6 @@ export function drawArchitecturalStyleArtwork(
       }
       ctx.stroke();
 
-      // Internal diagonal X cross-bracing across each truss bay
       ctx.strokeStyle = hexToRgba(style.accent2, 0.76);
       ctx.lineWidth = 1.0;
       ctx.beginPath();
@@ -604,9 +584,21 @@ export function drawArchitecturalStyleArtwork(
       }
       ctx.stroke();
 
-      // Industrial volt header rail + CAD dimension arrows ("1480.0mm")
+      // Hazard marquee ticks along top edge + volt rail + CAD dimension arrows ("1480.0mm")
       ctx.fillStyle = style.accent;
       ctx.fillRect(x, y, 8, h);
+      const hShift = (((t60 * 32) % 18) + 18) % 18;
+      ctx.fillStyle = hexToRgba(style.accent, 0.55);
+      for (let hx = x + 12 - hShift; hx < x + w - 12; hx += 18) {
+        ctx.beginPath();
+        ctx.moveTo(hx, y + 8);
+        ctx.lineTo(hx + 7, y + 8);
+        ctx.lineTo(hx + 11, y);
+        ctx.lineTo(hx + 4, y);
+        ctx.closePath();
+        ctx.fill();
+      }
+
       const dimX = x + w - 24;
       const dimTop = y + 24;
       const dimBot = y + h - 24;
@@ -619,7 +611,6 @@ export function drawArchitecturalStyleArtwork(
       ctx.lineTo(dimX + 4, dimBot);
       ctx.moveTo(dimX, dimTop);
       ctx.lineTo(dimX, dimBot);
-      // Arrowheads
       ctx.moveTo(dimX - 3.5, dimTop + 7);
       ctx.lineTo(dimX, dimTop);
       ctx.lineTo(dimX + 3.5, dimTop + 7);
@@ -641,8 +632,7 @@ export function drawArchitecturalStyleArtwork(
     }
 
     case "noir-curtain": {
-      // SRC-04: Layered classical colonnade silhouette + 35mm Kodak 5222 edge perforations/numbers + rain shafts
-      // 45° venetian cinema light shafts
+      // SRC-04: Multi-layer Palladian colonnade + Kodak 5222 sprockets + Art-Deco filigree + rain streaks
       ctx.fillStyle = hexToRgba(style.ink, 0.075);
       for (let i = -4; i <= 6; i += 1) {
         const sx = x + i * 34;
@@ -655,7 +645,6 @@ export function drawArchitecturalStyleArtwork(
         ctx.fill();
       }
 
-      // 35mm Kodak 5222 film sprocket rails on top & bottom
       const railH = 18;
       ctx.fillStyle = hexToRgba(style.bg, 0.92);
       ctx.fillRect(x, y, w, railH);
@@ -673,18 +662,27 @@ export function drawArchitecturalStyleArtwork(
       ctx.fillText("KODAK 5222  //  34A", x + 12, y + railH + 4);
       ctx.fillText("35A", x + w - 34, y + h - railH - 12);
 
-      // Multi-layer classical colonnade arches + fluted columns
+      // Art-Deco stepped corner filigree accents inside cinema frame
       const innerY = y + railH + 14;
       const innerH = Math.max(40, h - railH * 2 - 22);
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.46);
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(x + 10, innerY + 18);
+      ctx.lineTo(x + 10, innerY);
+      ctx.lineTo(x + 28, innerY);
+      ctx.moveTo(x + w - 28, innerY + innerH);
+      ctx.lineTo(x + w - 10, innerY + innerH);
+      ctx.lineTo(x + w - 10, innerY + innerH - 18);
+      ctx.stroke();
+
       const archCount = 3;
       const archW = (w - 36) / archCount;
-      // Background colonnade shadow layer
       ctx.fillStyle = hexToRgba(style.ink, 0.12);
       for (let a = 0; a < archCount; a += 1) {
         const ax = x + 18 + a * archW + archW * 0.5;
         ctx.fillRect(ax - archW * 0.12, innerY + 12, archW * 0.24, innerH - 12);
       }
-      // Foreground colonnade arches
       ctx.strokeStyle = hexToRgba(style.ink, 0.44);
       ctx.lineWidth = 1.4;
       for (let a = 0; a < archCount; a += 1) {
@@ -698,7 +696,6 @@ export function drawArchitecturalStyleArtwork(
         ctx.stroke();
       }
 
-      // Fine rain shafts
       ctx.strokeStyle = hexToRgba(style.ink, 0.32);
       ctx.lineWidth = 0.85;
       ctx.beginPath();
@@ -710,7 +707,6 @@ export function drawArchitecturalStyleArtwork(
       }
       ctx.stroke();
 
-      // Crimson razor slash
       ctx.strokeStyle = style.accent;
       ctx.lineWidth = 2.8;
       ctx.beginPath();
@@ -721,8 +717,7 @@ export function drawArchitecturalStyleArtwork(
     }
 
     case "topo-contours": {
-      // YAN-05: Layered 青绿/ink mountain ridges with mist gap + +1240m contour ticks + ice-crackle lattice + dual seals
-      // Fine Song ice-crackle (冰裂纹) celadon lattice across upper sky
+      // YAN-05: 青绿山水 + 祥云 + 冰裂纹 + 24-solar-term astrolabe + dual cinnabar seals
       ctx.strokeStyle = hexToRgba(style.accent2, 0.2);
       ctx.lineWidth = 0.75;
       ctx.beginPath();
@@ -750,7 +745,28 @@ export function drawArchitecturalStyleArtwork(
       }
       ctx.stroke();
 
-      // Layered 青绿 / pine-ink ridges separated by luminous mist gaps
+      // 24-solar-term circular astrolabe in upper-left sky
+      const astroR = Math.min(w, h) * 0.22;
+      const astroX = x + astroR + 20;
+      const astroY = y + astroR + 18;
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.4);
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.arc(astroX, astroY, astroR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      for (let t = 0; t < 24; t += 1) {
+        const a = (t / 24) * Math.PI * 2 + t60 * 0.04;
+        const inner = astroR - (t % 6 === 0 ? 7 : 3.5);
+        ctx.moveTo(astroX + Math.cos(a) * inner, astroY + Math.sin(a) * inner);
+        ctx.lineTo(astroX + Math.cos(a) * astroR, astroY + Math.sin(a) * astroR);
+      }
+      ctx.stroke();
+
+      // Traditional 祥云 cloud scrolls floating over mountain valley
+      drawChineseCloudScroll(ctx, cx + 10, y + h * 0.3, 0.72, style.accent2, 0.56, false);
+      drawChineseCloudScroll(ctx, x + w * 0.26, y + h * 0.54, 0.54, style.ink, 0.38, true);
+
       for (let layer = 0; layer < 4; layer += 1) {
         const baseY = y + h * (0.38 + layer * 0.13);
         const ridgeColor = layer % 2 === 0 ? style.accent2 : style.ink;
@@ -767,12 +783,10 @@ export function drawArchitecturalStyleArtwork(
         ctx.closePath();
         ctx.fill();
 
-        // Soft cloud mist gap along ridge valley
         ctx.fillStyle = hexToRgba(style.bg, 0.58);
         ctx.fillRect(x, baseY + 12, w, 8);
       }
 
-      // Survey contour ticks & "+1240m" elevation marker
       const contourY = y + h * 0.32;
       ctx.strokeStyle = hexToRgba(style.accent2, 0.52);
       ctx.lineWidth = 1;
@@ -795,11 +809,9 @@ export function drawArchitecturalStyleArtwork(
       ctx.textBaseline = "bottom";
       ctx.fillText("+1240m", x + 16, contourY - 12);
 
-      // Carved dual seals (朱文 + 白文) in upper-right
       const sealSize = 26;
       const sx = x + w - sealSize - 14;
       const sy = y + 14;
-      // Top 朱文 (red-outlined seal)
       ctx.strokeStyle = style.accent;
       ctx.lineWidth = 1.6;
       ctx.strokeRect(sx, sy, sealSize, sealSize);
@@ -808,7 +820,6 @@ export function drawArchitecturalStyleArtwork(
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(style.sealGlyph.slice(0, 1) || "炎", sx + sealSize * 0.5, sy + sealSize * 0.5);
-      // Bottom 白文 (solid cinnabar seal with carved ink glyph)
       const sy2 = sy + sealSize + 6;
       ctx.fillStyle = style.accent;
       ctx.fillRect(sx, sy2, sealSize, sealSize);
@@ -818,65 +829,36 @@ export function drawArchitecturalStyleArtwork(
     }
 
     case "stained-glass-cathedral": {
-      // LTR-06: 12-petal Gothic rose window with outer quatrefoil cusps + radiating stone ribs + gilded filigree corners
-      const spin = t60 * 0.06;
-      const outerR = r * 1.06;
-      const petals = 12;
+      // LTR-06: 12-petal Gothic rose tracery + lancet arches + liturgical music neume ribbons
+      drawGothicRoseTracery(
+        ctx,
+        cx,
+        cy,
+        r * 1.04,
+        style.ink,
+        style.accent,
+        style.accent2,
+        t60,
+        0.94
+      );
 
-      // 12 stained-glass lancet petals
-      for (let i = 0; i < petals; i += 1) {
-        const a0 = (i / petals) * Math.PI * 2 + spin;
-        const a1 = ((i + 1) / petals) * Math.PI * 2 + spin;
-        ctx.fillStyle = hexToRgba(
-          i % 3 === 0 ? style.accent : i % 3 === 1 ? style.accent2 : style.danger,
-          0.26
-        );
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.arc(cx, cy, outerR, a0, a1);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      // Outer ring of 12 Gothic quatrefoil cusps
-      ctx.strokeStyle = hexToRgba(style.ink, 0.58);
-      ctx.lineWidth = 1.25;
-      for (let i = 0; i < petals; i += 1) {
-        const a = ((i + 0.5) / petals) * Math.PI * 2 + spin;
-        const qx = cx + Math.cos(a) * (outerR * 0.84);
-        const qy = cy + Math.sin(a) * (outerR * 0.84);
-        ctx.beginPath();
-        ctx.arc(qx, qy, outerR * 0.14, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      // Radiating stone ribs (12 primary + 24 secondary)
-      ctx.strokeStyle = hexToRgba(style.ink, 0.48);
-      ctx.lineWidth = 1.1;
+      // Liturgical 4-line music neume staff ribbon along lower edge
+      const staffY = y + h - 32;
+      ctx.strokeStyle = hexToRgba(style.accent, 0.45);
+      ctx.lineWidth = 0.75;
       ctx.beginPath();
-      for (let i = 0; i < 24; i += 1) {
-        const a = (i / 24) * Math.PI * 2 + spin;
-        const startR = i % 2 === 0 ? 0 : outerR * 0.48;
-        ctx.moveTo(cx + Math.cos(a) * startR, cy + Math.sin(a) * startR);
-        ctx.lineTo(cx + Math.cos(a) * outerR, cy + Math.sin(a) * outerR);
+      for (let ln = 0; ln < 4; ln += 1) {
+        ctx.moveTo(x + 18, staffY + ln * 5);
+        ctx.lineTo(x + w - 18, staffY + ln * 5);
       }
       ctx.stroke();
+      ctx.fillStyle = hexToRgba(style.ink, 0.65);
+      for (let n = 0; n < 7; n += 1) {
+        const nx = x + 30 + n * ((w - 60) / 6);
+        const ny = staffY + Math.floor(hash2D(seed + n * 13, 31) * 4) * 5;
+        ctx.fillRect(nx - 2.5, ny - 2, 5, 4);
+      }
 
-      // Concentric rose rings & central gilded boss
-      ctx.strokeStyle = style.accent;
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(cx, cy, outerR * 0.52, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = style.accent;
-      ctx.beginPath();
-      ctx.arc(cx, cy, outerR * 0.11, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Gilded filigree corners (arcs + 4-point corner stars)
       const cornerOffsets = [
         [x + 14, y + 14, 1, 1],
         [x + w - 14, y + 14, -1, 1],
@@ -896,8 +878,7 @@ export function drawArchitecturalStyleArtwork(
     }
 
     case "abyssal-sonar": {
-      // AEG-07: Deep trench multi-tier isobaths (-3800m / -4200m) + nautical compass rose + riveted porthole sheen
-      // Multi-tier bathymetric trench isobaths
+      // AEG-07: Rotating bathymetric sonar sweep + abyssal trench isobaths + brass compass rose + riveted porthole
       for (let tier = 0; tier < 4; tier += 1) {
         const baseY = y + h * (0.52 + tier * 0.11);
         ctx.strokeStyle =
@@ -922,24 +903,9 @@ export function drawArchitecturalStyleArtwork(
       ctx.fillText("-3800m", x + 14, y + h * 0.62);
       ctx.fillText("-4200m", x + 14, y + h * 0.84);
 
-      // Sonar rings & sweep wedge
       const portR = r * 0.96;
-      ctx.strokeStyle = hexToRgba(style.accent, 0.28);
-      ctx.lineWidth = 0.9;
-      for (let k = 1; k <= 3; k += 1) {
-        ctx.beginPath();
-        ctx.arc(cx, cy, portR * (k / 3), 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      const pingAng = t60 * 0.85 + (seed % 5);
-      ctx.fillStyle = hexToRgba(style.accent, 0.16);
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.arc(cx, cy, portR * 0.98, pingAng, pingAng + 0.65);
-      ctx.closePath();
-      ctx.fill();
+      drawSonarSweepOverlay(ctx, cx, cy, portR * 0.98, style.accent, style.ink, t60, 0.88);
 
-      // Nautical 8-point compass rose in upper-right
       const compX = x + w - 34;
       const compY = y + 34;
       const compR = 16;
@@ -961,7 +927,6 @@ export function drawArchitecturalStyleArtwork(
       ctx.closePath();
       ctx.fill();
 
-      // Riveted bathyscaphe porthole ring + diagonal glass sheen
       ctx.strokeStyle = hexToRgba(style.accent2, 0.68);
       ctx.lineWidth = 2.4;
       ctx.beginPath();
@@ -980,7 +945,6 @@ export function drawArchitecturalStyleArtwork(
         );
         ctx.fill();
       }
-      // Diagonal specular porthole sheen
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy, portR - 2, 0, Math.PI * 2);
@@ -998,14 +962,13 @@ export function drawArchitecturalStyleArtwork(
     }
 
     case "glacier-peaks": {
-      // KJR-08: Kjerag layered alpine glacier woodcut peaks + crimson prayer banner + sun halo (isLight safe)
+      // KJR-08: Woodcut alpine ridges + dendritic 6-fold snowflakes + swaying prayer flags (light-safe)
       ctx.strokeStyle = hexToRgba(style.accent, 0.42);
       ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.arc(cx, y + h * 0.28, r * 0.56, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Woodcut mountain peaks (3 sharp faceted layers)
       for (let layer = 0; layer < 3; layer += 1) {
         const baseY = y + h * (0.48 + layer * 0.14);
         ctx.fillStyle = hexToRgba(
@@ -1026,83 +989,60 @@ export function drawArchitecturalStyleArtwork(
         ctx.fill();
       }
 
-      // Crimson Kjerag prayer cord & banner pennants
+      const sway = Math.sin(t60 * 1.4) * 5;
       ctx.strokeStyle = hexToRgba(style.accent2, 0.72);
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(x + 12, y + h * 0.22);
-      ctx.quadraticCurveTo(cx, y + h * 0.34, x + w - 12, y + h * 0.18);
+      ctx.quadraticCurveTo(cx, y + h * 0.34 + sway, x + w - 12, y + h * 0.18);
       ctx.stroke();
       for (let f = 1; f <= 6; f += 1) {
         const t = f / 7;
         const fx = x + 12 + t * (w - 24);
         const fy =
           (1 - t) * (1 - t) * (y + h * 0.22) +
-          2 * (1 - t) * t * (y + h * 0.34) +
+          2 * (1 - t) * t * (y + h * 0.34 + sway) +
           t * t * (y + h * 0.18);
         ctx.fillStyle = f % 2 === 0 ? style.accent2 : style.accent;
         ctx.fillRect(fx - 3, fy, 6, 9);
       }
 
-      // Crisp woodcut snow crystal flakes
-      for (let i = 0; i < 8; i += 1) {
-        const sx = x + 18 + hash2D(seed + i * 23, 71) * (w - 36);
-        const sy = y + 18 + hash2D(seed + i * 41, 13) * (h * 0.55);
-        drawFactionEmblem(ctx, sx, sy, 5, style);
-      }
+      // Authentic dendritic 6-fold Karlan snow crystals
+      drawDendriticSnowCrystal(ctx, cx, y + h * 0.28, r * 0.44, style.accent, t60 * 0.12, 0.78);
+      drawDendriticSnowCrystal(ctx, x + 36, y + 36, 14, style.ink, -t60 * 0.18, 0.55);
+      drawDendriticSnowCrystal(ctx, x + w - 34, y + 42, 12, style.accent2, t60 * 0.2, 0.55);
       break;
     }
 
     case "clockwork-cathedral": {
-      // VIC-09: Victoria brass interlocking escapement gears + Roman dial ticks + crimson velvet drape
-      const spin = t60 * 0.16;
-      const drawGear = (
-        gx: number,
-        gy: number,
-        gr: number,
-        teeth: number,
-        angle: number,
-        col: string
-      ) => {
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.arc(gx, gy, gr * 0.76, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(gx, gy, gr * 0.34, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.beginPath();
-        for (let i = 0; i < teeth; i += 1) {
-          const a = (i / teeth) * Math.PI * 2 + angle;
-          ctx.moveTo(gx + Math.cos(a) * gr * 0.76, gy + Math.sin(a) * gr * 0.76);
-          ctx.lineTo(gx + Math.cos(a) * gr, gy + Math.sin(a) * gr);
-        }
-        ctx.stroke();
-      };
-      drawGear(cx - r * 0.22, cy, r * 0.92, 16, spin, hexToRgba(style.accent, 0.75));
-      drawGear(
-        cx + r * 0.58,
-        cy - r * 0.36,
-        r * 0.48,
-        12,
-        -spin * 1.4,
-        hexToRgba(style.accent, 0.56)
-      );
-      drawGear(
-        cx + r * 0.52,
-        cy + r * 0.48,
-        r * 0.38,
-        10,
-        spin * 1.7,
-        hexToRgba(style.accent2, 0.65)
+      // VIC-09: Meshed counter-rotating brass gear train + velvet proscenium + guilloché rosette
+      drawPrecisionGearTrain(
+        ctx,
+        cx - r * 0.18,
+        cy + r * 0.06,
+        r * 0.68,
+        style.accent,
+        style.accent2,
+        t60,
+        0.9
       );
 
-      // Royal velvet diagonal curtain drape
-      ctx.fillStyle = hexToRgba(style.accent2, 0.16);
+      // Guilloché spirograph rosette accent in upper-right
+      const gx = x + w - 42;
+      const gy = y + 42;
+      ctx.strokeStyle = hexToRgba(style.accent, 0.36);
+      ctx.lineWidth = 0.85;
+      for (let k = 0; k < 6; k += 1) {
+        ctx.beginPath();
+        ctx.ellipse(gx, gy, 18, 8, (k / 6) * Math.PI + t60 * 0.08, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Royal velvet proscenium curtain drape
+      ctx.fillStyle = hexToRgba(style.accent2, 0.18);
       ctx.beginPath();
       ctx.moveTo(x, y);
-      ctx.lineTo(x + w * 0.38, y);
+      ctx.lineTo(x + w * 0.4, y);
       ctx.quadraticCurveTo(x + w * 0.18, cy, x, y + h * 0.85);
       ctx.closePath();
       ctx.fill();
@@ -1110,12 +1050,12 @@ export function drawArchitecturalStyleArtwork(
     }
 
     case "boreal-aurora": {
-      // SAM-10: Sami sweeping multi-band aurora ribbons + Nordic pine silhouette + rune monolith
+      // SAM-10: Striated aurora silk curtains + Elder rune compass + boreal pine silhouette
       for (let band = 0; band < 3; band += 1) {
-        const baseY = y + h * (0.24 + band * 0.11);
+        const baseY = y + h * (0.22 + band * 0.11);
         ctx.strokeStyle = hexToRgba(
           band % 2 === 0 ? style.accent : style.accent2,
-          0.58 - band * 0.12
+          0.6 - band * 0.12
         );
         ctx.lineWidth = 4 - band * 0.8;
         ctx.beginPath();
@@ -1129,8 +1069,21 @@ export function drawArchitecturalStyleArtwork(
         }
         ctx.stroke();
       }
-      // Carved Nordic pine silhouette horizon
-      ctx.fillStyle = hexToRgba(style.ink, 0.22);
+      // Elder rune compass ring
+      ctx.strokeStyle = hexToRgba(style.accent, 0.46);
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(cx, cy + r * 0.08, r * 0.68, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      for (let k = 0; k < 8; k += 1) {
+        const a = (k / 8) * Math.PI * 2 + t60 * 0.06;
+        ctx.moveTo(cx + Math.cos(a) * r * 0.56, cy + r * 0.08 + Math.sin(a) * r * 0.56);
+        ctx.lineTo(cx + Math.cos(a) * r * 0.76, cy + r * 0.08 + Math.sin(a) * r * 0.76);
+      }
+      ctx.stroke();
+
+      ctx.fillStyle = hexToRgba(style.ink, 0.24);
       for (let p = 0; p < 9; p += 1) {
         const px = x + 16 + (p / 8) * (w - 32);
         const ph = 24 + hash2D(seed + p * 19, 37) * 32;
@@ -1141,12 +1094,12 @@ export function drawArchitecturalStyleArtwork(
         ctx.closePath();
         ctx.fill();
       }
-      drawFactionEmblem(ctx, cx, cy + r * 0.08, r * 0.55, style);
+      drawFactionEmblem(ctx, cx, cy + r * 0.08, r * 0.52, style);
       break;
     }
 
     case "arena-beams": {
-      // KZM-11: Kazimierz intersecting stadium searchlights + knight chevrons + broadcast target
+      // KZM-11: Intersecting stadium light cones + heraldic knight crest + kinetic speed-lines
       const beamAlpha = 0.14 + audio.beatPulse * 0.08;
       ctx.fillStyle = hexToRgba(style.accent, beamAlpha);
       ctx.beginPath();
@@ -1164,7 +1117,19 @@ export function drawArchitecturalStyleArtwork(
       ctx.closePath();
       ctx.fill();
 
-      // Stacked neon knight chevron crest
+      // Kinetic diagonal speed-lines
+      ctx.strokeStyle = hexToRgba(style.ink, 0.24);
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      for (let s = 0; s < 6; s += 1) {
+        const sy = y + 20 + s * ((h - 40) / 5);
+        ctx.moveTo(x + 12, sy);
+        ctx.lineTo(x + 42 + (s % 2) * 22, sy);
+        ctx.moveTo(x + w - 42 - (s % 2) * 22, sy);
+        ctx.lineTo(x + w - 12, sy);
+      }
+      ctx.stroke();
+
       for (let k = 0; k < 3; k += 1) {
         const oy = cy - 18 + k * 22;
         ctx.strokeStyle = k === 1 ? style.accent2 : style.accent;
@@ -2134,30 +2099,51 @@ export function renderStyleMidPlane(
       continue;
     }
 
+    // Push Babel / paper watermarks strictly outside the central lyric zone (>= 180u) & keep subtle alpha <= 0.06
+    let drawX = wm.x;
+    let drawY = wm.y;
+    if (frameKind === "babel-folio") {
+      const dy = drawY - cam.y;
+      if (Math.abs(dy) < 220) {
+        drawY = cam.y + (dy >= 0 ? 240 : -380);
+      }
+      const dx = drawX - cam.x;
+      if (Math.abs(dx) < 200) {
+        drawX = cam.x + (dx >= 0 ? 220 : -620);
+      }
+    }
+
     if (frameKind === "yan-cartography") {
       // Giant Ma Shan Zheng brushstroke character watermark (`禾/岁/荒/霖...`)
       const glyph = YAN_POETIC_GLYPHS[i % YAN_POETIC_GLYPHS.length]!;
       ctx.font = buildArkFont("CJK_BRUSH", 300, 400);
       ctx.fillStyle = hexToRgba(style.ink, 0.055);
-      ctx.fillText(glyph, wm.x, wm.y - 30);
+      ctx.fillText(glyph, drawX, drawY - 30);
       ctx.font = buildArkFont("CJK_ELEGANT", 24, 400);
       ctx.fillStyle = hexToRgba(style.accent2, 0.22);
-      ctx.fillText(`卷 · ${wm.subtext}`, wm.x + 12, wm.y + 255);
+      ctx.fillText(`卷 · ${wm.subtext}`, drawX + 12, drawY + 255);
     } else if (frameKind === "siracusa-noir") {
       ctx.font = buildArkFont("LATIN_EDITORIAL", ARK_TYPE_SCALE.T0, 700, true);
       ctx.fillStyle = hexToRgba(style.ink, 0.042);
-      ctx.fillText(`ATTO ${i + 1} · ${wm.text}`, wm.x, wm.y);
+      ctx.fillText(`ATTO ${i + 1} · ${wm.text}`, drawX, drawY);
     } else if (frameKind === "laterano-liturgical" || frameKind === "victoria-brass") {
       ctx.font = buildArkFont(style.fontPrimaryLatin, ARK_TYPE_SCALE.T0, 600, false);
-      ctx.fillStyle = hexToRgba(style.accent, style.isLight ? 0.08 : 0.055);
-      ctx.fillText(wm.text, wm.x, wm.y);
+      ctx.fillStyle = hexToRgba(style.accent, style.isLight ? 0.065 : 0.055);
+      ctx.fillText(wm.text, drawX, drawY);
+    } else if (frameKind === "babel-folio") {
+      ctx.font = buildArkFont(style.fontPrimaryLatin, ARK_TYPE_SCALE.T0 * 0.88, 700, false);
+      ctx.fillStyle = hexToRgba(style.ink, 0.045);
+      ctx.fillText(wm.text, drawX, drawY);
+      ctx.fillStyle = hexToRgba(style.muted, 0.08);
+      ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T4, 600);
+      ctx.fillText(wm.subtext, drawX + 8, drawY + ARK_TYPE_SCALE.T0 * 0.84);
     } else {
       ctx.font = buildArkFont(style.fontPrimaryLatin, ARK_TYPE_SCALE.T0, 800, style.fontItalicHero);
       ctx.fillStyle = hexToRgba(style.ink, style.isLight ? 0.055 : 0.04);
-      ctx.fillText(wm.text, wm.x, wm.y);
-      ctx.fillStyle = hexToRgba(style.muted, style.isLight ? 0.2 : 0.14);
+      ctx.fillText(wm.text, drawX, drawY);
+      ctx.fillStyle = hexToRgba(style.muted, style.isLight ? 0.16 : 0.14);
       ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T4, 600);
-      ctx.fillText(wm.subtext, wm.x + 8, wm.y + ARK_TYPE_SCALE.T0 * 0.94);
+      ctx.fillText(wm.subtext, drawX + 8, drawY + ARK_TYPE_SCALE.T0 * 0.94);
     }
   }
 

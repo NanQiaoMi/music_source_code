@@ -321,20 +321,28 @@ export const ARK_THEME_NAMES: readonly string[] = ARK_PALETTES.map((p) => p.name
 export const ARK_STYLE_MODE_NAMES: readonly string[] = ["官方多幕导演 (AUTO)", ...ARK_THEME_NAMES];
 
 export const ARK_FONTS = {
-  CJK_SERIF: '"Noto Serif SC", "Source Han Serif SC", "Songti SC", "STZhongsong", "STSong", serif',
+  CJK_SERIF:
+    '"Noto Serif SC", "Source Han Serif SC", "FZShuSong-Z01", "STZhongsong", "Songti SC", "STSong", serif',
   CJK_SANS:
-    '"Noto Sans SC", "Source Han Sans SC", "PingFang SC", "DengXian", "Microsoft YaHei", sans-serif',
-  CJK_ELEGANT: '"ZCOOL XiaoWei", "Noto Serif SC", "STZhongsong", serif',
-  CJK_TECH: '"ZCOOL QingKe HuangYou", "Noto Sans SC", "DengXian", "Microsoft YaHei", sans-serif',
-  CJK_BRUSH: '"Ma Shan Zheng", "Liu Jian Mao Cao", "Noto Serif SC", "KaiTi", serif',
-  CJK_CURSIVE: '"Long Cang", "Liu Jian Mao Cao", "Ma Shan Zheng", "KaiTi", serif',
+    '"Noto Sans SC", "Source Han Sans SC", "HarmonyOS Sans SC", "MiSans", "Alibaba PuHuiTi 3.0", "PingFang SC", "DengXian", "Microsoft YaHei", sans-serif',
+  CJK_ELEGANT:
+    '"ZCOOL XiaoWei", "Noto Serif SC", "Source Han Serif SC", "FZShuSong-Z01", "STZhongsong", "Songti SC", serif',
+  CJK_TECH:
+    '"ZCOOL QingKe HuangYou", "Noto Sans SC", "HarmonyOS Sans SC", "MiSans", "Alibaba PuHuiTi 3.0", "DengXian", "Microsoft YaHei", sans-serif',
+  CJK_BRUSH:
+    '"Ma Shan Zheng", "Liu Jian Mao Cao", "Noto Serif SC", "STKaiti", "Kaiti SC", "KaiTi", serif',
+  CJK_CURSIVE:
+    '"Long Cang", "Liu Jian Mao Cao", "Ma Shan Zheng", "STKaiti", "Kaiti SC", "KaiTi", serif',
   LATIN_EDITORIAL:
-    '"Playfair Display", "Cormorant Garamond", "Bodoni Moda", "Noto Serif", "Baskerville Old Face", Georgia, serif',
-  LATIN_MONUMENTAL: '"Cinzel", "Bodoni Moda", "Playfair Display", "Noto Serif", Georgia, serif',
+    '"Playfair Display", "Cormorant Garamond", "Bodoni Moda", "Noto Serif", "Didot", "Bodoni MT", "Baskerville", "Baskerville Old Face", "Palatino Linotype", Georgia, serif',
+  LATIN_MONUMENTAL:
+    '"Cinzel", "Bodoni Moda", "Playfair Display", "Noto Serif", "Didot", "Baskerville", "Palatino Linotype", Georgia, serif',
   LATIN_COND:
-    '"Oswald", "Barlow Condensed", "DIN Condensed", "Bahnschrift", "Arial Narrow", sans-serif',
-  LATIN_WIDE: '"Space Grotesk", "Syne", "Montserrat", "Bahnschrift", sans-serif',
-  LATIN_TECH: '"Rajdhani", "Chakra Petch", "Oswald", "Bahnschrift", sans-serif',
+    '"Oswald", "Barlow Condensed", "DIN Alternate", "DIN Condensed", "Bahnschrift", "Arial Narrow", sans-serif',
+  LATIN_WIDE:
+    '"Space Grotesk", "Syne", "Montserrat", "Segoe UI Variable Display", "Bahnschrift", sans-serif',
+  LATIN_TECH:
+    '"Rajdhani", "Chakra Petch", "Oswald", "DIN Alternate", "Bahnschrift", "Segoe UI Variable Display", sans-serif',
   MONO_DATA: '"JetBrains Mono", "Cascadia Mono", "Space Mono", ui-monospace, Consolas, monospace',
 } as const;
 
@@ -996,24 +1004,42 @@ const preloadedFontLoaders = new WeakSet<object>();
 const preloadedTextCharsByLoader = new WeakMap<object, Set<string>>();
 
 const ARK_PRELOAD_FONT_SPECS: readonly { spec: string; sample?: string }[] = [
+  { spec: '500 48px "Playfair Display"' },
+  { spec: '600 48px "Playfair Display"' },
   { spec: '700 48px "Playfair Display"' },
   { spec: 'italic 700 48px "Playfair Display"' },
+  { spec: '300 48px "Cormorant Garamond"' },
+  { spec: 'italic 300 48px "Cormorant Garamond"' },
+  { spec: '600 48px "Cormorant Garamond"' },
   { spec: '700 48px "Cormorant Garamond"' },
+  { spec: '500 48px "Bodoni Moda"' },
   { spec: '700 48px "Bodoni Moda"' },
   { spec: 'italic 700 48px "Bodoni Moda"' },
+  { spec: '600 48px "Cinzel"' },
   { spec: '700 48px "Cinzel"' },
+  { spec: '900 48px "Cinzel"' },
+  { spec: '500 48px "Oswald"' },
+  { spec: '600 48px "Oswald"' },
   { spec: '700 48px "Oswald"' },
+  { spec: '600 48px "Barlow Condensed"' },
   { spec: '700 48px "Barlow Condensed"' },
   { spec: '500 48px "Space Grotesk"' },
+  { spec: '700 48px "Space Grotesk"' },
+  { spec: '700 48px "Syne"' },
   { spec: '800 48px "Syne"' },
+  { spec: '600 48px "Rajdhani"' },
   { spec: '700 48px "Rajdhani"' },
   { spec: '600 48px "Chakra Petch"' },
+  { spec: '700 48px "Chakra Petch"' },
   { spec: '600 18px "JetBrains Mono"' },
   { spec: '600 48px "Noto Serif"' },
+  { spec: '700 48px "Noto Serif"' },
+  { spec: '300 48px "Noto Serif SC"', sample: "源石泰拉罗德大炎圣城卡兹戴尔" },
   { spec: '400 48px "Noto Serif SC"', sample: "源石泰拉罗德大炎圣城卡兹戴尔" },
   { spec: '600 48px "Noto Serif SC"', sample: "源石泰拉罗德大炎圣城卡兹戴尔" },
   { spec: '700 48px "Noto Serif SC"', sample: "源石泰拉罗德大炎圣城卡兹戴尔" },
   { spec: '900 48px "Noto Serif SC"', sample: "源石泰拉罗德大炎圣城卡兹戴尔" },
+  { spec: '300 48px "Noto Sans SC"', sample: "源石泰拉罗德终末地孤星卡西米尔" },
   { spec: '400 48px "Noto Sans SC"', sample: "源石泰拉罗德终末地孤星卡西米尔" },
   { spec: '500 48px "Noto Sans SC"', sample: "源石泰拉罗德终末地孤星卡西米尔" },
   { spec: '700 48px "Noto Sans SC"', sample: "源石泰拉罗德终末地孤星卡西米尔" },

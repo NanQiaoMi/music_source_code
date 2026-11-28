@@ -17,15 +17,22 @@
 import type { ArkAudioFrame } from "./arknightsAudio";
 import type { ArkCameraState } from "./arknightsCamera";
 import {
+  drawArchivalStampAndTape,
   drawChamferRect,
+  drawChineseCloudScroll,
+  drawConstellationEphemeris,
   drawCornerBrackets,
   drawDataMatrix2D,
+  drawDendriticSnowCrystal,
   drawDiagonalHatchBand,
+  drawGothicRoseTracery,
   drawLiveStatusBeacon,
   drawMicroEqualizer,
   drawOriginiumRhombus,
+  drawPrecisionGearTrain,
   drawRegistrationCross,
   drawScrollingTickerBand,
+  drawSonarSweepOverlay,
   drawTraditionalPatternBand,
 } from "./arknightsGraphics";
 import type { ArkWorldPlan } from "./arknightsPlanner";
@@ -1260,6 +1267,264 @@ function drawStyledActSlate(
 }
 
 // ---------------------------------------------------------------------------
+// V10 Intricate Corner-Crafted Outer Frame Micro-Ornaments (All 12 Media)
+// ---------------------------------------------------------------------------
+
+function drawStyleOuterCornerCraft(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  marginX: number,
+  topInset: number,
+  bottomInset: number,
+  palette: ArkPalette,
+  style: ArkArtStyleSpec,
+  t60: number,
+  beatPulse: number
+): void {
+  const frameKind: string = style.frameKind;
+  const safeBottomY = height - bottomInset;
+  const safeRightX = width - marginX;
+  const safeTopY = Math.max(82, topInset + 4);
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+
+  switch (frameKind) {
+    case "victoria-brass": {
+      // Rotating brass micro-gear clusters at bottom-right & lower-left corners
+      drawPrecisionGearTrain(
+        ctx,
+        safeRightX - 38,
+        safeBottomY - 38,
+        15,
+        hexToRgba(palette.accent, 0.72),
+        palette.accent2,
+        t60,
+        0.72
+      );
+      drawPrecisionGearTrain(
+        ctx,
+        marginX + 22,
+        safeTopY + 56,
+        10,
+        hexToRgba(palette.accent, 0.56),
+        palette.accent2,
+        -t60 * 0.85,
+        0.52
+      );
+      break;
+    }
+
+    case "aegir-abyssal": {
+      // Sweeping sonar arc ticks tucked cleanly in upper-left sub-rail
+      drawSonarSweepOverlay(
+        ctx,
+        marginX + 34,
+        safeTopY + 70,
+        20,
+        palette.accent,
+        hexToRgba(palette.ink, 0.55),
+        t60,
+        0.65
+      );
+      break;
+    }
+
+    case "laterano-liturgical": {
+      // Gilded Gothic corner rose tracery in bottom-right sanctuary corner (strictly light-safe)
+      drawGothicRoseTracery(
+        ctx,
+        safeRightX - 38,
+        safeBottomY - 38,
+        24,
+        hexToRgba(palette.accent, 0.78),
+        palette.accent2,
+        palette.danger,
+        t60 * 0.4,
+        0.68
+      );
+      break;
+    }
+
+    case "babel-folio": {
+      // Archival postmark & masking-tape binder corner mount (strictly below topInset, bottom-right safe bay)
+      drawArchivalStampAndTape(
+        ctx,
+        safeRightX - 118,
+        safeBottomY - 58,
+        104,
+        44,
+        palette.accent,
+        palette.ink,
+        "KAZDEL ARCHIVE",
+        style.id * 19 + 7,
+        0.68
+      );
+      break;
+    }
+
+    case "yan-cartography": {
+      // Solar-term wheel & vermilion cloud scroll in bottom-right scroll corner
+      drawChineseCloudScroll(
+        ctx,
+        safeRightX - 78,
+        safeBottomY - 26,
+        0.82,
+        palette.accent2,
+        0.62,
+        false
+      );
+      const wheelCx = safeRightX - 32;
+      const wheelCy = safeBottomY - 56;
+      ctx.strokeStyle = hexToRgba(palette.accent, 0.58);
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.arc(wheelCx, wheelCy, 13, 0, Math.PI * 2);
+      for (let i = 0; i < 8; i += 1) {
+        const a = (i / 8) * Math.PI * 2 + t60 * 0.14;
+        ctx.moveTo(wheelCx + Math.cos(a) * 8, wheelCy + Math.sin(a) * 8);
+        ctx.lineTo(wheelCx + Math.cos(a) * 13, wheelCy + Math.sin(a) * 13);
+      }
+      ctx.stroke();
+      break;
+    }
+
+    case "siracusa-noir": {
+      // Kodak 24fps film gate micro-registration ticks (zero rectangular inner border!)
+      const gateY = safeBottomY - 18;
+      ctx.strokeStyle = hexToRgba(palette.accent, 0.55 + beatPulse * 0.25);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(safeRightX - 34, gateY);
+      ctx.lineTo(safeRightX - 14, gateY);
+      ctx.moveTo(safeRightX - 14, gateY - 12);
+      ctx.lineTo(safeRightX - 14, gateY);
+      ctx.stroke();
+      ctx.fillStyle = hexToRgba(palette.ink, 0.45);
+      ctx.fillRect(safeRightX - 28, gateY - 6, 4, 2);
+      ctx.fillRect(safeRightX - 21, gateY - 6, 4, 2);
+      break;
+    }
+
+    case "apollo-orbital": {
+      // Orbital azimuth constellation reticle tucked near upper-left sub-rail
+      drawConstellationEphemeris(
+        ctx,
+        marginX + 38,
+        safeTopY + 72,
+        22,
+        hexToRgba(palette.ink, 0.58),
+        palette.accent,
+        palette.accent2,
+        t60 * 0.5,
+        0.65
+      );
+      break;
+    }
+
+    case "kjerag-glacier": {
+      // Rotating dendritic snow-crystal crests at bottom-right & upper-left corners
+      drawDendriticSnowCrystal(
+        ctx,
+        safeRightX - 34,
+        safeBottomY - 34,
+        18,
+        palette.accent,
+        t60 * 0.14,
+        0.68
+      );
+      drawDendriticSnowCrystal(
+        ctx,
+        marginX + 26,
+        safeTopY + 62,
+        11,
+        palette.ink,
+        -t60 * 0.18,
+        0.42
+      );
+      break;
+    }
+
+    case "sami-aurora": {
+      // Nordic carved bindrune corner seals pulsing gently with musicTime
+      const rCx = safeRightX - 30;
+      const rCy = safeBottomY - 32;
+      const pulse = 0.48 + 0.25 * Math.sin(t60 * 2.2);
+      ctx.strokeStyle = hexToRgba(palette.accent, pulse);
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(rCx, rCy - 14);
+      ctx.lineTo(rCx + 10, rCy);
+      ctx.lineTo(rCx, rCy + 14);
+      ctx.lineTo(rCx - 10, rCy);
+      ctx.closePath();
+      ctx.moveTo(rCx, rCy - 17);
+      ctx.lineTo(rCx, rCy + 17);
+      ctx.stroke();
+      ctx.strokeStyle = hexToRgba(palette.accent2, pulse * 0.8);
+      ctx.beginPath();
+      ctx.moveTo(rCx - 10, rCy - 8);
+      ctx.lineTo(rCx + 10, rCy + 8);
+      ctx.stroke();
+      break;
+    }
+
+    case "kazimierz-arena": {
+      // Stadium broadcast angled chevron corner ticks along upper-left sub-rail
+      ctx.strokeStyle = hexToRgba(palette.accent, 0.72);
+      ctx.lineWidth = 1.4;
+      const shift = (t60 * 24) % 12;
+      ctx.beginPath();
+      for (let i = 0; i < 3; i += 1) {
+        const cx = marginX + 14 + i * 10 + shift * 0.35;
+        const cy = safeTopY + 56;
+        ctx.moveTo(cx, cy - 5);
+        ctx.lineTo(cx + 5, cy);
+        ctx.lineTo(cx, cy + 5);
+      }
+      ctx.stroke();
+      break;
+    }
+
+    case "endfield-industrial": {
+      // Industrial hazard vernier rail ticks along upper-left sub-rail
+      ctx.strokeStyle = hexToRgba(palette.accent, 0.58);
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      const vx = marginX + 10;
+      const vy = safeTopY + 56;
+      ctx.moveTo(vx, vy);
+      ctx.lineTo(vx + 52, vy);
+      for (let i = 0; i <= 8; i += 1) {
+        const tx = vx + i * 6.5;
+        ctx.moveTo(tx, vy);
+        ctx.lineTo(tx, vy + (i % 4 === 0 ? 7 : 3.5));
+      }
+      ctx.stroke();
+      break;
+    }
+
+    case "prts-tactical":
+    default: {
+      // Chamfered tactical telemetry corner calibration crosshairs
+      drawRegistrationCross(
+        ctx,
+        marginX + 18,
+        safeTopY + 62,
+        7,
+        2.5,
+        hexToRgba(palette.accent2, 0.58 + beatPulse * 0.25),
+        1
+      );
+      break;
+    }
+  }
+
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
 // 12-Medium Safe-Area Outer Frame & HUD Renderer
 // ---------------------------------------------------------------------------
 
@@ -2218,10 +2483,22 @@ export function drawPrtsViewfinderHud(
     }
   }
 
-  // Side-margin ruler ticks, beat-sync corner registration brackets, animated act-chapter pips, & bottom ticker
+  // Side-margin ruler ticks, beat-sync corner registration brackets, V10 corner craft, act-chapter pips, & bottom ticker
   const beatPulse = clamp(audio.beatPulse, 0, 1);
 
   if (!compact && detail >= 0.45) {
+    drawStyleOuterCornerCraft(
+      ctx,
+      width,
+      height,
+      marginX,
+      topInset,
+      bottomInset,
+      palette,
+      style,
+      musicTime,
+      beatPulse
+    );
     // Side-margin ruler ticks (for styles without dedicated side sprocket/gauge)
     if (
       hudFrameKind !== "siracusa-noir" &&
