@@ -829,34 +829,77 @@ export function drawArchitecturalStyleArtwork(
     }
 
     case "stained-glass-cathedral": {
-      // LTR-06: 12-petal Gothic rose tracery + lancet arches + liturgical music neume ribbons
+      // LTR-06: Sacred alabaster cathedral vault arch + slender fluted columns + rose tracery + choral neume staff
+      const vaultBot = y + h - 18;
+      const archSpring = y + h * 0.36;
+      const colInset = 20;
+      ctx.strokeStyle = hexToRgba(style.accent, 0.56);
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(x + colInset, vaultBot);
+      ctx.lineTo(x + colInset, archSpring);
+      ctx.quadraticCurveTo(x + colInset, y + 18, cx, y + 10);
+      ctx.quadraticCurveTo(x + w - colInset, y + 18, x + w - colInset, archSpring);
+      ctx.lineTo(x + w - colInset, vaultBot);
+      ctx.stroke();
+
+      // Slender fluted vertical nave colonnettes + clerestory golden light shafts
+      ctx.strokeStyle = hexToRgba(style.ink, 0.22);
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      for (const flX of [
+        x + colInset - 6,
+        x + colInset + 5,
+        x + w - colInset - 5,
+        x + w - colInset + 6,
+      ]) {
+        ctx.moveTo(flX, archSpring);
+        ctx.lineTo(flX, vaultBot);
+      }
+      ctx.stroke();
+      for (const dir of [-1, 1] as const) {
+        ctx.fillStyle = hexToRgba(style.accent, 0.055);
+        ctx.beginPath();
+        ctx.moveTo(cx, y + 16);
+        ctx.lineTo(cx + dir * w * 0.36, vaultBot);
+        ctx.lineTo(cx + dir * w * 0.2, vaultBot);
+        ctx.closePath();
+        ctx.fill();
+      }
+
       drawGothicRoseTracery(
         ctx,
         cx,
-        cy,
-        r * 1.04,
+        cy - 8,
+        r * 0.96,
         style.ink,
         style.accent,
         style.accent2,
         t60,
-        0.94
+        0.92
       );
 
-      // Liturgical 4-line music neume staff ribbon along lower edge
-      const staffY = y + h - 32;
-      ctx.strokeStyle = hexToRgba(style.accent, 0.45);
-      ctx.lineWidth = 0.75;
+      // Liturgical 5-line Gregorian music neume staff ribbon along lower sanctuary pedestal
+      const staffY = y + h - 38;
+      ctx.strokeStyle = hexToRgba(style.accent, 0.42);
+      ctx.lineWidth = 0.65;
       ctx.beginPath();
-      for (let ln = 0; ln < 4; ln += 1) {
-        ctx.moveTo(x + 18, staffY + ln * 5);
-        ctx.lineTo(x + w - 18, staffY + ln * 5);
+      for (let ln = 0; ln < 5; ln += 1) {
+        ctx.moveTo(x + 26, staffY + ln * 4);
+        ctx.lineTo(x + w - 26, staffY + ln * 4);
       }
       ctx.stroke();
-      ctx.fillStyle = hexToRgba(style.ink, 0.65);
+      ctx.fillStyle = hexToRgba(style.ink, 0.58);
       for (let n = 0; n < 7; n += 1) {
-        const nx = x + 30 + n * ((w - 60) / 6);
-        const ny = staffY + Math.floor(hash2D(seed + n * 13, 31) * 4) * 5;
-        ctx.fillRect(nx - 2.5, ny - 2, 5, 4);
+        const nx = x + 38 + n * ((w - 76) / 6);
+        const ny = staffY + Math.floor(hash2D(seed + n * 13, 31) * 5) * 4;
+        ctx.beginPath();
+        ctx.moveTo(nx, ny - 2.4);
+        ctx.lineTo(nx + 2.4, ny);
+        ctx.lineTo(nx, ny + 2.4);
+        ctx.lineTo(nx - 2.4, ny);
+        ctx.closePath();
+        ctx.fill();
       }
 
       const cornerOffsets = [
@@ -865,14 +908,14 @@ export function drawArchitecturalStyleArtwork(
         [x + w - 14, y + h - 14, -1, -1],
         [x + 14, y + h - 14, 1, -1],
       ] as const;
-      ctx.strokeStyle = hexToRgba(style.accent, 0.65);
-      ctx.lineWidth = 1.1;
+      ctx.strokeStyle = hexToRgba(style.accent, 0.58);
+      ctx.lineWidth = 1.0;
       for (const [kx, ky, sx, sy] of cornerOffsets) {
         ctx.beginPath();
-        ctx.moveTo(kx, ky + sy * 22);
-        ctx.quadraticCurveTo(kx, ky, kx + sx * 22, ky);
+        ctx.moveTo(kx, ky + sy * 20);
+        ctx.quadraticCurveTo(kx, ky, kx + sx * 20, ky);
         ctx.stroke();
-        drawFactionEmblem(ctx, kx + sx * 6, ky + sy * 6, 4.5, style);
+        drawFactionEmblem(ctx, kx + sx * 6, ky + sy * 6, 4.2, style);
       }
       break;
     }
@@ -1541,45 +1584,62 @@ export function renderCameraAnchoredFarPlane(
     }
 
     case "stained-glass-cathedral": {
-      // LTR-06: Multi-petal stained-glass rose mandala w/ light-safe translucent facets + Gothic quatrefoils
+      // LTR-06: Monumental pointed Gothic cathedral nave vaults, sunlit golden clerestory beams & celestial Sankta halos
       for (let gx = baseCellX - 1; gx <= baseCellX + 1; gx += 1) {
         for (let gy = baseCellY - 1; gy <= baseCellY + 1; gy += 1) {
           if ((gx + gy) % 2 !== 0) continue;
           const cx = (gx + 0.5) * tile;
           const cy = (gy + 0.5) * tile;
           const rad = 640 * breath;
-          ctx.strokeStyle = hexToRgba(style.ink, 0.12);
-          ctx.lineWidth = 2.0;
-          ctx.beginPath();
-          ctx.moveTo(cx - rad * 0.9, cy + rad * 1.15);
-          ctx.lineTo(cx - rad * 0.9, cy - rad * 0.15);
-          ctx.quadraticCurveTo(cx - rad * 0.65, cy - rad * 1.05, cx, cy - rad * 1.25);
-          ctx.quadraticCurveTo(cx + rad * 0.65, cy - rad * 1.05, cx + rad * 0.9, cy - rad * 0.15);
-          ctx.lineTo(cx + rad * 0.9, cy + rad * 1.15);
-          ctx.stroke();
 
-          // 12-petal light-safe translucent jewel facets + outer quatrefoils
-          for (let s = 0; s < 12; s += 1) {
-            const a0 = (s / 12) * Math.PI * 2 + t60 * 0.025;
-            const a1 = a0 + Math.PI / 14;
-            ctx.fillStyle = hexToRgba(
-              s % 3 === 0 ? style.accent : s % 3 === 1 ? style.accent2 : style.danger,
-              0.048
-            );
+          // Soaring sunlit golden clerestory shafts (strictly source-over, light-safe)
+          for (let ray = -2; ray <= 2; ray += 1) {
+            const beamOffset = ray * rad * 0.32;
+            ctx.fillStyle = hexToRgba(style.accent, 0.026 + (2 - Math.abs(ray)) * 0.007);
             ctx.beginPath();
-            ctx.moveTo(cx, cy);
-            ctx.lineTo(cx + Math.cos(a0) * rad * 1.08, cy + Math.sin(a0) * rad * 1.08);
-            ctx.lineTo(cx + Math.cos(a1) * rad * 1.08, cy + Math.sin(a1) * rad * 1.08);
+            ctx.moveTo(cx + beamOffset * 0.25, cy - rad * 1.35);
+            ctx.lineTo(cx + beamOffset - rad * 0.16, cy + rad * 1.25);
+            ctx.lineTo(cx + beamOffset + rad * 0.16, cy + rad * 1.25);
             ctx.closePath();
             ctx.fill();
-            // Quatrefoil cusp circle
-            ctx.strokeStyle = hexToRgba(style.accent, 0.16);
-            ctx.lineWidth = 1.2;
+          }
+
+          // Double-ribbed Gothic pointed nave vault framing
+          ctx.strokeStyle = hexToRgba(style.ink, 0.1);
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.moveTo(cx - rad * 0.92, cy + rad * 1.18);
+          ctx.lineTo(cx - rad * 0.92, cy - rad * 0.18);
+          ctx.bezierCurveTo(
+            cx - rad * 0.92,
+            cy - rad * 0.84,
+            cx - rad * 0.34,
+            cy - rad * 1.16,
+            cx,
+            cy - rad * 1.28
+          );
+          ctx.bezierCurveTo(
+            cx + rad * 0.34,
+            cy - rad * 1.16,
+            cx + rad * 0.92,
+            cy - rad * 0.84,
+            cx + rad * 0.92,
+            cy - rad * 0.18
+          );
+          ctx.lineTo(cx + rad * 0.92, cy + rad * 1.18);
+          ctx.stroke();
+
+          // Delicate rotating celestial rose halo & outer trefoil cusps (zero flat pie wedges)
+          const spin = t60 * 0.02;
+          for (let s = 0; s < 12; s += 1) {
+            const a = (s / 12) * Math.PI * 2 + spin;
+            ctx.strokeStyle = hexToRgba(s % 2 === 0 ? style.accent : style.accent2, 0.15);
+            ctx.lineWidth = 1.1;
             ctx.beginPath();
             ctx.arc(
-              cx + Math.cos(a0) * rad * 0.84,
-              cy + Math.sin(a0) * rad * 0.84,
-              rad * 0.11,
+              cx + Math.cos(a) * rad * 0.86,
+              cy + Math.sin(a) * rad * 0.86,
+              rad * 0.1,
               0,
               Math.PI * 2
             );
@@ -1587,12 +1647,14 @@ export function renderCameraAnchoredFarPlane(
           }
 
           ctx.strokeStyle = hexToRgba(style.accent, 0.22);
-          ctx.lineWidth = 1.6;
+          ctx.lineWidth = 1.4;
           ctx.beginPath();
           ctx.arc(cx, cy, rad, 0, Math.PI * 2);
           ctx.stroke();
+          ctx.strokeStyle = hexToRgba(style.accent2, 0.14);
+          ctx.lineWidth = 1.0;
           ctx.beginPath();
-          ctx.arc(cx, cy, rad * 0.62, 0, Math.PI * 2);
+          ctx.arc(cx, cy, rad * 0.68, 0, Math.PI * 2);
           ctx.stroke();
         }
       }

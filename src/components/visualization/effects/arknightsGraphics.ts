@@ -3135,7 +3135,7 @@ export function drawPrecisionGearTrain(
 }
 
 /**
- * 12-petal Gothic cathedral rose window tracery (strictly light-safe `source-over`).
+ * 12-petal Gothic cathedral rose window & Sankta halo tracery (strictly light-safe `source-over`).
  */
 export function drawGothicRoseTracery(
   ctx: CanvasRenderingContext2D,
@@ -3152,63 +3152,128 @@ export function drawGothicRoseTracery(
   const safeAlpha = clamp(alpha, 0, 1);
   if (safeAlpha <= 0.01) return;
 
-  const spin = t60 * 0.04;
+  const spin = t60 * 0.032;
+  const counterSpin = -t60 * 0.022;
   const petals = 12;
 
   ctx.save();
   ctx.globalCompositeOperation = "source-over";
   ctx.globalAlpha *= safeAlpha;
 
-  // 12 translucent stained-glass lancet petals
-  for (let i = 0; i < petals; i += 1) {
-    const a0 = spin + (i / petals) * Math.PI * 2;
-    const a1 = spin + ((i + 1) / petals) * Math.PI * 2;
-    const col = i % 3 === 0 ? accentColor : i % 3 === 1 ? accent2Color : primaryColor;
-    ctx.fillStyle = hexToRgba(col, 0.14);
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.arc(cx, cy, r * 0.94, a0, a1);
-    ctx.closePath();
-    ctx.fill();
+  // Outer celestial astrolabe ring & 12-hour tick graduations
+  ctx.strokeStyle = hexToRgba(accentColor, 0.42);
+  ctx.lineWidth = 0.85;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 1.07, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  for (let i = 0; i < 48; i += 1) {
+    const a = counterSpin + (i / 48) * Math.PI * 2;
+    const isMajor = i % 4 === 0;
+    const r0 = r * (isMajor ? 0.99 : 1.025);
+    const r1 = r * 1.07;
+    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+    ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+  }
+  ctx.stroke();
+
+  // 4 cardinal diamond stars along the outer halo orbital
+  for (let c = 0; c < 4; c += 1) {
+    const a = counterSpin + (c / 4) * Math.PI * 2;
+    drawStarFinial4(
+      ctx,
+      cx + Math.cos(a) * (r * 1.07),
+      cy + Math.sin(a) * (r * 1.07),
+      r * 0.055,
+      accentColor
+    );
   }
 
-  // Outer quatrefoil cusps + concentric stone tracery moldings
-  ctx.strokeStyle = hexToRgba(primaryColor, 0.56);
-  ctx.lineWidth = 1.15;
+  // 12 pointed Gothic petal arches with delicate champagne-gold & slate-lapis washes
   for (let i = 0; i < petals; i += 1) {
-    const a = spin + ((i + 0.5) / petals) * Math.PI * 2;
-    const qx = cx + Math.cos(a) * (r * 0.78);
-    const qy = cy + Math.sin(a) * (r * 0.78);
+    const aMid = spin + ((i + 0.5) / petals) * Math.PI * 2;
+    const a0 = spin + (i / petals) * Math.PI * 2;
+    const a1 = spin + ((i + 1) / petals) * Math.PI * 2;
+    const col = i % 2 === 0 ? accentColor : accent2Color;
+    const tipX = cx + Math.cos(aMid) * (r * 0.9);
+    const tipY = cy + Math.sin(aMid) * (r * 0.9);
+    const ctrl0X = cx + Math.cos(a0) * (r * 0.62);
+    const ctrl0Y = cy + Math.sin(a0) * (r * 0.62);
+    const ctrl1X = cx + Math.cos(a1) * (r * 0.62);
+    const ctrl1Y = cy + Math.sin(a1) * (r * 0.62);
+    const base0X = cx + Math.cos(a0) * (r * 0.22);
+    const base0Y = cy + Math.sin(a0) * (r * 0.22);
+    const base1X = cx + Math.cos(a1) * (r * 0.22);
+    const base1Y = cy + Math.sin(a1) * (r * 0.22);
+
+    ctx.fillStyle = hexToRgba(col, i % 2 === 0 ? 0.08 : 0.055);
     ctx.beginPath();
-    ctx.arc(qx, qy, r * 0.13, 0, Math.PI * 2);
+    ctx.moveTo(base0X, base0Y);
+    ctx.quadraticCurveTo(ctrl0X, ctrl0Y, tipX, tipY);
+    ctx.quadraticCurveTo(ctrl1X, ctrl1Y, base1X, base1Y);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = hexToRgba(primaryColor, 0.34);
+    ctx.lineWidth = 0.85;
     ctx.stroke();
   }
 
-  // 12 primary + 12 secondary radiating ribs
+  // 24 scalloped outer Gothic trefoil cusps around the perimeter molding
+  ctx.strokeStyle = hexToRgba(primaryColor, 0.44);
+  ctx.lineWidth = 0.95;
+  for (let i = 0; i < 24; i += 1) {
+    const a = spin + (i / 24) * Math.PI * 2;
+    const qx = cx + Math.cos(a) * (r * 0.86);
+    const qy = cy + Math.sin(a) * (r * 0.86);
+    ctx.beginPath();
+    ctx.arc(qx, qy, r * 0.085, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // 12 primary & 12 secondary fine cathedral stone tracery ribs
+  ctx.strokeStyle = hexToRgba(primaryColor, 0.38);
+  ctx.lineWidth = 0.8;
   ctx.beginPath();
   for (let i = 0; i < 24; i += 1) {
     const a = spin + (i / 24) * Math.PI * 2;
-    const inner = i % 2 === 0 ? r * 0.18 : r * 0.48;
+    const inner = i % 2 === 0 ? r * 0.2 : r * 0.54;
     ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
     ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
   }
   ctx.stroke();
 
-  // Concentric gilded rings & central 4-point star boss
+  // Concentric burnished-gold & hairline rings
   ctx.strokeStyle = accentColor;
-  ctx.lineWidth = 1.65;
+  ctx.lineWidth = 1.45;
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.lineWidth = 1.1;
+  ctx.strokeStyle = hexToRgba(accentColor, 0.68);
+  ctx.lineWidth = 0.9;
   ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.52, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r * 0.945, 0, Math.PI * 2);
   ctx.stroke();
   ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.18, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r * 0.54, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = hexToRgba(accent2Color, 0.58);
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.22, 0, Math.PI * 2);
   ctx.stroke();
 
-  drawStarFinial4(ctx, cx, cy, r * 0.16, accentColor);
+  // Central 8-point Sankta radiant angel-star boss
+  ctx.strokeStyle = hexToRgba(accentColor, 0.72);
+  ctx.lineWidth = 1.05;
+  ctx.beginPath();
+  for (let i = 0; i < 4; i += 1) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    ctx.moveTo(cx + Math.cos(a) * (r * 0.08), cy + Math.sin(a) * (r * 0.08));
+    ctx.lineTo(cx + Math.cos(a) * (r * 0.2), cy + Math.sin(a) * (r * 0.2));
+  }
+  ctx.stroke();
+  drawStarFinial4(ctx, cx, cy, r * 0.17, accentColor);
+  drawStarFinial4(ctx, cx, cy, r * 0.09, primaryColor);
 
   ctx.restore();
 }
