@@ -675,6 +675,15 @@ const attachListeners = (
     }
     stutterRetryCountRef.current = 0;
 
+    // Ensure Web AudioContext & masterGain are awake and synced whenever media playback confirms
+    const engine = AudioEngine.getInstance();
+    const ctx = engine.getContext();
+    if (ctx && ctx.state !== "running") {
+      engine.resume().catch(() => {});
+    }
+    const playerVol = usePlayerStore.getState();
+    engine.setVolume(playerVol.isMuted ? 0 : playerVol.volume);
+
     setConfirmedPlaybackState(true, false);
     syncPersistedPlaybackProgress(audio);
     // 仅在切歌或新曲目初次播放成功时弹出 Toast 提示（杜绝快进/倒退/拖动进度条 seek 时重复刷屏）
@@ -706,7 +715,14 @@ const attachListeners = (
     }
   };
   const onPlay = () => {
-    // A play event reports intent only; the current source's `playing` event confirms playback.
+    // Resume suspended AudioContext immediately on user-initiated play intent
+    const engine = AudioEngine.getInstance();
+    const ctx = engine.getContext();
+    if (ctx && ctx.state === "suspended") {
+      engine.resume().catch(() => {});
+    }
+    const playerVol = usePlayerStore.getState();
+    engine.setVolume(playerVol.isMuted ? 0 : playerVol.volume);
   };
   const onPause = () => {
     if (
@@ -1001,19 +1017,43 @@ const detachListeners = (audio: ManagedAudioElement) => {
 
 let isAudioGraphInitialized = false;
 let lastConnectedAudioElement: HTMLAudioElement | null = null;
+let hasAudioGestureUnlockAttached = false;
+
+function attachOneShotAudioGestureUnlock(): void {
+  if (hasAudioGestureUnlockAttached || typeof window === "undefined") return;
+  hasAudioGestureUnlockAttached = true;
+  const unlock = () => {
+    hasAudioGestureUnlockAttached = false;
+    window.removeEventListener("pointerdown", unlock, true);
+    window.removeEventListener("keydown", unlock, true);
+    const engine = AudioEngine.getInstance();
+    engine.resume().catch(() => {});
+    const pState = usePlayerStore.getState();
+    engine.setVolume(pState.isMuted ? 0 : pState.volume);
+  };
+  window.addEventListener("pointerdown", unlock, { capture: true, passive: true });
+  window.addEventListener("keydown", unlock, { capture: true, passive: true });
+}
 
 async function initializeAudioGraph(audio: HTMLAudioElement): Promise<void> {
   const engine = AudioEngine.getInstance();
   engine.init(audio);
 
+  const playerVol = usePlayerStore.getState();
+  engine.setVolume(playerVol.isMuted ? 0 : playerVol.volume);
+
   const analyser = engine.getAnalyser();
   const context = engine.getContext();
   if (!analyser || !context) return;
 
-  if (isAudioGraphInitialized && lastConnectedAudioElement === audio) {
+  if (context.state === "suspended") {
+    await context.resume().catch(() => {});
     if (context.state === "suspended") {
-      await context.resume().catch(() => {});
+      attachOneShotAudioGestureUnlock();
     }
+  }
+
+  if (isAudioGraphInitialized && lastConnectedAudioElement === audio) {
     return;
   }
 
@@ -1448,6 +1488,8 @@ export const useAudioPlayer = () => {
       try {
         let audioUrl = currentSong.audioUrl?.trim();
         let isOfflineDirectHit = false;
+        let pendingHydratedLyrics: { lyrics: string; translationLyrics?: string } | null = null;
+        let pendingHydratedCover: string | null = null;
 
         // 0. ===== 本地持久化离线下载文件沙盒 (最高优先级，零网络 0ms 本地直读) =====
         if (currentSong.id && !failedOfflineSongIdsRef.current.has(String(currentSong.id))) {
@@ -1480,20 +1522,21 @@ export const useAudioPlayer = () => {
                 currentAudioUrlRef.current = blobUrl;
                 isOfflineDirectHit = true;
 
-                // 同步恢复已下载的离线歌词与高清封面
+                // Defer store reference updates until audio.src and loadedSongIdRef are locked
                 if (offlineRecord.lyrics && !currentSong.lyrics) {
                   currentSong.lyrics = offlineRecord.lyrics;
                   currentSong.translationLyrics = offlineRecord.translationLyrics;
-                  useAudioStore
-                    .getState()
-                    .updateCurrentSongLyrics(offlineRecord.lyrics, offlineRecord.translationLyrics);
+                  pendingHydratedLyrics = {
+                    lyrics: offlineRecord.lyrics,
+                    translationLyrics: offlineRecord.translationLyrics,
+                  };
                 }
                 if (
                   offlineRecord.cover &&
                   (!currentSong.cover || currentSong.cover === "/default-cover.svg")
                 ) {
                   currentSong.cover = offlineRecord.cover;
-                  useAudioStore.getState().updateCurrentSongCover(offlineRecord.cover);
+                  pendingHydratedCover = offlineRecord.cover;
                 }
 
                 console.info(
@@ -1533,14 +1576,14 @@ export const useAudioPlayer = () => {
               isOfflineDirectHit = true;
               if (storedMusic.lyrics && !currentSong.lyrics) {
                 currentSong.lyrics = storedMusic.lyrics;
-                useAudioStore.getState().updateCurrentSongLyrics(storedMusic.lyrics);
+                pendingHydratedLyrics = { lyrics: storedMusic.lyrics };
               }
               if (
                 storedMusic.coverData &&
                 (!currentSong.cover || currentSong.cover.includes("default-cover"))
               ) {
                 currentSong.cover = storedMusic.coverData;
-                useAudioStore.getState().updateCurrentSongCover(storedMusic.coverData);
+                pendingHydratedCover = storedMusic.coverData;
               }
               console.info(
                 `[useAudioPlayer] 📁 命中本地导入音频 (0ms 直读): 《${currentSong.title}》`
@@ -1578,16 +1621,17 @@ export const useAudioPlayer = () => {
                   if (!currentSong.lyrics && cached.lyrics) {
                     currentSong.lyrics = cached.lyrics;
                     currentSong.translationLyrics = cached.translationLyrics;
-                    useAudioStore
-                      .getState()
-                      .updateCurrentSongLyrics(cached.lyrics, cached.translationLyrics);
+                    pendingHydratedLyrics = {
+                      lyrics: cached.lyrics,
+                      translationLyrics: cached.translationLyrics,
+                    };
                   }
                   if (
                     (!currentSong.cover || currentSong.cover === "/default-cover.svg") &&
                     cached.cover
                   ) {
                     currentSong.cover = cached.cover;
-                    useAudioStore.getState().updateCurrentSongCover(cached.cover);
+                    pendingHydratedCover = cached.cover;
                   }
                   updateLastPlayed(currentCacheKey).catch(() => {});
                   console.info(
@@ -1799,6 +1843,19 @@ export const useAudioPlayer = () => {
           if (targetPlaying) {
             audio.play().catch((error) => handlePlayError(error, requestId));
           }
+        }
+
+        // Flush deferred store reference updates after audio.src and loadedSongIdRef are locked
+        if (pendingHydratedLyrics) {
+          useAudioStore
+            .getState()
+            .updateCurrentSongLyrics(
+              pendingHydratedLyrics.lyrics,
+              pendingHydratedLyrics.translationLyrics
+            );
+        }
+        if (pendingHydratedCover) {
+          useAudioStore.getState().updateCurrentSongCover(pendingHydratedCover);
         }
       } finally {
         if (loadingInProgressRequestIdRef.current === requestId) {

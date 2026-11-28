@@ -469,15 +469,13 @@ export function evaluateArknightsCamera(
     rotation += Math.sin(phase * 0.6) * 0.008 * dwellEnvelope * clampedEnergy * driftMul;
   }
 
-  // Beat-reactive micro-zoom breathing (<= 1.4% scaled by cameraProfile.overshootMul & cameraEnergy,
-  // strictly tapered to 0 at both node boundaries for exact C⁰ continuity).
+  // Smooth sub-bass micro-zoom breathing (<= 0.6% scaled by cameraProfile.overshootMul & cameraEnergy,
+  // avoiding abrupt spiky beatPulse pumping and tapered to 0 at node boundaries for exact C⁰ continuity).
   const beatBreathIn = smoothstep(0, Math.min(0.28, nodeSpan * 0.28), rawElapsed);
   const beatBreathEnv = beatBreathIn * exitTaper;
   if (beatBreathEnv > 0.0001 && overshootMul > 0.0001 && !reduced) {
-    const beatNorm = clamp(options.beatPulse, 0, 1);
     const subNorm = clamp(options.subBass ?? 0, 0, 1);
-    const breathStrength = clamp(beatNorm * 0.72 + subNorm * 0.28, 0, 1);
-    logZoom += 0.014 * breathStrength * overshootMul * clamp(energy, 0.4, 1.35) * beatBreathEnv;
+    logZoom += 0.006 * subNorm * overshootMul * clamp(energy, 0.4, 1.35) * beatBreathEnv;
   }
 
   // Outro slow eagle-eye pull-back during the final seconds of the outro node

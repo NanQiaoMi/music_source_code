@@ -32,7 +32,7 @@ const audioEngineMock = vi.hoisted(() => {
     gainNodes,
     context,
     engine: {
-      getContext: () => context,
+      getContext: vi.fn(() => context as unknown),
       createMediaSource: vi.fn(() => sourceNode),
       getEQChainEntry: vi.fn(() => ({})),
     },
@@ -203,5 +203,26 @@ describe("CrossfadeMixer request ownership", () => {
     expect(audio.pause).toHaveBeenCalledOnce();
     expect(audio.currentTime).toBe(0);
     expect(gain?.gain.setValueAtTime).toHaveBeenLastCalledWith(1, 10);
+  });
+
+  it("lazily attaches to AudioContext when CrossfadeMixer is constructed before AudioEngine.init()", async () => {
+    const savedContext = audioEngineMock.context;
+    let liveContext: typeof savedContext | null = null;
+    audioEngineMock.engine.getContext.mockImplementation(() => liveContext);
+
+    const mixer = CrossfadeMixer.getInstance();
+    const audio = createAudioElement();
+    // Constructed while context is null -> no gain yet
+    expect(mixer.prepareElement(audio)).toBeNull();
+
+    // AudioEngine later initializes AudioContext
+    liveContext = savedContext;
+    const gain = mixer.prepareElement(audio);
+    expect(gain).not.toBeNull();
+
+    mixer.prepareForDirectPlayback(audio);
+    expect(gain?.gain.setValueAtTime).toHaveBeenLastCalledWith(1, savedContext.currentTime);
+
+    audioEngineMock.engine.getContext.mockImplementation(() => audioEngineMock.context);
   });
 });
