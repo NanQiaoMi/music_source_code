@@ -30,6 +30,7 @@ import { getCoverFromCache } from "@/services/coverCache";
 import { getCachedAudio } from "@/services/networkAudioCache";
 import { getOfflineAudio, getStoredMusic } from "@/services/localMusicStorage";
 import { multiSourceResolver } from "@/services/MultiSourceResolver";
+import { playbackClock } from "@/lib/audio/PlaybackClock";
 import {
   advanceLyricPlaybackClock,
   createLyricPlaybackClock,
@@ -137,8 +138,10 @@ interface LyricHydrationAttempt {
 
 interface ArknightsRuntimeState {
   clock: LyricPlaybackClockState;
+  smoothMusicTime: number | null;
   audio: ArkAudioTelemetry;
   postFxBuffers: ArkPostFxBuffers;
+  atmosphereCache: { key: string; canvas: HTMLCanvasElement } | null;
   measureCache: ArkTextMeasureCache;
   coverPlates: ArknightsCoverPlateCache;
   typeMaskCanvas: HTMLCanvasElement | null;
@@ -218,8 +221,10 @@ function getRuntimeState(ctx: CanvasRenderingContext2D): ArknightsRuntimeState {
   }
   const created: ArknightsRuntimeState = {
     clock: createLyricPlaybackClock(),
+    smoothMusicTime: null,
     audio: new ArkAudioTelemetry(),
     postFxBuffers: createArkPostFxBuffers(),
+    atmosphereCache: null,
     measureCache: createArkTextMeasureCache(getArkFontEpoch()),
     coverPlates: new ArknightsCoverPlateCache(),
     typeMaskCanvas,
@@ -431,6 +436,42 @@ function applyPlaneTransform(
   return totalScale;
 }
 
+export function advanceSmoothArknightsTime(params: {
+  prevSmooth: number | null;
+  tickMusicTime: number;
+  discontinuity: boolean;
+  visualReset: boolean;
+  isPlaying: boolean;
+  hasSong: boolean;
+  dtSec: number;
+  playbackRate: number;
+  duration: number;
+}): number {
+  const {
+    prevSmooth,
+    tickMusicTime,
+    discontinuity,
+    visualReset,
+    isPlaying,
+    hasSong,
+    dtSec,
+    playbackRate,
+    duration,
+  } = params;
+  const maxDur = Math.max(1, duration);
+  if (discontinuity || visualReset || !isPlaying || !hasSong || prevSmooth === null) {
+    return clamp(tickMusicTime, 0, maxDur);
+  }
+  const diff = tickMusicTime - prevSmooth;
+  if (Math.abs(diff) > 0.55) {
+    return clamp(tickMusicTime, 0, maxDur);
+  }
+  const rate = Number.isFinite(playbackRate) && playbackRate > 0 ? playbackRate : 1;
+  const speedMult = clamp(1 + diff * 1.4, 0.72, 1.38);
+  const step = Math.max(0, dtSec * rate * speedMult);
+  return clamp(prevSmooth + step, 0, maxDur);
+}
+
 // ---------------------------------------------------------------------------
 // Depth Plane & Full-Style Scene Renderers (Reusable for Dual-Clip W1/W2/W5–W8 Cuts!)
 // ---------------------------------------------------------------------------
@@ -442,8 +483,76 @@ function renderCinematicAtmosphere(
   style: ArkArtStyleSpec,
   cam: ArkCameraState,
   audioFrame: ArkAudioFrame,
+  t60: number,
+  atmosphereCacheOwner?: {
+    atmosphereCache: { key: string; canvas: HTMLCanvasElement } | null;
+  }
+): void {
+  const canUseOffscreen =
+    atmosphereCacheOwner &&
+    typeof document !== "undefined" &&
+    typeof document.createElement === "function" &&
+    typeof ctx.drawImage === "function";
+
+  if (canUseOffscreen) {
+    const cacheKey = `${style.id}`;
+    let cached = atmosphereCacheOwner.atmosphereCache;
+    if (!cached || cached.key !== cacheKey) {
+      const offW = 256;
+      const offH = 144;
+      const offCanvas = cached?.canvas ?? document.createElement("canvas");
+      offCanvas.width = offW;
+      offCanvas.height = offH;
+      const offCtx = offCanvas.getContext("2d");
+      if (
+        offCtx &&
+        typeof offCtx.createRadialGradient === "function" &&
+        typeof offCtx.createLinearGradient === "function"
+      ) {
+        offCtx.clearRect(0, 0, offW, offH);
+        const refCam: ArkCameraState = {
+          ...cam,
+          x: 0,
+          y: 0,
+        };
+        const refAudio: ArkAudioFrame = {
+          ...audioFrame,
+          subBass: 0.25,
+          beatPulse: 0.16,
+        };
+        renderCinematicAtmosphereDirect(offCtx, offW, offH, style, refCam, refAudio, 0);
+        cached = { key: cacheKey, canvas: offCanvas };
+        atmosphereCacheOwner.atmosphereCache = cached;
+      }
+    }
+    if (cached && cached.key === cacheKey) {
+      ctx.save();
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = 1;
+      ctx.drawImage(cached.canvas, 0, 0, width, height);
+      ctx.restore();
+      return;
+    }
+  }
+
+  renderCinematicAtmosphereDirect(ctx, width, height, style, cam, audioFrame, t60);
+}
+
+function renderCinematicAtmosphereDirect(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  style: ArkArtStyleSpec,
+  cam: ArkCameraState,
+  audioFrame: ArkAudioFrame,
   t60: number
 ): void {
+  if (
+    typeof ctx.createRadialGradient !== "function" ||
+    typeof ctx.createLinearGradient !== "function"
+  ) {
+    return;
+  }
   const cx = width * 0.5 + clamp(-cam.x * 0.015, -width * 0.14, width * 0.14);
   const cy = height * 0.5 + clamp(-cam.y * 0.015, -height * 0.14, height * 0.14);
   const maxR = Math.hypot(width, height) * 0.65;
@@ -1083,6 +1192,9 @@ interface WorldSceneRenderParams {
   secondaryCoverPlate?: HTMLCanvasElement | null;
   coverCrossfadeAlpha?: number;
   typeMaskCanvas: HTMLCanvasElement | null;
+  atmosphereCacheOwner?: {
+    atmosphereCache: { key: string; canvas: HTMLCanvasElement } | null;
+  };
   skipBackgroundFill?: boolean;
 }
 
@@ -1108,6 +1220,7 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
     secondaryCoverPlate,
     coverCrossfadeAlpha,
     typeMaskCanvas,
+    atmosphereCacheOwner,
   } = p;
 
   if (!p.skipBackgroundFill) {
@@ -1118,7 +1231,7 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
     ctx.fillRect(0, 0, width, height);
     ctx.restore();
   }
-  renderCinematicAtmosphere(ctx, width, height, style, cam, audioFrame, t60);
+  renderCinematicAtmosphere(ctx, width, height, style, cam, audioFrame, t60, atmosphereCacheOwner);
 
   // Plane 0: Camera-Anchored Far Architectural Space (z = +1100 * depthStrength)
   const farProj = projectPinholePlane(cam.zoom, 1100 * depthStrength);
@@ -1306,11 +1419,20 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
       (playerStore as unknown as { playbackRate?: number }).playbackRate ??
       1
   );
-  const reportedMusicTime = Number.isFinite(audioStore.currentTime)
-    ? audioStore.currentTime
-    : Number.isFinite(fallbackMusicTime)
-      ? fallbackMusicTime
-      : 0;
+  const clockSnapshot = playbackClock.getSnapshot();
+  const currentSongId = currentSong?.id ?? "";
+  const hasLivePlaybackClock =
+    isPlaying &&
+    clockSnapshot.phase === "playing" &&
+    Number.isFinite(clockSnapshot.currentTime) &&
+    (clockSnapshot.targetSongId === currentSongId || clockSnapshot.currentTime > 0);
+  const reportedMusicTime = hasLivePlaybackClock
+    ? clockSnapshot.currentTime
+    : Number.isFinite(audioStore.currentTime)
+      ? audioStore.currentTime
+      : Number.isFinite(fallbackMusicTime)
+        ? fallbackMusicTime
+        : 0;
   const duration = resolveDuration(
     currentSong?.duration,
     audioStore.duration,
@@ -1438,6 +1560,7 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
     if (!isSameSongAsyncRefill) {
       // Truly new track -> reset playback clock & audio telemetry
       state.clock = createLyricPlaybackClock();
+      state.smoothMusicTime = null;
       state.audio.reset();
       state.refillCut = null;
     }
@@ -1506,10 +1629,22 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
   state.clock = tick.state;
   const plan = state.plan;
 
+  state.smoothMusicTime = advanceSmoothArknightsTime({
+    prevSmooth: state.smoothMusicTime,
+    tickMusicTime: tick.musicTime,
+    discontinuity: tick.discontinuity,
+    visualReset: tick.visualReset,
+    isPlaying,
+    hasSong: Boolean(currentSong),
+    dtSec,
+    playbackRate,
+    duration: plan.duration,
+  });
+
   const effectiveMusicTime =
     !currentSong && !isPlaying && !reducedMotion
       ? (state.ambientTimeSec * 0.85) % Math.max(1, plan.duration)
-      : tick.musicTime;
+      : state.smoothMusicTime;
 
   // Apply lyricOffset to lyric reveal timeline, plus psychoacoustic visual lead for AE camera lock-on
   const lyricMusicTime = clamp(effectiveMusicTime - lyricOffset, 0, plan.duration);
@@ -1551,7 +1686,8 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
   const reactToMusic = vizStore?.reactToMusic ?? true;
   const audioFrame = state.audio.update(data, dtSec, state.ambientTimeSec, reactToMusic);
 
-  const t60 = isPlaying ? effectiveMusicTime : state.ambientTimeSec;
+  // Keep continuous ambient/step oscillations strictly monotonic across 4Hz store updates and seeks
+  const t60 = state.ambientTimeSec;
   const t12 = quantizeStepTime(t60, settings.boilFps);
   const stepIdx = Math.floor(t12 * Math.max(1, settings.boilFps || 12));
 
@@ -1589,6 +1725,7 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
     measureCache: state.measureCache,
     allowedPolarityNodeIndices: state.allowedPolarityNodeIndices,
     typeMaskCanvas: state.typeMaskCanvas,
+    atmosphereCacheOwner: state,
   };
 
   // -------------------------------------------------------------------------

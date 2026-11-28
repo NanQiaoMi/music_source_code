@@ -17,6 +17,13 @@ export class CrossfadeMixer {
     this.context = AudioEngine.getInstance().getContext();
   }
 
+  private getActiveContext(): AudioContext | null {
+    if (!this.context) {
+      this.context = AudioEngine.getInstance().getContext();
+    }
+    return this.context;
+  }
+
   public static getInstance(): CrossfadeMixer {
     if (!CrossfadeMixer.instance) {
       CrossfadeMixer.instance = new CrossfadeMixer();
@@ -28,11 +35,12 @@ export class CrossfadeMixer {
    * Prepares a gain node for an audio element and connects it to the main graph.
    */
   public prepareElement(audio: HTMLAudioElement): GainNode | null {
-    if (!this.context) return null;
+    const context = this.getActiveContext();
+    if (!context) return null;
 
     let gainNode = this.gainNodes.get(audio);
     if (!gainNode) {
-      gainNode = this.context.createGain();
+      gainNode = context.createGain();
       gainNode.gain.value = 1;
 
       const source = AudioEngine.getInstance().createMediaSource(audio);
@@ -65,9 +73,10 @@ export class CrossfadeMixer {
 
   private resetElementGain(audio: HTMLAudioElement): void {
     const gainNode = this.gainNodes.get(audio);
-    if (!gainNode || !this.context) return;
+    const context = this.getActiveContext();
+    if (!gainNode || !context) return;
 
-    const now = this.context.currentTime;
+    const now = context.currentTime;
     gainNode.gain.cancelScheduledValues(now);
     gainNode.gain.setValueAtTime(1, now);
   }
@@ -123,13 +132,14 @@ export class CrossfadeMixer {
   ): Promise<void> {
     const fromGain = this.prepareElement(fromAudio);
     const toGain = this.prepareElement(toAudio);
+    const context = this.getActiveContext();
 
-    if (!fromGain || !toGain || !this.context) return;
+    if (!fromGain || !toGain || !context) return;
 
     const fromGeneration = this.claimElement(fromAudio);
     const toGeneration = this.claimElement(toAudio);
 
-    const now = this.context.currentTime;
+    const now = context.currentTime;
 
     // Cancel LegacyAny ongoing ramps on BOTH nodes to prevent overlaps
     fromGain.gain.cancelScheduledValues(now);
@@ -173,7 +183,7 @@ export class CrossfadeMixer {
     }
 
     // Perform smooth linear ramps
-    const fadeStart = this.context.currentTime;
+    const fadeStart = context.currentTime;
     fromGain.gain.cancelScheduledValues(fadeStart);
     toGain.gain.cancelScheduledValues(fadeStart);
     fromGain.gain.setValueAtTime(fromGain.gain.value, fadeStart);

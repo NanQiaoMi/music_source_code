@@ -50,6 +50,7 @@ import {
 } from "./arknightsGraphics";
 import { computeLetterboxBarHeight, drawCinemaLetterbox } from "./arknightsHudAndPostFx";
 import {
+  advanceSmoothArknightsTime,
   ARK_STYLE_MODE_NAMES,
   ARK_THEME_NAMES,
   drawArknightsKineticCanvas,
@@ -3355,5 +3356,213 @@ describe("V8 Official MV Graphic Mastery, Per-Song Font Subsetting & Kinetic Typ
       ).not.toThrow();
       expect(rec.setTransformCalls).toHaveLength(0);
     });
+  });
+});
+
+describe("V9 Frame-Smoothness & Zero-Blur Performance Regression Tests", () => {
+  const createShadowBlurTrackingCtx = (baseCtx: CanvasRenderingContext2D) => {
+    let maxShadowBlur = 0;
+    const trackedCtx = new Proxy(baseCtx, {
+      set(target, prop, value, receiver) {
+        if (prop === "shadowBlur" && typeof value === "number" && value > maxShadowBlur) {
+          maxShadowBlur = value;
+        }
+        return Reflect.set(target, prop, value, receiver);
+      },
+    });
+    return { trackedCtx, getMaxShadowBlur: () => maxShadowBlur };
+  };
+
+  it("keeps visual timeline strictly monotonic without backward snapping under 4Hz jitter", () => {
+    let prev: number | null = 10.0;
+    const outputs: number[] = [];
+    // Simulate 15 frames stalled at 10.00, 1 frame jump to 10.25, brief -0.04 jitter, then 10.50
+    const feed = [...Array.from({ length: 14 }, () => 10.0), 10.25, 10.21, 10.25, 10.25, 10.5];
+    for (const tickMusicTime of feed) {
+      const next = advanceSmoothArknightsTime({
+        prevSmooth: prev,
+        tickMusicTime,
+        discontinuity: false,
+        visualReset: false,
+        isPlaying: true,
+        hasSong: true,
+        dtSec: 1 / 60,
+        playbackRate: 1,
+        duration: 180,
+      });
+      if (prev !== null) {
+        expect(next).toBeGreaterThan(prev);
+        expect(next - prev).toBeLessThan(0.03);
+      }
+      outputs.push(next);
+      prev = next;
+    }
+    expect(outputs[outputs.length - 1]!).toBeGreaterThan(10.25);
+
+    // Real seek jump (> 0.55s) snaps immediately
+    const seekFwd = advanceSmoothArknightsTime({
+      prevSmooth: prev,
+      tickMusicTime: 42.0,
+      discontinuity: true,
+      visualReset: false,
+      isPlaying: true,
+      hasSong: true,
+      dtSec: 1 / 60,
+      playbackRate: 1,
+      duration: 180,
+    });
+    expect(seekFwd).toBe(42.0);
+  });
+
+  it("renders kinetic lines with shadowBlur <= 0 across all 12 styles and obeys Polarity Fuse", () => {
+    const cache = createArkTextMeasureCache(getArkFontEpoch());
+    const audio = new ArkAudioTelemetry().update(new Uint8Array(64).fill(120), 1 / 60, 8.2, true);
+
+    for (let styleId = 0; styleId < 12; styleId += 1) {
+      const style = resolveArkArtStyle(styleId);
+      const rec = createRecordedMockCtx(1280, 720);
+      const { trackedCtx, getMaxShadowBlur } = createShadowBlurTrackingCtx(rec.ctx);
+      const node: ArkCanvasNode = {
+        id: `v9-zero-blur-${styleId}`,
+        index: styleId,
+        seed: 910 + styleId,
+        actIndex: styleId % 4,
+        styleId,
+        section: "chorus",
+        prototype: ARK_FLAGSHIP_PROTOTYPES[styleId]!,
+        tStart: 10,
+        tEnd: 16,
+        tRevealEnd: 13,
+        text: "穿过源石风暴寻找黎明坐标",
+        heroKeyword: "源石风暴",
+        translation: "Through the Originium storm we seek dawn",
+        wordUnits: [
+          { text: "穿过", start: 10.0, end: 10.8, lineIndex: styleId },
+          { text: "源石风暴", start: 10.8, end: 12.0, lineIndex: styleId },
+          { text: "寻找黎明坐标", start: 12.0, end: 13.0, lineIndex: styleId },
+        ],
+        codeTag: `${style.code} // V9`,
+        subLabel: style.actTitle,
+        x: 0,
+        y: 0,
+        w: 1400,
+        h: 640,
+        rot: 0,
+        targetZoom: 1,
+        transitionIn: "T1",
+        transitionDuration: 0.5,
+        isShortLine: false,
+      };
+
+      expect(() =>
+        drawWordUnitKineticLine(
+          {
+            ctx: trackedCtx,
+            node,
+            lifecycle: resolveNodeLifecycle(node, 11.8),
+            palette: style,
+            style,
+            audio,
+            t60: 11.8,
+            t12: quantizeStepTime(11.8, 12),
+            musicTime: 11.8,
+            camZoom: 1.0,
+            worldToScreenScale: 0.8,
+            measureCache: cache,
+            reducedMotion: false,
+            polarityFlashAllowed: false,
+          },
+          style,
+          {
+            text: node.text,
+            heroWord: node.heroKeyword,
+            x: -260,
+            y: 0,
+            maxWidth: 520,
+            baseFontSize: 44,
+          }
+        )
+      ).not.toThrow();
+
+      expect(getMaxShadowBlur()).toBe(0);
+      expect(rec.setTransformCalls).toHaveLength(0);
+      if (styleId === 2 || styleId === 6 || styleId === 8) {
+        expect(rec.compositeOps).not.toContain("screen");
+        expect(rec.compositeOps).not.toContain("lighter");
+      }
+    }
+  });
+
+  it("renders full drawArknightsKineticCanvas across jittered 4Hz frames without shadowBlur or light-safety leaks", () => {
+    const prevSong = mockAudioState.currentSong;
+    const prevPlaying = mockAudioState.isPlaying;
+    const prevTime = mockAudioState.currentTime;
+    const prevDur = mockAudioState.duration;
+
+    try {
+      mockAudioState.currentSong = {
+        id: "v9-smooth-song",
+        title: "LONETRAIL",
+        artist: "MSR",
+        album: "ARKNIGHTS",
+        lyrics: SAMPLE_LRC,
+        tlyric: SAMPLE_TRANS_LRC,
+        duration: 120,
+        url: "",
+        source: "netease",
+      } as Song;
+      mockAudioState.isPlaying = true;
+      mockAudioState.duration = 120;
+
+      const data = new Uint8Array(64).fill(110);
+      const makeEffectContext = (
+        ctx: CanvasRenderingContext2D,
+        timeMs: number,
+        styleMode: number
+      ): EffectContext => ({
+        ctx,
+        width: 1280,
+        height: 720,
+        data,
+        params: { styleMode },
+        time: timeMs,
+        musicTime: mockAudioState.currentTime,
+        refs: {
+          particles: { current: [] },
+          nebulaStars: { current: [] },
+          spectrumStars: { current: [] },
+          matrixDrops: { current: [] },
+          smoothBass: { current: 0 },
+          smoothMid: { current: 0 },
+          smoothTreble: { current: 0 },
+          bokeh: { current: [] },
+          shockwaves: { current: [] },
+        },
+        theme: { primary: 195, secondary: 220, accent: 45 },
+        utils: { getThemeBaseHue: () => 195 },
+      });
+
+      for (const styleId of [0, 2, 6, 8]) {
+        const rec = createRecordedMockCtx(1280, 720);
+        const { trackedCtx, getMaxShadowBlur } = createShadowBlurTrackingCtx(rec.ctx);
+        for (let frame = 0; frame < 20; frame += 1) {
+          mockAudioState.currentTime = frame < 14 ? 10.0 : frame === 15 ? 10.21 : 10.25;
+          drawArknightsKineticCanvas(
+            makeEffectContext(trackedCtx, 1000 + frame * 16.667, styleId + 1)
+          );
+        }
+        expect(getMaxShadowBlur()).toBe(0);
+        expect(rec.setTransformCalls).toHaveLength(0);
+        if (styleId === 2 || styleId === 6 || styleId === 8) {
+          expect(rec.compositeOps).not.toContain("screen");
+          expect(rec.compositeOps).not.toContain("lighter");
+        }
+      }
+    } finally {
+      mockAudioState.currentSong = prevSong;
+      mockAudioState.isPlaying = prevPlaying;
+      mockAudioState.currentTime = prevTime;
+      mockAudioState.duration = prevDur;
+    }
   });
 });

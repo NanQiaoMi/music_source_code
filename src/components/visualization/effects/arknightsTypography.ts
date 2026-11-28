@@ -652,15 +652,15 @@ function drawSeparatedKineticText(
   const prevShadowOy = ctx.shadowOffsetY;
 
   if (palette.isLight) {
-    // Crisp paper-press subtle light bevel contrast in a single fillText pass
+    // Crisp paper-press subtle light bevel contrast in a single fillText pass (zero software shadowBlur)
     ctx.shadowColor = "rgba(255, 255, 255, 0.55)";
     ctx.shadowBlur = 0;
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 1;
   } else {
-    // Dark cinema separation shadow (immediately reset)
-    ctx.shadowColor = "rgba(0, 0, 0, 0.58)";
-    ctx.shadowBlur = 10;
+    // Sharp 2px cinema separation drop shadow (zero shadowBlur to avoid per-char software blur stalls)
+    ctx.shadowColor = "rgba(0, 0, 0, 0.65)";
+    ctx.shadowBlur = 0;
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 2;
   }

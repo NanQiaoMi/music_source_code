@@ -36,10 +36,12 @@ export {
 export interface ArkPostFxBuffers {
   scratch: HTMLCanvasElement | null;
   chroma: HTMLCanvasElement | null;
+  vignetteKey: string;
+  vignetteGrad: CanvasGradient | null;
 }
 
 export function createArkPostFxBuffers(): ArkPostFxBuffers {
-  return { scratch: null, chroma: null };
+  return { scratch: null, chroma: null, vignetteKey: "", vignetteGrad: null };
 }
 
 export interface ArkPostFxOptions {
@@ -74,16 +76,15 @@ export function applyArknightsPostFx(
   const lightSafe = Boolean(options?.forceLightSafe || palette.isLight);
   const profile = style.postFxProfile;
   const speed = reducedMotion ? 0 : camera.speedNorm;
-  const energyBoost = reducedMotion ? 0 : audio.beatPulse * 0.25 + audio.snarePulse * 0.18;
-  const activeMotion = clamp((speed + energyBoost * 0.4) * fx, 0, 1.2);
+  const activeMotion = clamp(speed * fx, 0, 1.2);
 
-  // 1. Half-resolution directional shutter ghosting + style-specific chromatic/ink-wash finish
-  if (activeMotion > 0.12 && typeof document !== "undefined" && ctx.canvas) {
+  // 1. Half-resolution directional shutter ghosting ONLY during real camera whips (zero GPU readback when parked!)
+  if (speed > 0.35 && activeMotion > 0.14 && typeof document !== "undefined" && ctx.canvas) {
     const backingW = Math.max(1, ctx.canvas.width || Math.round(width));
     const backingH = Math.max(1, ctx.canvas.height || Math.round(height));
     const aspect = backingW / Math.max(1, backingH);
-    const maxW = 960;
-    const maxH = 540;
+    const maxW = 480;
+    const maxH = 270;
     let scratchW = Math.max(1, Math.round(backingW * 0.5));
     let scratchH = Math.max(1, Math.round(backingH * 0.5));
     if (scratchW > maxW) {
@@ -228,28 +229,36 @@ export function applyArknightsPostFx(
     fillMaterialTextureOverlay(ctx, width, height, materialKind, materialAlpha, stepIdx, lightSafe);
   }
 
-  // 4. Elevated Cinema Finish: Multi-Stop Vignette, Anamorphic Glint (dark), & Paper Patina (light)
+  // 4. Elevated Cinema Finish: Multi-Stop Vignette (cached per size/style), Anamorphic Glint (dark), & Paper Patina (light)
   if (fx > 0.02) {
     ctx.save();
     ctx.globalCompositeOperation = "source-over";
     const outerR = Math.hypot(width, height) * 0.64;
-    const grad = ctx.createRadialGradient(
-      width * 0.5,
-      height * 0.5,
-      outerR * 0.36,
-      width * 0.5,
-      height * 0.5,
-      outerR
-    );
-    const vigColor = lightSafe ? "#2A241B" : profile.vignetteColor;
     const fxStrength = clamp(fx, 0, 1.2);
-    const vigAlpha = (lightSafe ? 0.16 : 0.46) * fxStrength;
-    grad.addColorStop(0, hexToRgba(vigColor, 0));
-    grad.addColorStop(0.55, hexToRgba(vigColor, vigAlpha * 0.24));
-    grad.addColorStop(0.85, hexToRgba(vigColor, vigAlpha * 0.68));
-    grad.addColorStop(1, hexToRgba(vigColor, vigAlpha));
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, width, height);
+    const vigKey = `${Math.round(width)}x${Math.round(height)}:${style.id}:${Math.round(fx * 20)}:${lightSafe ? 1 : 0}`;
+    let grad = buffers.vignetteKey === vigKey ? buffers.vignetteGrad : null;
+    if (!grad && typeof ctx.createRadialGradient === "function") {
+      grad = ctx.createRadialGradient(
+        width * 0.5,
+        height * 0.5,
+        outerR * 0.36,
+        width * 0.5,
+        height * 0.5,
+        outerR
+      );
+      const vigColor = lightSafe ? "#2A241B" : profile.vignetteColor;
+      const vigAlpha = (lightSafe ? 0.16 : 0.46) * fxStrength;
+      grad.addColorStop(0, hexToRgba(vigColor, 0));
+      grad.addColorStop(0.55, hexToRgba(vigColor, vigAlpha * 0.24));
+      grad.addColorStop(0.85, hexToRgba(vigColor, vigAlpha * 0.68));
+      grad.addColorStop(1, hexToRgba(vigColor, vigAlpha));
+      buffers.vignetteKey = vigKey;
+      buffers.vignetteGrad = grad;
+    }
+    if (grad) {
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+    }
 
     const frameKind: string = style.frameKind;
 

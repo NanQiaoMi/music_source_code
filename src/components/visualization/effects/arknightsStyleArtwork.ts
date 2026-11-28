@@ -2177,17 +2177,15 @@ function drawSoftBokehOrb(
   alpha: number
 ): void {
   if (radius <= 1 || alpha <= 0.005) return;
-  if (typeof ctx.createRadialGradient === "function") {
-    const grad = ctx.createRadialGradient(cx, cy, radius * 0.08, cx, cy, radius);
-    grad.addColorStop(0, hexToRgba(color, alpha));
-    grad.addColorStop(0.6, hexToRgba(color, alpha * 0.42));
-    grad.addColorStop(1, hexToRgba(color, 0));
-    ctx.fillStyle = grad;
-  } else {
-    ctx.fillStyle = hexToRgba(color, alpha * 0.55);
-  }
+  // Two lightweight concentric translucent circles (eliminates 25+ per-frame radial gradient allocations)
+  ctx.fillStyle = hexToRgba(color, alpha * 0.34);
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = hexToRgba(color, alpha * 0.58);
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.52, 0, Math.PI * 2);
   ctx.fill();
 }
 
