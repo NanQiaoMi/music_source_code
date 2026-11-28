@@ -46,6 +46,7 @@ import {
 } from "./arknightsCamera";
 import { ArknightsCoverPlateCache, resolveCoverSourceUrl } from "./arknightsCoverPlate";
 import {
+  drawAmbientDriftMotes,
   drawBeatImpactAccent,
   drawOriginiumRhombus,
   drawRegistrationCross,
@@ -1367,7 +1368,7 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
     ctx.restore();
   }
 
-  // Plane 3: 8-Medium Foreground Parallax Slices (z = -240 * depthStrength)
+  // Plane 3: 12-Medium Foreground Parallax Slices (z = -240 * depthStrength)
   if (depthStrength > 0.05) {
     const fgProj = projectPinholePlane(cam.zoom, -240 * depthStrength);
     if (fgProj) {
@@ -1377,6 +1378,21 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
       ctx.restore();
     }
   }
+
+  // Screen-space living ambient drift motes (light-safe, zero blur, zero per-particle gradients)
+  drawAmbientDriftMotes(
+    ctx,
+    width,
+    height,
+    style.id,
+    style.ink,
+    style.accent,
+    style.accent2,
+    t60,
+    clamp(audioFrame.beatPulse * 0.65 + audioFrame.subBass * 0.35, 0, 1.2),
+    style.isLight,
+    reducedMotion
+  );
 }
 
 // ---------------------------------------------------------------------------

@@ -713,15 +713,42 @@ function bakeStylizedPlateCanvas(
         break;
       }
       case 2: {
-        // Babel: postage-stamp scalloped perforation edge notches + 45° corner masking-tape highlight
+        // Babel: classic ◤◥◣◢ photo-mount corners + postage-stamp perforations + 45° masking-tape highlight + miniature postmark
+        const cm = Math.round(Math.min(w, h) * 0.065);
+        bctx.fillStyle = hexToRgba(style.ink, 0.62);
+        bctx.beginPath();
+        bctx.moveTo(0, 0);
+        bctx.lineTo(cm, 0);
+        bctx.lineTo(0, cm);
+        bctx.closePath();
+        bctx.fill();
+        bctx.beginPath();
+        bctx.moveTo(w, 0);
+        bctx.lineTo(w - cm, 0);
+        bctx.lineTo(w, cm);
+        bctx.closePath();
+        bctx.fill();
+        bctx.beginPath();
+        bctx.moveTo(w, h);
+        bctx.lineTo(w - cm, h);
+        bctx.lineTo(w, h - cm);
+        bctx.closePath();
+        bctx.fill();
+        bctx.beginPath();
+        bctx.moveTo(0, h);
+        bctx.lineTo(cm, h);
+        bctx.lineTo(0, h - cm);
+        bctx.closePath();
+        bctx.fill();
+
         bctx.fillStyle = hexToRgba(style.bg, 0.88);
         const perfStep = 18;
-        for (let py = 12; py < h - 8; py += perfStep) {
+        for (let py = 18; py < h - 14; py += perfStep) {
           bctx.beginPath();
-          bctx.arc(0, py, 4, -Math.PI * 0.5, Math.PI * 0.5);
+          bctx.arc(0, py, 3.6, -Math.PI * 0.5, Math.PI * 0.5);
           bctx.fill();
           bctx.beginPath();
-          bctx.arc(w, py, 4, Math.PI * 0.5, Math.PI * 1.5);
+          bctx.arc(w, py, 3.6, Math.PI * 0.5, Math.PI * 1.5);
           bctx.fill();
         }
         bctx.save();
@@ -730,6 +757,15 @@ function bakeStylizedPlateCanvas(
         bctx.fillStyle = hexToRgba(style.danger, 0.28);
         bctx.fillRect(-26, -7, 52, 14);
         bctx.restore();
+        // Miniature double-circle archive postmark stamp
+        bctx.strokeStyle = hexToRgba(style.accent, 0.56);
+        bctx.lineWidth = 1.2;
+        bctx.beginPath();
+        bctx.arc(w - 24, h - 24, 14, 0.2, Math.PI * 1.85);
+        bctx.stroke();
+        bctx.beginPath();
+        bctx.arc(w - 24, h - 24, 10, 0.4, Math.PI * 1.75);
+        bctx.stroke();
         break;
       }
       case 3:

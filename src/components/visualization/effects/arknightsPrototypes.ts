@@ -23,21 +23,28 @@ import { renderFlagshipLod, renderFlagshipPrototype } from "./arknightsFlagshipP
 import {
   drawAnimatedCalloutLeader,
   drawAnimatedCornerLockBrackets,
+  drawArchivalStampAndTape,
   drawChamferRect,
+  drawChineseCloudScroll,
   drawColorCalibrationStrip,
+  drawConstellationEphemeris,
   drawCornerBrackets,
   drawCropMarks,
   drawDataMatrix2D,
+  drawDendriticSnowCrystal,
   drawDeterministicBarcode,
   drawDiagonalHatchBand,
   drawDotMatrix,
+  drawGothicRoseTracery,
   drawHazardStripeBand,
   drawLissajousScope,
   drawMicroTelemetryCluster,
   drawOrbitalDialWidget,
   drawOriginiumRhombus,
+  drawPrecisionGearTrain,
   drawRegistrationCross,
   drawRulerScale,
+  drawSonarSweepOverlay,
   drawStyleOrnamentDivider,
   drawWaxSealStamp,
   fillHalftoneBlock,
@@ -570,6 +577,88 @@ function renderStylePostDepartureSeal(
 // 1. PRTS_DOSSIER — Refined Light-Framed Tactical File Card
 // ---------------------------------------------------------------------------
 
+/**
+ * Render a style-matched V10 ornamental motif strictly in an outer margin zone (zero lyric overlap).
+ */
+function drawStyleNativeMarginOrnament(
+  ctx: CanvasRenderingContext2D,
+  style: ArkArtStyleSpec,
+  palette: ArkPalette,
+  cx: number,
+  cy: number,
+  radius: number,
+  t60: number,
+  seed: number
+): void {
+  switch (style.id) {
+    case 1:
+      drawConstellationEphemeris(
+        ctx,
+        cx,
+        cy,
+        radius,
+        palette.ink,
+        palette.accent,
+        palette.accent2,
+        t60,
+        0.48
+      );
+      break;
+    case 2:
+      drawArchivalStampAndTape(
+        ctx,
+        cx - radius,
+        cy - radius * 0.72,
+        radius * 2,
+        radius * 1.44,
+        palette.accent,
+        palette.ink,
+        style.codePrefix,
+        seed,
+        0.55
+      );
+      break;
+    case 3:
+    case 9:
+      drawPrecisionGearTrain(ctx, cx, cy, radius * 0.72, palette.muted, palette.accent, t60, 0.45);
+      break;
+    case 5:
+      drawChineseCloudScroll(
+        ctx,
+        cx - radius * 0.6,
+        cy,
+        Math.max(0.35, radius / 44),
+        palette.accent2,
+        0.5,
+        false
+      );
+      break;
+    case 6:
+      drawGothicRoseTracery(
+        ctx,
+        cx,
+        cy,
+        radius,
+        palette.ink,
+        palette.accent,
+        palette.accent2,
+        t60,
+        0.46
+      );
+      break;
+    case 7:
+    case 0:
+      drawSonarSweepOverlay(ctx, cx, cy, radius, palette.accent, palette.ink, t60, 0.42);
+      break;
+    case 8:
+    case 10:
+      drawDendriticSnowCrystal(ctx, cx, cy, radius * 0.85, palette.accent, t60 * 0.25, 0.52);
+      break;
+    default:
+      break;
+  }
+}
+
 function renderPrtsDossier(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
   const { ctx, node, lifecycle, palette, audio, measureCache } = rc;
   const hw = node.w * 0.5;
@@ -585,6 +674,7 @@ function renderPrtsDossier(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec
     lineWidth: 1.4,
     accentTab: palette.accent,
   });
+  drawStyleNativeMarginOrnament(ctx, style, palette, hw - 76, -hh + 86, 26, rc.t60, node.seed);
   drawAnimatedCornerLockBrackets(
     ctx,
     -hw - 4,
@@ -1450,6 +1540,8 @@ function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtS
     resolveStyleTypographyParams(style);
 
   renderPortalFrameGeometry(rc, style);
+  drawStyleNativeMarginOrnament(ctx, style, palette, -hw + 52, -hh + 52, 24, rc.t60, node.seed);
+  drawStyleNativeMarginOrnament(ctx, style, palette, hw - 52, hh - 52, 24, rc.t60, node.seed + 7);
   drawAnimatedCornerLockBrackets(
     ctx,
     -hw + 8,
@@ -2108,6 +2200,7 @@ function renderConstructivistSlash(rc: ArkPrototypeRenderContext, style: ArkArtS
     Math.floor(rc.t12 * 12)
   );
   drawStyleOrnamentDivider(ctx, -hw + 28, -hh + 34, node.w * 0.48, style, rev, rc.t60);
+  drawStyleNativeMarginOrnament(ctx, style, palette, hw - 64, -hh + 62, 22, rc.t60, node.seed);
 
   // Translation + editorial folio rule
   if (node.translation) {
@@ -2285,6 +2378,7 @@ function renderSplitEditorialSpread(rc: ArkPrototypeRenderContext, style: ArkArt
   ctx.lineTo(rightX + (hw - 18 - rightX) * ruleP, -hh + 20);
   ctx.stroke();
   drawStyleOrnamentDivider(ctx, rightX, -hh + 48, rightW, style, rev, rc.t60);
+  drawStyleNativeMarginOrnament(ctx, style, palette, hw - 48, -hh + 72, 22, rc.t60, node.seed);
 
   ctx.fillStyle = palette.accent;
   ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T6, 700);
@@ -2499,6 +2593,7 @@ function renderTopographicInkStele(rc: ArkPrototypeRenderContext, style: ArkArtS
   ctx.fillText(style.sealGlyph, sealX + 24, sealY + 24);
 
   drawWaxSealStamp(ctx, hw - 68, -hh + 56, 20, style.sealGlyph, palette.accent, palette.bg, 0.1);
+  drawStyleNativeMarginOrnament(ctx, style, palette, -hw + 76, -hh + 60, 22, rc.t60, node.seed);
   drawStyleOrnamentDivider(
     ctx,
     -hw + 114,
@@ -2519,7 +2614,10 @@ function renderTopographicInkStele(rc: ArkPrototypeRenderContext, style: ArkArtS
       hh - 34,
       node.w - 170,
       "right",
-      node.index
+      node.index,
+      undefined,
+      rev,
+      rc.t60
     );
   }
 }
@@ -2540,6 +2638,7 @@ function renderKineticTrackingRing(rc: ArkPrototypeRenderContext, style: ArkArtS
   const ringR = Math.min(hw, hh) * 0.86 * (1 + audio.subBass * 0.05);
   const rot = reducedMotion ? 0 : t60 * 0.35;
 
+  drawStyleNativeMarginOrnament(ctx, style, palette, hw - 58, hh - 56, 22, t60, node.seed);
   drawOrbitalDialWidget(
     ctx,
     -hw + 54,

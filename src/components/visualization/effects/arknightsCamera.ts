@@ -428,15 +428,18 @@ export function evaluateArknightsCamera(
     rawElapsed > transDur * 0.62 &&
     exitTaper > 0.0001
   ) {
+    const settleTension = clamp(camProfile.easeTension, 0.45, 1.0);
+    const maxSettleWindow = lerp(0.54, 0.42, (settleTension - 0.45) / 0.55);
+    const dampingRate = lerp(2.8, 3.4, (settleTension - 0.45) / 0.55);
     const settleElapsed = rawElapsed - transDur * 0.62;
     const settleWindow = Math.min(
-      0.46,
+      maxSettleWindow,
       Math.max(0.18, nodeSpan - transDur * 0.62 - taperOutSec * 0.5)
     );
     if (settleWindow > 0.08 && settleElapsed < settleWindow) {
       const sU = clamp(settleElapsed / settleWindow, 0, 1);
-      // Smoothly rises from 0, rings 1 damped half-cycle (1.5%–2.6% overshoot), returns cleanly to 0
-      const env = Math.sin(Math.PI * sU) * Math.exp(-sU * 3.2) * exitTaper;
+      // Smoothly rises from 0, rings 1 damped half-cycle (profile-tuned settle), returns cleanly to 0
+      const env = Math.sin(Math.PI * sU) * Math.exp(-sU * dampingRate) * exitTaper;
       const dxTravel = endX - startX;
       const dyTravel = endY - startY;
       const travelMag = Math.hypot(dxTravel, dyTravel);

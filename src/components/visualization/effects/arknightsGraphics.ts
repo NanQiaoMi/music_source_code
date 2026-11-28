@@ -3019,3 +3019,701 @@ export function drawTraditionalPatternBand(
 
   ctx.restore();
 }
+
+// ---------------------------------------------------------------------------
+// V10 Official-MV Bespoke Ornamental & Atmospheric Primitives (Zero shadowBlur, Zero Gradients)
+// ---------------------------------------------------------------------------
+
+function traceGearWheel(
+  ctx: CanvasRenderingContext2D,
+  gx: number,
+  gy: number,
+  pitchR: number,
+  teeth: number,
+  rot: number
+): void {
+  const outerR = pitchR * 1.12;
+  const rootR = pitchR * 0.88;
+  const step = (Math.PI * 2) / Math.max(6, teeth);
+  ctx.beginPath();
+  for (let i = 0; i < teeth; i += 1) {
+    const a0 = rot + i * step;
+    const a1 = a0 + step * 0.22;
+    const a2 = a0 + step * 0.5;
+    const a3 = a0 + step * 0.72;
+    const p0x = gx + Math.cos(a0) * rootR;
+    const p0y = gy + Math.sin(a0) * rootR;
+    if (i === 0) ctx.moveTo(p0x, p0y);
+    else ctx.lineTo(p0x, p0y);
+    ctx.lineTo(gx + Math.cos(a1) * outerR, gy + Math.sin(a1) * outerR);
+    ctx.lineTo(gx + Math.cos(a2) * outerR, gy + Math.sin(a2) * outerR);
+    ctx.lineTo(gx + Math.cos(a3) * rootR, gy + Math.sin(a3) * rootR);
+  }
+  ctx.closePath();
+}
+
+/**
+ * Meshed counter-rotating toothed brass clockwork gear train (`VIC-09` & industrial bays).
+ */
+export function drawPrecisionGearTrain(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  baseRadius: number,
+  color: string,
+  accentColor: string,
+  t60: number,
+  alpha = 0.85
+): void {
+  const r1 = Math.max(12, baseRadius);
+  const safeAlpha = clamp(alpha, 0, 1);
+  if (safeAlpha <= 0.01) return;
+
+  const teeth1 = 16;
+  const teeth2 = 10;
+  const teeth3 = 8;
+  const r2 = r1 * (teeth2 / teeth1);
+  const r3 = r1 * (teeth3 / teeth1);
+  const spin1 = t60 * 0.26;
+  const spin2 = -spin1 * (teeth1 / teeth2) + Math.PI / teeth2;
+  const spin3 = spin1 * (teeth1 / teeth3);
+
+  const ang2 = -0.52;
+  const g2x = cx + Math.cos(ang2) * (r1 + r2);
+  const g2y = cy + Math.sin(ang2) * (r1 + r2);
+  const ang3 = 0.78;
+  const g3x = cx + Math.cos(ang3) * (r1 + r3);
+  const g3y = cy + Math.sin(ang3) * (r1 + r3);
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha *= safeAlpha;
+
+  const drawSingleGear = (
+    gx: number,
+    gy: number,
+    r: number,
+    teeth: number,
+    rot: number,
+    strokeCol: string,
+    hubCol: string
+  ) => {
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = 1.3;
+    traceGearWheel(ctx, gx, gy, r, teeth, rot);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(gx, gy, r * 0.72, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 4 spokes
+    ctx.beginPath();
+    for (let s = 0; s < 4; s += 1) {
+      const a = rot + (s / 4) * Math.PI * 2;
+      ctx.moveTo(gx + Math.cos(a) * r * 0.26, gy + Math.sin(a) * r * 0.26);
+      ctx.lineTo(gx + Math.cos(a) * r * 0.72, gy + Math.sin(a) * r * 0.72);
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = hubCol;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(gx, gy, r * 0.26, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = hubCol;
+    ctx.beginPath();
+    ctx.arc(gx, gy, Math.max(2, r * 0.09), 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  drawSingleGear(cx, cy, r1, teeth1, spin1, color, accentColor);
+  drawSingleGear(g2x, g2y, r2, teeth2, spin2, hexToRgba(color, 0.82), accentColor);
+  drawSingleGear(g3x, g3y, r3, teeth3, spin3, accentColor, color);
+
+  ctx.restore();
+}
+
+/**
+ * 12-petal Gothic cathedral rose window tracery (strictly light-safe `source-over`).
+ */
+export function drawGothicRoseTracery(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  primaryColor: string,
+  accentColor: string,
+  accent2Color: string,
+  t60: number,
+  alpha = 0.85
+): void {
+  const r = Math.max(16, radius);
+  const safeAlpha = clamp(alpha, 0, 1);
+  if (safeAlpha <= 0.01) return;
+
+  const spin = t60 * 0.04;
+  const petals = 12;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha *= safeAlpha;
+
+  // 12 translucent stained-glass lancet petals
+  for (let i = 0; i < petals; i += 1) {
+    const a0 = spin + (i / petals) * Math.PI * 2;
+    const a1 = spin + ((i + 1) / petals) * Math.PI * 2;
+    const col = i % 3 === 0 ? accentColor : i % 3 === 1 ? accent2Color : primaryColor;
+    ctx.fillStyle = hexToRgba(col, 0.14);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r * 0.94, a0, a1);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Outer quatrefoil cusps + concentric stone tracery moldings
+  ctx.strokeStyle = hexToRgba(primaryColor, 0.56);
+  ctx.lineWidth = 1.15;
+  for (let i = 0; i < petals; i += 1) {
+    const a = spin + ((i + 0.5) / petals) * Math.PI * 2;
+    const qx = cx + Math.cos(a) * (r * 0.78);
+    const qy = cy + Math.sin(a) * (r * 0.78);
+    ctx.beginPath();
+    ctx.arc(qx, qy, r * 0.13, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // 12 primary + 12 secondary radiating ribs
+  ctx.beginPath();
+  for (let i = 0; i < 24; i += 1) {
+    const a = spin + (i / 24) * Math.PI * 2;
+    const inner = i % 2 === 0 ? r * 0.18 : r * 0.48;
+    ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+    ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+  }
+  ctx.stroke();
+
+  // Concentric gilded rings & central 4-point star boss
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 1.65;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.52, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.18, 0, Math.PI * 2);
+  ctx.stroke();
+
+  drawStarFinial4(ctx, cx, cy, r * 0.16, accentColor);
+
+  ctx.restore();
+}
+
+/**
+ * Rhine Lab / Lone Trail celestial constellation ephemeris chart.
+ */
+export function drawConstellationEphemeris(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  inkColor: string,
+  accentColor: string,
+  accent2Color: string,
+  t60: number,
+  alpha = 0.85
+): void {
+  const r = Math.max(18, radius);
+  const safeAlpha = clamp(alpha, 0, 1);
+  if (safeAlpha <= 0.01) return;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha *= safeAlpha;
+
+  // Graduated outer azimuth circle (36 ticks)
+  ctx.strokeStyle = hexToRgba(accentColor, 0.54);
+  ctx.lineWidth = 1.25;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = hexToRgba(inkColor, 0.44);
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  for (let i = 0; i < 36; i += 1) {
+    const a = (i / 36) * Math.PI * 2;
+    const tick = i % 3 === 0 ? 7 : 3.2;
+    ctx.moveTo(cx + Math.cos(a) * (r - tick), cy + Math.sin(a) * (r - tick));
+    ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+  }
+  ctx.stroke();
+
+  // Twin inclined Kepler transfer ellipses
+  ctx.strokeStyle = hexToRgba(accentColor, 0.42);
+  ctx.lineWidth = 1.05;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, r * 0.86, r * 0.36, -0.35 + t60 * 0.06, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = hexToRgba(accent2Color, 0.45);
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, r * 0.68, r * 0.28, 0.55 - t60 * 0.04, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Linked 6-star deterministic constellation graph
+  const starPts: readonly [number, number][] = [
+    [cx - r * 0.56, cy - r * 0.22],
+    [cx - r * 0.24, cy - r * 0.44],
+    [cx + r * 0.14, cy - r * 0.18],
+    [cx + r * 0.48, cy - r * 0.34],
+    [cx + r * 0.32, cy + r * 0.24],
+    [cx - r * 0.18, cy + r * 0.38],
+  ];
+  ctx.strokeStyle = hexToRgba(inkColor, 0.38);
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  for (let i = 0; i < starPts.length; i += 1) {
+    const [sx, sy] = starPts[i]!;
+    if (i === 0) ctx.moveTo(sx, sy);
+    else ctx.lineTo(sx, sy);
+  }
+  ctx.stroke();
+
+  for (let i = 0; i < starPts.length; i += 1) {
+    const [sx, sy] = starPts[i]!;
+    ctx.fillStyle = i % 2 === 0 ? accentColor : inkColor;
+    ctx.beginPath();
+    ctx.arc(sx, sy, i === 2 ? 3.2 : 2.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Orbiting probe beacon
+  const orbAng = t60 * 0.65;
+  const px =
+    cx +
+    Math.cos(orbAng) * r * 0.86 * Math.cos(-0.35) -
+    Math.sin(orbAng) * r * 0.36 * Math.sin(-0.35);
+  const py =
+    cy +
+    Math.cos(orbAng) * r * 0.86 * Math.sin(-0.35) +
+    Math.sin(orbAng) * r * 0.36 * Math.cos(-0.35);
+  ctx.fillStyle = accent2Color;
+  ctx.beginPath();
+  ctx.arc(px, py, 3.4, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+/**
+ * Traditional Yan auspicious cloud scroll (`祥云`), horizontally mirrorable via `flipX`.
+ */
+export function drawChineseCloudScroll(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  scale: number,
+  color: string,
+  alpha = 0.65,
+  flipX = false
+): void {
+  const s = Math.max(0.15, scale);
+  const safeAlpha = clamp(alpha, 0, 1);
+  if (safeAlpha <= 0.01) return;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha *= safeAlpha;
+  ctx.translate(x, y);
+  ctx.scale(flipX ? -s : s, s);
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  // Ruyi cloud head + trailing S-ribbon
+  ctx.beginPath();
+  ctx.moveTo(-48, 8);
+  ctx.bezierCurveTo(-30, 8, -22, -16, -4, -14);
+  ctx.bezierCurveTo(10, -12, 16, -24, 28, -18);
+  ctx.bezierCurveTo(40, -12, 42, 4, 28, 8);
+  ctx.bezierCurveTo(16, 12, 6, 4, -8, 12);
+  ctx.bezierCurveTo(-18, 18, -32, 16, -42, 14);
+  ctx.stroke();
+
+  // Inner spiral curl
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.arc(24, -6, 6.5, -Math.PI * 0.85, Math.PI * 0.8);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(-4, -3, 5.2, Math.PI * 0.15, Math.PI * 1.55);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/**
+ * Authentic 6-fold Kjerag dendritic snow crystal with twin branch tiers.
+ */
+export function drawDendriticSnowCrystal(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  color: string,
+  rotationRad = 0,
+  alpha = 0.72
+): void {
+  const r = Math.max(5, radius);
+  const safeAlpha = clamp(alpha, 0, 1);
+  if (safeAlpha <= 0.01) return;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha *= safeAlpha;
+  ctx.translate(cx, cy);
+  ctx.rotate(rotationRad);
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(0.85, r * 0.055);
+  ctx.lineCap = "round";
+
+  // Hexagonal crystal core
+  ctx.beginPath();
+  for (let i = 0; i < 6; i += 1) {
+    const a = (i / 6) * Math.PI * 2;
+    const hx = Math.cos(a) * r * 0.24;
+    const hy = Math.sin(a) * r * 0.24;
+    if (i === 0) ctx.moveTo(hx, hy);
+    else ctx.lineTo(hx, hy);
+  }
+  ctx.closePath();
+  ctx.stroke();
+
+  // 6 dendritic primary arms + 2 tiers of 60° side branches
+  ctx.beginPath();
+  for (let i = 0; i < 6; i += 1) {
+    const a = (i / 6) * Math.PI * 2;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(ca * r, sa * r);
+
+    for (const [frac, bLen] of [
+      [0.46, r * 0.28],
+      [0.74, r * 0.2],
+    ] as const) {
+      const bx = ca * r * frac;
+      const by = sa * r * frac;
+      const aL = a + Math.PI / 3;
+      const aR = a - Math.PI / 3;
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx + Math.cos(aL) * bLen, by + Math.sin(aL) * bLen);
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx + Math.cos(aR) * bLen, by + Math.sin(aR) * bLen);
+    }
+  }
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/**
+ * Aegir abyssal bathymetric rotating sonar sweep overlay (gradient-free, 3-step wake + blips).
+ */
+export function drawSonarSweepOverlay(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  accentColor: string,
+  inkColor: string,
+  t60: number,
+  alpha = 0.65
+): void {
+  const r = Math.max(16, radius);
+  const safeAlpha = clamp(alpha, 0, 1);
+  if (safeAlpha <= 0.01) return;
+
+  const sweepAng = (t60 * 0.85) % (Math.PI * 2);
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha *= safeAlpha;
+
+  // 4 concentric bathymetric range rings
+  ctx.strokeStyle = hexToRgba(accentColor, 0.34);
+  ctx.lineWidth = 0.95;
+  for (let k = 1; k <= 4; k += 1) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, (r * k) / 4, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Cardinal crosshair ticks
+  ctx.strokeStyle = hexToRgba(inkColor, 0.26);
+  ctx.beginPath();
+  ctx.moveTo(cx - r, cy);
+  ctx.lineTo(cx + r, cy);
+  ctx.moveTo(cx, cy - r);
+  ctx.lineTo(cx, cy + r);
+  ctx.stroke();
+
+  // 3-step gradient-free translucent sonar sweep wake
+  for (let w = 0; w < 3; w += 1) {
+    const startA = sweepAng - (w + 1) * 0.24;
+    const endA = sweepAng - w * 0.24;
+    ctx.fillStyle = hexToRgba(accentColor, 0.16 - w * 0.045);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, startA, endA);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Crisp leading sweep needle
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.cos(sweepAng) * r, cy + Math.sin(sweepAng) * r);
+  ctx.stroke();
+
+  // 3 deterministic abyssal contact blips pulsing as sweep passes
+  const contacts: readonly [number, number][] = [
+    [0.58, 0.9],
+    [0.74, 2.7],
+    [0.42, 4.8],
+  ];
+  for (const [rf, ang] of contacts) {
+    const diff = (((sweepAng - ang) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+    const ping = clamp(1 - diff / 2.2, 0.18, 1);
+    const bx = cx + Math.cos(ang) * r * rf;
+    const by = cy + Math.sin(ang) * r * rf;
+    ctx.fillStyle = hexToRgba(accentColor, ping * 0.9);
+    ctx.beginPath();
+    ctx.arc(bx, by, 2.2 + ping * 1.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Babel museum-grade archival masking tape, photo-mount corners & broken postmark cancellation stamp.
+ */
+export function drawArchivalStampAndTape(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  accentColor: string,
+  inkColor: string,
+  label: string,
+  seed: number,
+  alpha = 0.85
+): void {
+  if (w <= 20 || h <= 20) return;
+  const safeAlpha = clamp(alpha, 0, 1);
+  if (safeAlpha <= 0.01) return;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha *= safeAlpha;
+
+  // 4 photo-mount corner triangles (◤◥◣◢)
+  const cm = Math.min(14, Math.min(w, h) * 0.12);
+  ctx.fillStyle = hexToRgba(inkColor, 0.56);
+  // TL
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + cm, y);
+  ctx.lineTo(x, y + cm);
+  ctx.closePath();
+  ctx.fill();
+  // TR
+  ctx.beginPath();
+  ctx.moveTo(x + w, y);
+  ctx.lineTo(x + w - cm, y);
+  ctx.lineTo(x + w, y + cm);
+  ctx.closePath();
+  ctx.fill();
+  // BR
+  ctx.beginPath();
+  ctx.moveTo(x + w, y + h);
+  ctx.lineTo(x + w - cm, y + h);
+  ctx.lineTo(x + w, y + h - cm);
+  ctx.closePath();
+  ctx.fill();
+  // BL
+  ctx.beginPath();
+  ctx.moveTo(x, y + h);
+  ctx.lineTo(x + cm, y + h);
+  ctx.lineTo(x, y + h - cm);
+  ctx.closePath();
+  ctx.fill();
+
+  // Top-right translucent 45° archival masking tape strip
+  ctx.save();
+  ctx.translate(x + w - 16, y + 6);
+  ctx.rotate(0.56 + (hash2D(seed, 19) - 0.5) * 0.14);
+  ctx.fillStyle = hexToRgba(inkColor, 0.12);
+  ctx.fillRect(-26, -6, 52, 13);
+  ctx.fillStyle = "rgba(232, 224, 206, 0.72)";
+  ctx.fillRect(-26, -7, 52, 12);
+  ctx.restore();
+
+  // Lower-right broken double-circle postmark stamp + wavy cancellation lines
+  const stampR = Math.min(24, Math.min(w, h) * 0.18);
+  const sx = x + w - stampR - 14;
+  const sy = y + h - stampR - 10;
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.rotate(-0.18 + (hash2D(seed, 43) - 0.5) * 0.12);
+  ctx.strokeStyle = hexToRgba(accentColor, 0.72);
+  ctx.lineWidth = 1.4;
+  for (const [a0, a1] of [
+    [0.12, 1.45],
+    [1.68, 3.0],
+    [3.22, 4.55],
+    [4.78, 6.08],
+  ] as const) {
+    ctx.beginPath();
+    ctx.arc(0, 0, stampR, a0, a1);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, stampR * 0.74, a0 + 0.08, a1 - 0.08);
+    ctx.stroke();
+  }
+  // Wavy postal cancellation lines extending left of stamp
+  ctx.strokeStyle = hexToRgba(inkColor, 0.34);
+  ctx.lineWidth = 0.85;
+  for (let l = -1; l <= 1; l += 1) {
+    ctx.beginPath();
+    ctx.moveTo(-stampR - 32, l * 5);
+    ctx.quadraticCurveTo(-stampR - 20, l * 5 - 3, -stampR - 6, l * 5);
+    ctx.stroke();
+  }
+  ctx.fillStyle = hexToRgba(accentColor, 0.85);
+  ctx.font = buildArkFont("MONO_DATA", Math.max(7, stampR * 0.34), 700);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText((label || "ARCHIVE").slice(0, 10), 0, 0.5);
+  ctx.restore();
+
+  ctx.restore();
+}
+
+/**
+ * Lightweight screen-space ambient drifting motes tailored per styleId (0..11).
+ * Strictly gradient-free, zero `shadowBlur`, zero `setTransform`, 100% light-safe.
+ */
+export function drawAmbientDriftMotes(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  styleId: number,
+  inkColor: string,
+  accentColor: string,
+  accent2Color: string,
+  t60: number,
+  energy: number,
+  isLight: boolean,
+  reducedMotion: boolean
+): void {
+  if (reducedMotion || width <= 32 || height <= 32) return;
+  const safeEnergy = clamp(Number.isFinite(energy) ? energy : 0, 0, 1.2);
+  const count = 20;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+
+  for (let i = 0; i < count; i += 1) {
+    const h1 = hash2D(i * 37 + styleId * 13, 19);
+    const h2 = hash2D(i * 59 + 7, styleId * 29 + 41);
+    const h3 = hash2D(i * 83 + 11, 97);
+    const speed = 14 + h3 * 22 + safeEnergy * 12;
+
+    let x = (((h1 * width + Math.sin(t60 * 0.4 + i) * 28) % width) + width) % width;
+    let y =
+      (((h2 * height + t60 * speed * (styleId === 7 || styleId === 10 ? -0.7 : 0.6)) % height) +
+        height) %
+      height;
+    const baseAlpha = (isLight ? 0.22 : 0.28) * (0.45 + 0.55 * Math.sin(t60 * 1.3 + i * 1.7));
+
+    if (styleId === 4) {
+      // SRC-04: fine 45° cinema rain needles
+      x = (((h1 * width - t60 * speed * 1.8) % width) + width) % width;
+      y = (((h2 * height + t60 * speed * 2.2) % height) + height) % height;
+      ctx.strokeStyle = hexToRgba(h3 > 0.8 ? accentColor : inkColor, baseAlpha * 1.1);
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 10, y + 14);
+      ctx.stroke();
+    } else if (styleId === 8) {
+      // KJR-08: falling 6-point snow crystal specks (light-safe)
+      drawDendriticSnowCrystal(
+        ctx,
+        x,
+        y,
+        4.5 + h3 * 4.5,
+        h3 > 0.7 ? accent2Color : accentColor,
+        t60 * 0.3 + i,
+        baseAlpha * 1.25
+      );
+    } else if (styleId === 7) {
+      // AEG-07: rising abyssal bubble rings
+      ctx.strokeStyle = hexToRgba(h3 > 0.5 ? accentColor : accent2Color, baseAlpha * 1.2);
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.arc(x, y, 2.2 + h3 * 4.2, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (styleId === 6 || styleId === 9) {
+      // LTR-06 / VIC-09: floating 4-point gilded halo sparks (light-safe)
+      drawStarFinial4(
+        ctx,
+        x,
+        y,
+        3.2 + h3 * 3.5,
+        hexToRgba(h3 > 0.5 ? accentColor : accent2Color, baseAlpha * 1.2)
+      );
+    } else if (styleId === 5) {
+      // YAN-05: drifting ink / celadon leaf motes
+      ctx.fillStyle = hexToRgba(h3 > 0.7 ? accentColor : accent2Color, baseAlpha * 1.15);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(t60 * 0.4 + h1 * Math.PI);
+      ctx.fillRect(-4.5, -1, 9, 2);
+      ctx.restore();
+    } else if (styleId === 11) {
+      // KZM-11: sharp neon arena speed sparks
+      ctx.strokeStyle = hexToRgba(h3 > 0.5 ? accentColor : accent2Color, baseAlpha * 1.3);
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(x - 5, y + 3);
+      ctx.lineTo(x, y - 3);
+      ctx.lineTo(x + 5, y + 3);
+      ctx.stroke();
+    } else {
+      // PRTS / RL / BBL / EF / SAM: crisp atmospheric dust / optical glints
+      ctx.fillStyle = hexToRgba(
+        h3 > 0.6 ? accentColor : isLight ? inkColor : accent2Color,
+        baseAlpha
+      );
+      const sz = 1.8 + h3 * 2.4;
+      ctx.fillRect(x - sz * 0.5, y - sz * 0.5, sz, sz);
+    }
+  }
+
+  ctx.restore();
+}

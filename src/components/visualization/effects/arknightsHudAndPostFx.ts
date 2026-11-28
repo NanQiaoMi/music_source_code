@@ -373,6 +373,44 @@ export function applyArknightsPostFx(
       deckleGlow.addColorStop(1, "rgba(255, 253, 245, 0)");
       ctx.fillStyle = deckleGlow;
       ctx.fillRect(0, 0, width, height);
+
+      // Subtle warm archival paper corner patina rule (zero blur, strictly multiply)
+      ctx.globalCompositeOperation = "multiply";
+      ctx.strokeStyle = hexToRgba(deckleTint, 0.14 * fxStrength);
+      ctx.lineWidth = 1;
+      const pInset = 10;
+      ctx.strokeRect(pInset, pInset, width - pInset * 2, height - pInset * 2);
+      ctx.globalCompositeOperation = "source-over";
+    }
+
+    // Crisp cinema film-gate registration corners (zero blur, zero gradient allocation, polarity-safe)
+    if (width >= 480 && height >= 300) {
+      ctx.globalCompositeOperation = "source-over";
+      const gatePad = 14;
+      const gateArm = 12;
+      ctx.strokeStyle = hexToRgba(
+        lightSafe ? palette.ink : palette.muted,
+        (lightSafe ? 0.18 : 0.22) * fxStrength
+      );
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      // Top-left gate corner
+      ctx.moveTo(gatePad, gatePad + gateArm);
+      ctx.lineTo(gatePad, gatePad);
+      ctx.lineTo(gatePad + gateArm, gatePad);
+      // Top-right gate corner
+      ctx.moveTo(width - gatePad - gateArm, gatePad);
+      ctx.lineTo(width - gatePad, gatePad);
+      ctx.lineTo(width - gatePad, gatePad + gateArm);
+      // Bottom-left gate corner
+      ctx.moveTo(gatePad, height - gatePad - gateArm);
+      ctx.lineTo(gatePad, height - gatePad);
+      ctx.lineTo(gatePad + gateArm, height - gatePad);
+      // Bottom-right gate corner
+      ctx.moveTo(width - gatePad - gateArm, height - gatePad);
+      ctx.lineTo(width - gatePad, height - gatePad);
+      ctx.lineTo(width - gatePad, height - gatePad - gateArm);
+      ctx.stroke();
     }
 
     switch (frameKind) {

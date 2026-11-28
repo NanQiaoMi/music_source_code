@@ -676,7 +676,8 @@ function drawSeparatedKineticText(
 /**
  * Draw bespoke architectural framing around a settled/entering hero word (`seg.isHero && p > 0.5`).
  * Strictly uses strokes/arcs/polygons (ZERO `fillRect`, 100% light-safe) so `YAN-05` & `BBL-03`
- * invariants remain intact.
+ * invariants remain intact. Includes continuous breathing carets/brackets on dwell (`t60`) and
+ * crisp mechanical bracket lock flash for cipher styles (`0, 3, 11`).
  */
 function drawHeroWordArchitecturalFrame(
   ctx: CanvasRenderingContext2D,
@@ -688,25 +689,30 @@ function drawHeroWordArchitecturalFrame(
   scaledPx: number,
   p: number,
   departAlpha: number,
-  beatFlare: number
+  beatFlare: number,
+  t60: number,
+  reducedMotion: boolean
 ): void {
   const frameP = smoothstep(0.5, 0.96, p);
   const alpha = frameP * departAlpha;
   if (alpha <= 0.02 || segW <= 4) return;
 
+  const breath = reducedMotion ? 0 : Math.sin(t60 * 2.8) * 1.6;
   const halfH = scaledPx * 0.56;
-  const padX = 7 + (1 - frameP) * 10;
+  const padX = 7 + (1 - frameP) * 10 + (p >= 0.95 ? breath : 0);
   const lx = cursorX - padX;
   const rx = cursorX + segW + padX;
+  const lockFlash =
+    !reducedMotion && p > 0.72 && p < 0.98 ? Math.sin(((p - 0.72) / 0.26) * Math.PI) : 0;
 
   ctx.save();
   ctx.globalAlpha *= alpha;
 
-  // PRTS-01 (0) / RL-02 (1): Expanding precision telemetry brackets [ ]
+  // PRTS-01 (0) / RL-02 (1): Expanding precision telemetry brackets [ ] + crisp lock flash
   if (style.id === 0 || style.id === 1) {
     const leg = Math.max(5, Math.min(11, scaledPx * 0.24)) * frameP;
-    ctx.strokeStyle = hexToRgba(palette.accent, 0.82);
-    ctx.lineWidth = 1.4 + beatFlare * 0.5;
+    ctx.strokeStyle = hexToRgba(palette.accent, clamp(0.82 + lockFlash * 0.18, 0, 1));
+    ctx.lineWidth = 1.4 + beatFlare * 0.5 + lockFlash * 1.1;
     ctx.beginPath();
     ctx.moveTo(lx + leg, y - halfH);
     ctx.lineTo(lx, y - halfH);
@@ -718,18 +724,18 @@ function drawHeroWordArchitecturalFrame(
     ctx.lineTo(rx - leg, y + halfH);
     ctx.stroke();
   }
-  // BBL-03 (2) / YAN-05 (5): Organic crimson brush highlight curve (stroke only, ZERO fillRect!)
+  // BBL-03 (2) / YAN-05 (5): Organic crimson/vermilion brush highlight curve (stroke only, ZERO fillRect!)
   else if (style.id === 2 || style.id === 5) {
-    const strokeCol = style.id === 5 ? hexToRgba("#FAF9F6", 0.55) : hexToRgba(palette.accent, 0.65);
+    const strokeCol = style.id === 5 ? hexToRgba("#FAF9F6", 0.62) : hexToRgba(palette.accent, 0.7);
     const by = y + halfH + 3;
     ctx.strokeStyle = strokeCol;
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.6 + beatFlare * 0.4;
     ctx.lineCap = "round";
     ctx.beginPath();
     ctx.moveTo(cursorX - 2, by);
     ctx.quadraticCurveTo(
       cursorX + segW * 0.5,
-      by + 3.5 * frameP,
+      by + (3.5 + breath * 0.45) * frameP,
       cursorX + (segW + 4) * frameP,
       by - 1
     );
@@ -738,7 +744,7 @@ function drawHeroWordArchitecturalFrame(
   }
   // LTR-06 (6) / VIC-09 (9): Blooming 4-point gilded diamond stars ✦ flanking hero word
   else if (style.id === 6 || style.id === 9) {
-    const starR = (4.5 + beatFlare * 1.8) * frameP;
+    const starR = (4.5 + beatFlare * 1.8 + breath * 0.35) * frameP;
     const drawDiamondStar = (cx: number, cy: number) => {
       ctx.beginPath();
       ctx.moveTo(cx, cy - starR);
@@ -761,7 +767,7 @@ function drawHeroWordArchitecturalFrame(
     const arcR = halfH * 1.05;
     const spread = 0.62 * frameP;
     ctx.strokeStyle = hexToRgba(palette.accent2, 0.78);
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.4 + beatFlare * 0.4;
     ctx.beginPath();
     ctx.arc(lx + arcR * 0.55, y, arcR, Math.PI - spread, Math.PI + spread);
     ctx.stroke();
@@ -769,12 +775,12 @@ function drawHeroWordArchitecturalFrame(
     ctx.arc(rx - arcR * 0.55, y, arcR, -spread, spread);
     ctx.stroke();
   }
-  // EF-04 (3) / KZM-11 (11): Diagonal neon/volt speed-ticks // flanking hero word
+  // EF-04 (3) / KZM-11 (11): Diagonal neon/volt speed-ticks // + crisp mechanical lock bracket flash
   else if (style.id === 3 || style.id === 11) {
     const tickH = halfH * 0.85 * frameP;
     const slant = tickH * 0.42;
     ctx.strokeStyle = style.id === 3 ? "#FFE600" : palette.accent2;
-    ctx.lineWidth = 1.8;
+    ctx.lineWidth = 1.8 + lockFlash * 1.0;
     ctx.beginPath();
     for (let k = 0; k < 2; k += 1) {
       const ox = k * 5;
@@ -784,10 +790,25 @@ function drawHeroWordArchitecturalFrame(
       ctx.lineTo(rx + ox, y - tickH);
     }
     ctx.stroke();
+    if (lockFlash > 0.05) {
+      const leg = 7;
+      ctx.strokeStyle = hexToRgba(palette.accent, lockFlash * 0.9);
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(lx + leg, y - halfH);
+      ctx.lineTo(lx, y - halfH);
+      ctx.lineTo(lx, y + halfH);
+      ctx.lineTo(lx + leg, y + halfH);
+      ctx.moveTo(rx - leg, y - halfH);
+      ctx.lineTo(rx, y - halfH);
+      ctx.lineTo(rx, y + halfH);
+      ctx.lineTo(rx - leg, y + halfH);
+      ctx.stroke();
+    }
   }
   // KJR-08 (8): Faceted alpine crystal corner bevel ticks (light-safe)
   else if (style.id === 8) {
-    const c = 6 * frameP;
+    const c = (6 + breath * 0.4) * frameP;
     ctx.strokeStyle = hexToRgba(palette.accent, 0.8);
     ctx.lineWidth = 1.3;
     ctx.beginPath();
@@ -1089,7 +1110,9 @@ export function drawWordUnitKineticLine(
               scaledPx,
               p,
               departAlpha,
-              beatFlare
+              beatFlare,
+              t60,
+              reducedMotion
             );
           }
         }
@@ -1202,13 +1225,14 @@ export function drawWordUnitKineticLine(
         );
       }
     }
-    // RL-02 (1): Staggered orbital baseline masked rise + crosshair glint
+    // RL-02 (1): Engine 3 — Orbital Tracking Expand (+0.28em -> segTrack) + optical settle + crosshair glint
     else if (style.id === 1) {
       const fillCol = seg.isHero ? palette.accent : palette.ink;
       if (!isSettled) {
+        const extraShift = (1 - eased) * scaledPx * 0.28;
         ctx.save();
         ctx.beginPath();
-        ctx.rect(cursorX - 4, options.y - scaledPx * 0.82, segW + 8, scaledPx * 1.64);
+        ctx.rect(cursorX - 6, options.y - scaledPx * 0.82, segW + 12, scaledPx * 1.64);
         ctx.clip();
         drawStaggeredCharReveal(
           ctx,
@@ -1224,7 +1248,8 @@ export function drawWordUnitKineticLine(
           p,
           fillCol,
           reducedMotion,
-          ({ ch, gx, charP, charEase }) => {
+          ({ ch, gx, gi, total, charP, charEase }) => {
+            const orbitalDx = total > 1 ? (gi - (total - 1) * 0.5) * extraShift * 0.45 : 0;
             ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.55, charP);
             drawSeparatedKineticText(
               ctx,
@@ -1232,8 +1257,8 @@ export function drawWordUnitKineticLine(
               palette,
               drawFont,
               ch,
-              gx,
-              options.y + (1 - charEase) * scaledPx * 0.45,
+              gx + orbitalDx,
+              options.y + (1 - charEase) * scaledPx * 0.32,
               0,
               scaledPx,
               fillCol
@@ -1256,7 +1281,7 @@ export function drawWordUnitKineticLine(
         );
       }
       if ((seg.isHero || (p > 0.22 && p < 0.92)) && !reducedMotion) {
-        const glintAlpha = seg.isHero ? 0.72 + beatFlare * 0.28 : (1 - p) * 0.9;
+        const glintAlpha = (seg.isHero ? 0.72 + beatFlare * 0.28 : (1 - p) * 0.9) * departAlpha;
         drawRegistrationCross(
           ctx,
           cursorX + segW * (seg.isHero ? 1.0 : eased),
@@ -1380,20 +1405,18 @@ export function drawWordUnitKineticLine(
       }
       ctx.restore();
     }
-    // SRC-04 (4): Staggered baseline masked rise + hollow-stroke-to-solid flash + razor split
+    // SRC-04 (4): Engine 5 — Split-Shear Cinema Cut (±5px -> 0px slice lock) + crimson razor cut
     else if (style.id === 4) {
       const fillCol = seg.isHero ? palette.accent : palette.ink;
-      const slotPad = layout.segments.length > 1 ? 4 : 24;
+      const slotPad = layout.segments.length > 1 ? 6 : 24;
+      const shearPx = reducedMotion ? 0 : (1 - eased) * 5;
+      const halfH = scaledPx * 0.78;
 
       if (!isSettled) {
+        // Upper slice (+5px -> 0px)
         ctx.save();
         ctx.beginPath();
-        ctx.rect(
-          cursorX - slotPad,
-          options.y - scaledPx * 0.76,
-          segW + slotPad * 2,
-          scaledPx * 1.52
-        );
+        ctx.rect(cursorX - slotPad, options.y - halfH, segW + slotPad * 2, halfH);
         ctx.clip();
         drawStaggeredCharReveal(
           ctx,
@@ -1401,7 +1424,7 @@ export function drawWordUnitKineticLine(
           palette,
           drawFont,
           seg.text,
-          cursorX,
+          cursorX + shearPx,
           options.y,
           segW,
           segTrack,
@@ -1409,32 +1432,57 @@ export function drawWordUnitKineticLine(
           p,
           fillCol,
           reducedMotion,
-          ({ ch, gx, charP, charEase }) => {
-            const dy = (1 - charEase) * scaledPx * 0.56;
-            if (charP < 0.7) {
-              ctx.save();
-              ctx.font = drawFont;
-              ctx.textAlign = "left";
-              ctx.strokeStyle = hexToRgba(palette.accent, 0.85 * (1 - charP * 0.55));
-              ctx.lineWidth = 1.25;
-              ctx.strokeText(ch, gx, options.y + dy);
-              ctx.restore();
-            }
-            if (charP > 0.25) {
-              ctx.globalAlpha = baseGlobalAlpha * smoothstep(0.25, 0.72, charP);
-              drawSeparatedKineticText(
-                ctx,
-                measureCache,
-                palette,
-                drawFont,
-                ch,
-                gx,
-                options.y + dy,
-                0,
-                scaledPx,
-                fillCol
-              );
-            }
+          ({ ch, gx, charP }) => {
+            ctx.globalAlpha = baseGlobalAlpha * smoothstep(0.08, 0.62, charP);
+            drawSeparatedKineticText(
+              ctx,
+              measureCache,
+              palette,
+              drawFont,
+              ch,
+              gx,
+              options.y,
+              0,
+              scaledPx,
+              fillCol
+            );
+          }
+        );
+        ctx.restore();
+
+        // Lower slice (-5px -> 0px)
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cursorX - slotPad, options.y, segW + slotPad * 2, halfH);
+        ctx.clip();
+        drawStaggeredCharReveal(
+          ctx,
+          measureCache,
+          palette,
+          drawFont,
+          seg.text,
+          cursorX - shearPx,
+          options.y,
+          segW,
+          segTrack,
+          scaledPx,
+          p,
+          fillCol,
+          reducedMotion,
+          ({ ch, gx, charP }) => {
+            ctx.globalAlpha = baseGlobalAlpha * smoothstep(0.08, 0.62, charP);
+            drawSeparatedKineticText(
+              ctx,
+              measureCache,
+              palette,
+              drawFont,
+              ch,
+              gx,
+              options.y,
+              0,
+              scaledPx,
+              fillCol
+            );
           }
         );
         ctx.restore();
@@ -1453,8 +1501,8 @@ export function drawWordUnitKineticLine(
         );
       }
 
-      if (p < 0.85 && !reducedMotion) {
-        ctx.strokeStyle = hexToRgba(palette.accent, 0.75 * (1 - p));
+      if (p < 0.88 && !reducedMotion) {
+        ctx.strokeStyle = hexToRgba(palette.accent, 0.82 * (1 - p * 0.85));
         ctx.lineWidth = ARK_LINE_WIDTHS.rule;
         ctx.beginPath();
         ctx.moveTo(cursorX - 6, options.y);
@@ -1467,7 +1515,7 @@ export function drawWordUnitKineticLine(
         ctx.fillRect(cursorX - 8, options.y - scaledPx * 0.45, 2.5, scaledPx * 0.9);
       }
     }
-    // YAN-05 (5): Staggered Xuan ink-drop bloom + single hero cinnabar seal box (strictly 1 fillRect!)
+    // YAN-05 (5): Engine 4 — Brush-Stroke Vertical Wipe + vermilion brush arc & seal pulse (strictly 1 fillRect!)
     else if (style.id === 5) {
       const bloomAlpha = smoothstep(0, 0.68, p);
       ctx.globalAlpha = baseGlobalAlpha * bloomAlpha;
@@ -1476,10 +1524,23 @@ export function drawWordUnitKineticLine(
         const boxH = scaledPx * 1.12;
         ctx.fillStyle = palette.accent;
         ctx.fillRect(cursorX - 4, options.y - boxH * 0.5, segW + 8, boxH);
+        // Subtle breathing outer cinnabar seal stroke pulse (stroke only, ZERO extra fillRect!)
+        if (!reducedMotion) {
+          const sealBreath = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(t60 * 2.4 + i));
+          ctx.strokeStyle = hexToRgba(palette.accent, sealBreath * departAlpha);
+          ctx.lineWidth = 1.1;
+          ctx.strokeRect(cursorX - 6.5, options.y - boxH * 0.5 - 2.5, segW + 13, boxH + 5);
+        }
       }
 
       const fillCol = seg.isHero ? "#FAF9F6" : palette.ink;
       if (!isSettled) {
+        // Top-to-bottom calligraphy brush-stroke vertical clip wipe
+        const wipeH = scaledPx * 1.68 * eased;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cursorX - 8, options.y - scaledPx * 0.84, segW + 16, wipeH);
+        ctx.clip();
         drawStaggeredCharReveal(
           ctx,
           measureCache,
@@ -1495,7 +1556,7 @@ export function drawWordUnitKineticLine(
           fillCol,
           reducedMotion,
           ({ ch, gx, slotW, charP, charEase }) => {
-            const cScale = lerp(1.18, 1.0, charEase);
+            const cScale = lerp(1.14, 1.0, charEase);
             const cCx = gx + slotW * 0.5;
             if (cScale > 1.01) {
               ctx.save();
@@ -1522,6 +1583,20 @@ export function drawWordUnitKineticLine(
             );
           }
         );
+        ctx.restore();
+
+        // Vermilion brush arc sweeping beneath ink stroke
+        ctx.strokeStyle = hexToRgba(palette.accent, 0.68 * (1 - p * 0.45));
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(cursorX, options.y + scaledPx * 0.58);
+        ctx.quadraticCurveTo(
+          cursorX + segW * 0.5 * eased,
+          options.y + scaledPx * 0.68,
+          cursorX + segW * eased,
+          options.y + scaledPx * 0.54
+        );
+        ctx.stroke();
       } else {
         drawSeparatedKineticText(
           ctx,
@@ -1777,11 +1852,16 @@ export function drawWordUnitKineticLine(
         ctx.fill();
       }
     }
-    // SAM-10 (10): Staggered boreal aurora wave shimmer across graphemes
+    // SAM-10 (10): Engine 4 — Brush-Stroke Vertical Wipe + aurora brush arc & seal pulse
     else if (style.id === 10) {
       const waveX = lerp(cursorX - 28, cursorX + segW + 28, eased);
       const baseColor = seg.isHero ? palette.accent : palette.ink;
       if (!isSettled) {
+        const wipeH = scaledPx * 1.68 * eased;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cursorX - 6, options.y - scaledPx * 0.84, segW + 12, wipeH);
+        ctx.clip();
         drawStaggeredCharReveal(
           ctx,
           measureCache,
@@ -1821,6 +1901,18 @@ export function drawWordUnitKineticLine(
             );
           }
         );
+        ctx.restore();
+        ctx.strokeStyle = hexToRgba(palette.accent, 0.65 * (1 - p * 0.4));
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(cursorX, options.y + scaledPx * 0.58);
+        ctx.quadraticCurveTo(
+          cursorX + segW * 0.5 * eased,
+          options.y + scaledPx * 0.68,
+          cursorX + segW * eased,
+          options.y + scaledPx * 0.54
+        );
+        ctx.stroke();
       } else {
         drawSeparatedKineticText(
           ctx,
@@ -1836,7 +1928,7 @@ export function drawWordUnitKineticLine(
         );
       }
     }
-    // KZM-11 (11): Staggered knight-lance neon kinetic slam + velocity bar on hero
+    // KZM-11 (11): Engine 2 — Cipher-Lock Mechanical Slam + neon velocity bar on hero
     else if (style.id === 11) {
       const slotPad = layout.segments.length > 1 ? 6 : 24;
       const fillCol = seg.isHero ? palette.accent : palette.ink;
@@ -1913,11 +2005,16 @@ export function drawWordUnitKineticLine(
       }
       ctx.restore();
     }
-    // AEG-07 (7): Staggered sonar wavefront sweep passing across characters
+    // AEG-07 (7): Engine 3 — Orbital Tracking Expand (+0.28em -> segTrack) + sonar wavefront settle
     else {
       const waveX = lerp(cursorX - 24, cursorX + segW + 24, eased);
       const baseColor = seg.isHero ? palette.accent : palette.ink;
       if (!isSettled) {
+        const extraShift = (1 - eased) * scaledPx * 0.28;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cursorX - 6, options.y - scaledPx * 0.84, segW + 12, scaledPx * 1.68);
+        ctx.clip();
         drawStaggeredCharReveal(
           ctx,
           measureCache,
@@ -1932,9 +2029,10 @@ export function drawWordUnitKineticLine(
           p,
           baseColor,
           reducedMotion,
-          ({ ch, gx, slotW, charP, charEase }) => {
+          ({ ch, gx, slotW, gi, total, charP, charEase }) => {
             const charCx = gx + slotW * 0.5;
             const dist = charCx - waveX;
+            const orbitalDx = total > 1 ? (gi - (total - 1) * 0.5) * extraShift * 0.45 : 0;
             let col = baseColor;
             let dy = (1 - charEase) * 6;
             if (Math.abs(dist) <= 34 || charP < 0.75) {
@@ -1950,7 +2048,7 @@ export function drawWordUnitKineticLine(
               palette,
               drawFont,
               ch,
-              gx,
+              gx + orbitalDx,
               options.y + dy,
               0,
               scaledPx,
@@ -1958,6 +2056,7 @@ export function drawWordUnitKineticLine(
             );
           }
         );
+        ctx.restore();
       } else {
         drawSeparatedKineticText(
           ctx,
@@ -1998,39 +2097,40 @@ export function drawWordUnitKineticLine(
       ctx.fill();
     }
 
-    // Living dwell optical light-sheen sweep & beat flare on settled hero segments (`p >= 0.96`)
+    // Living dwell animations once settled (`p >= 0.96`): light-safe clipped hero sheen + dwell rule
     if (isSettled && !reducedMotion && seg.isHero && segW > 6 && departAlpha > 0.02) {
-      if (!palette.isLight) {
-        const cycle = (t60 * 0.34 + (node.seed + i * 19) * 0.11) % 1;
-        if (cycle < 0.38) {
-          const sweepP = cycle / 0.38;
-          const sheenX = lerp(cursorX - 24, cursorX + segW + 24, sweepP);
-          const sheenW = Math.max(14, Math.min(34, segW * 0.24));
-          const boxH = scaledPx * 1.14;
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(cursorX - 4, options.y - boxH * 0.5, segW + 8, boxH);
-          ctx.clip();
-          ctx.fillStyle = `rgba(255, 255, 255, ${(0.19 * departAlpha).toFixed(3)})`;
-          ctx.beginPath();
-          ctx.moveTo(sheenX, options.y - boxH * 0.5);
-          ctx.lineTo(sheenX + sheenW, options.y - boxH * 0.5);
-          ctx.lineTo(sheenX + sheenW - 14, options.y + boxH * 0.5);
-          ctx.lineTo(sheenX - 14, options.y + boxH * 0.5);
-          ctx.closePath();
-          ctx.fill();
-          ctx.restore();
-        }
-      }
-      if (beatFlare > 0.22) {
-        const ry = options.y + scaledPx * 0.54;
-        ctx.strokeStyle = hexToRgba(palette.accent, (0.28 + beatFlare * 0.48) * departAlpha);
-        ctx.lineWidth = 1 + beatFlare * 0.9;
+      const cycle = (t60 * 0.34 + (node.seed + i * 19) * 0.11) % 1;
+      if (cycle < 0.38) {
+        const sweepP = cycle / 0.38;
+        const sheenX = lerp(cursorX - 24, cursorX + segW + 24, sweepP);
+        const sheenW = Math.max(14, Math.min(34, segW * 0.24));
+        const boxH = scaledPx * 1.14;
+        ctx.save();
         ctx.beginPath();
-        ctx.moveTo(cursorX, ry);
-        ctx.lineTo(cursorX + segW, ry);
-        ctx.stroke();
+        ctx.rect(cursorX - 4, options.y - boxH * 0.5, segW + 8, boxH);
+        ctx.clip();
+        ctx.fillStyle = palette.isLight
+          ? hexToRgba(palette.accent, 0.12 * departAlpha)
+          : `rgba(255, 255, 255, ${(0.19 * departAlpha).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.moveTo(sheenX, options.y - boxH * 0.5);
+        ctx.lineTo(sheenX + sheenW, options.y - boxH * 0.5);
+        ctx.lineTo(sheenX + sheenW - 14, options.y + boxH * 0.5);
+        ctx.lineTo(sheenX - 14, options.y + boxH * 0.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
       }
+      // Continuous subtle dwell progress underline rule (zero fillRect, strictly stroke)
+      const ry = options.y + scaledPx * 0.54;
+      const dwellAlpha =
+        (0.24 + 0.22 * (0.5 + 0.5 * Math.sin(t60 * 2.1 + i)) + beatFlare * 0.38) * departAlpha;
+      ctx.strokeStyle = hexToRgba(palette.accent, clamp(dwellAlpha, 0.05, 0.92));
+      ctx.lineWidth = 0.9 + beatFlare * 0.8;
+      ctx.beginPath();
+      ctx.moveTo(cursorX, ry);
+      ctx.lineTo(cursorX + segW, ry);
+      ctx.stroke();
     }
 
     ctx.restore();
@@ -2048,7 +2148,9 @@ export function drawWordUnitKineticLine(
         scaledPx,
         p,
         departAlpha,
-        beatFlare
+        beatFlare,
+        t60,
+        reducedMotion
       );
     }
   }
@@ -2220,10 +2322,18 @@ export function drawStyleNativeBilingualLockup(
   maxWidth: number,
   align: "left" | "center" | "right",
   nodeIndex: number,
-  overrideColor?: string
+  overrideColor?: string,
+  revealProgress = 1,
+  t60 = 0
 ): void {
   if (!translation.trim()) return;
+  const subP = smoothstep(0.14, 0.86, clamp(revealProgress, 0, 1));
+  if (subP <= 0.01) return;
+  const slideY = (1 - subP) * 5;
+  const drawY = y + slideY;
+  const breathe = 0.78 + 0.22 * (0.5 + 0.5 * Math.sin(t60 * 2.2 + nodeIndex));
   ctx.save();
+  ctx.globalAlpha *= subP;
   ctx.textAlign = align;
   ctx.textBaseline = "middle";
   const idxTag = String(nodeIndex + 1).padStart(2, "0");
@@ -2234,24 +2344,24 @@ export function drawStyleNativeBilingualLockup(
       ctx.font = buildArkFont("LATIN_EDITORIAL", ARK_TYPE_SCALE.T4 * 0.94, 400, true);
       ctx.strokeStyle = "rgba(9, 9, 11, 0.72)";
       ctx.lineWidth = 3.0;
-      ctx.strokeText(translation, x, y, maxWidth);
+      ctx.strokeText(translation, x, drawY, maxWidth);
       ctx.fillStyle = overrideColor ?? hexToRgba(style.ink, 0.86);
-      ctx.fillText(translation, x, y, maxWidth);
+      ctx.fillText(translation, x, drawY, maxWidth);
       break;
     }
     case "babel-folio": {
       ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T5 * 0.9, 500);
       const label = `[NOTE.${idxTag}] ${translation}`;
-      const lineW = Math.min(maxWidth, Math.max(120, ctx.measureText(label).width));
+      const lineW = Math.min(maxWidth, Math.max(120, ctx.measureText(label).width)) * subP;
       const rx0 = align === "center" ? x - lineW * 0.5 : align === "right" ? x - lineW : x;
-      ctx.strokeStyle = overrideColor ?? hexToRgba(style.ink, 0.34);
+      ctx.strokeStyle = overrideColor ?? hexToRgba(style.ink, 0.34 * breathe);
       ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
       ctx.beginPath();
-      ctx.moveTo(rx0, y - 13);
-      ctx.lineTo(rx0 + lineW, y - 13);
+      ctx.moveTo(rx0, drawY - 13);
+      ctx.lineTo(rx0 + lineW, drawY - 13);
       ctx.stroke();
       ctx.fillStyle = overrideColor ?? style.muted;
-      ctx.fillText(label, x, y, maxWidth);
+      ctx.fillText(label, x, drawY, maxWidth);
       break;
     }
     case "yan-cartography": {
@@ -2259,16 +2369,16 @@ export function drawStyleNativeBilingualLockup(
       const label = `注 · ${translation}`;
       const tw = Math.min(maxWidth, ctx.measureText(label).width);
       const bx = align === "center" ? x - tw * 0.5 - 10 : align === "right" ? x - tw - 10 : x - 10;
-      ctx.strokeStyle = style.accent;
+      ctx.strokeStyle = hexToRgba(style.accent, breathe);
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.moveTo(bx + 4, y - 9);
-      ctx.lineTo(bx, y - 9);
-      ctx.lineTo(bx, y + 9);
-      ctx.lineTo(bx + 4, y + 9);
+      ctx.moveTo(bx + 4, drawY - 9);
+      ctx.lineTo(bx, drawY - 9);
+      ctx.lineTo(bx, drawY + 9);
+      ctx.lineTo(bx + 4, drawY + 9);
       ctx.stroke();
       ctx.fillStyle = overrideColor ?? hexToRgba(style.accent2, 0.9);
-      ctx.fillText(label, x, y, maxWidth);
+      ctx.fillText(label, x, drawY, maxWidth);
       break;
     }
     case "laterano-liturgical": {
@@ -2276,15 +2386,15 @@ export function drawStyleNativeBilingualLockup(
       const tw = Math.min(maxWidth - 28, ctx.measureText(translation).width);
       const cx = align === "center" ? x : align === "right" ? x - tw * 0.5 : x + tw * 0.5;
       ctx.fillStyle = overrideColor ?? style.accent2;
-      ctx.fillText(translation, x, y, Math.max(40, maxWidth - 28));
+      ctx.fillText(translation, x, drawY, Math.max(40, maxWidth - 28));
       // Flank with tiny 45° gold diamonds
-      ctx.fillStyle = style.accent;
+      ctx.fillStyle = hexToRgba(style.accent, breathe);
       for (const dx of [cx - tw * 0.5 - 12, cx + tw * 0.5 + 12]) {
         ctx.beginPath();
-        ctx.moveTo(dx, y - 3.5);
-        ctx.lineTo(dx + 3.5, y);
-        ctx.lineTo(dx, y + 3.5);
-        ctx.lineTo(dx - 3.5, y);
+        ctx.moveTo(dx, drawY - 3.5);
+        ctx.lineTo(dx + 3.5, drawY);
+        ctx.lineTo(dx, drawY + 3.5);
+        ctx.lineTo(dx - 3.5, drawY);
         ctx.closePath();
         ctx.fill();
       }
@@ -2294,7 +2404,7 @@ export function drawStyleNativeBilingualLockup(
       ctx.font = buildArkFont("LATIN_WIDE", ARK_TYPE_SCALE.T5 * 0.88, 500);
       const label = `[TRJ.${idxTag}] ${translation.toUpperCase()}`;
       ctx.fillStyle = overrideColor ?? style.muted;
-      ctx.fillText(label, x, y, maxWidth);
+      ctx.fillText(label, x, drawY, maxWidth);
       break;
     }
     case "endfield-industrial": {
@@ -2302,53 +2412,65 @@ export function drawStyleNativeBilingualLockup(
       const label = `[SYS:${idxTag}] ${translation.toUpperCase()}`;
       if (align === "left") {
         ctx.fillStyle = style.accent;
-        ctx.fillRect(x - 10, y - 7, 4, 14);
+        ctx.fillRect(x - 10, drawY - 7, 4, 14 * subP);
       }
       ctx.fillStyle = overrideColor ?? hexToRgba(style.ink, 0.82);
-      ctx.fillText(label, x, y, maxWidth);
+      ctx.fillText(label, x, drawY, maxWidth);
       break;
     }
     case "aegir-abyssal": {
       ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T5 * 0.9, 500);
       const label = `DEPTH // ${translation}`;
       ctx.fillStyle = overrideColor ?? hexToRgba(style.accent, 0.82);
-      ctx.fillText(label, x, y, maxWidth);
+      ctx.fillText(label, x, drawY, maxWidth);
       break;
     }
     case "kjerag-glacier": {
       ctx.font = buildArkFont("LATIN_EDITORIAL", ARK_TYPE_SCALE.T4 * 0.88, 500);
       const label = `KJR · ${translation}`;
       ctx.fillStyle = overrideColor ?? style.muted;
-      ctx.fillText(label, x, y, maxWidth);
+      ctx.fillText(label, x, drawY, maxWidth);
       break;
     }
     case "victoria-brass": {
       ctx.font = buildArkFont("LATIN_EDITORIAL", ARK_TYPE_SCALE.T4 * 0.92, 600, true);
       const label = `— ${translation} —`;
       ctx.fillStyle = overrideColor ?? style.accent;
-      ctx.fillText(label, x, y, maxWidth);
+      ctx.fillText(label, x, drawY, maxWidth);
       break;
     }
     case "sami-aurora": {
       ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T5 * 0.88, 500);
       const label = `[AURORA.${idxTag}] ${translation}`;
       ctx.fillStyle = overrideColor ?? hexToRgba(style.accent, 0.86);
-      ctx.fillText(label, x, y, maxWidth);
+      ctx.fillText(label, x, drawY, maxWidth);
       break;
     }
     case "kazimierz-arena": {
       ctx.font = buildArkFont("LATIN_TECH", ARK_TYPE_SCALE.T5 * 0.94, 700);
       const label = `[ARENA:${idxTag}] ${translation.toUpperCase()}`;
       ctx.fillStyle = overrideColor ?? style.accent;
-      ctx.fillText(label, x, y, maxWidth);
+      ctx.fillText(label, x, drawY, maxWidth);
       break;
     }
     default: {
       ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T5 * 0.9, 600);
       ctx.fillStyle = overrideColor ?? style.muted;
-      ctx.fillText(`// ${translation.toUpperCase()}`, x, y, maxWidth);
+      ctx.fillText(`// ${translation.toUpperCase()}`, x, drawY, maxWidth);
       break;
     }
+  }
+
+  // Sliding accent hairline rule (omitted on borderless siracusa-noir & babel-folio which draws top rule)
+  if (frameKind !== "siracusa-noir" && frameKind !== "babel-folio") {
+    const ruleW = Math.min(maxWidth * 0.42, 160) * subP;
+    const rx0 = align === "center" ? x - ruleW * 0.5 : align === "right" ? x - ruleW : x;
+    ctx.strokeStyle = hexToRgba(style.accent, 0.36 * breathe);
+    ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
+    ctx.beginPath();
+    ctx.moveTo(rx0, drawY + 12);
+    ctx.lineTo(rx0 + ruleW, drawY + 12);
+    ctx.stroke();
   }
   ctx.restore();
 }

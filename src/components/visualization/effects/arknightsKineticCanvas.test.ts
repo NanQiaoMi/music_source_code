@@ -29,17 +29,25 @@ import { ArknightsCoverPlateCache, resolveCoverSourceUrl } from "./arknightsCove
 import {
   ARK_NEAR_CLIP_DIST,
   buildWeldedTracePoints,
+  drawAmbientDriftMotes,
   drawAnimatedCalloutLeader,
   drawAnimatedCornerLockBrackets,
+  drawArchivalStampAndTape,
   drawBeatImpactAccent,
+  drawChineseCloudScroll,
+  drawConstellationEphemeris,
   drawDataMatrix2D,
+  drawDendriticSnowCrystal,
   drawDiagonalHatchBand,
+  drawGothicRoseTracery,
   drawLissajousScope,
   drawLiveStatusBeacon,
   drawMicroEqualizer,
   drawMicroTelemetryCluster,
   drawOrbitalDialWidget,
+  drawPrecisionGearTrain,
   drawScrollingTickerBand,
+  drawSonarSweepOverlay,
   drawStyleOrnamentDivider,
   drawStyledTrace,
   drawTraditionalPatternBand,
@@ -3563,6 +3571,297 @@ describe("V9 Frame-Smoothness & Zero-Blur Performance Regression Tests", () => {
       mockAudioState.isPlaying = prevPlaying;
       mockAudioState.currentTime = prevTime;
       mockAudioState.duration = prevDur;
+    }
+  });
+});
+
+describe("V10 Cinema MV Detail Overhaul — 8 Ornamental Primitives, 5 Kinetic Engines & Designer Fonts", () => {
+  it("keeps refined V10 CJK/Latin fallback stacks with zero SimSun and preloads 300/500/600/700/900 weights", () => {
+    expect(ARK_FONTS.LATIN_EDITORIAL.startsWith('"Playfair Display"')).toBe(true);
+    expect(ARK_FONTS.CJK_SERIF).toContain("Source Han Serif SC");
+    expect(ARK_FONTS.CJK_SANS).toContain("HarmonyOS Sans SC");
+    expect(ARK_FONTS.CJK_TECH).toContain("ZCOOL QingKe HuangYou");
+    for (const stack of Object.values(ARK_FONTS)) {
+      expect(stack).not.toContain("SimSun");
+    }
+
+    const originalDesc = Object.getOwnPropertyDescriptor(document, "fonts");
+    try {
+      const loadMock = vi.fn((_spec: string, _sample?: string) => Promise.resolve([]));
+      Object.defineProperty(document, "fonts", {
+        configurable: true,
+        value: { load: loadMock },
+      });
+      preloadArkFontsForText("雪境极光歌剧终末");
+      const specs = loadMock.mock.calls.map((c) => String(c[0]));
+      expect(specs.some((s) => s.includes("300 "))).toBe(true);
+      expect(specs.some((s) => s.includes("500 "))).toBe(true);
+      expect(specs.some((s) => s.includes("600 "))).toBe(true);
+      expect(specs.some((s) => s.includes("700 "))).toBe(true);
+      expect(specs.some((s) => s.includes("900 "))).toBe(true);
+    } finally {
+      if (originalDesc) {
+        Object.defineProperty(document, "fonts", originalDesc);
+      } else {
+        delete (document as unknown as { fonts?: unknown }).fonts;
+      }
+    }
+  });
+
+  it("renders all 8 V10 ornamental & atmospheric primitives cleanly with zero shadowBlur, zero per-particle gradients, zero setTransform & Polarity Fuse", () => {
+    for (let styleId = 0; styleId < 12; styleId += 1) {
+      const style = resolveArkArtStyle(styleId);
+      const rec = createRecordedMockCtx(1280, 720);
+      let maxShadowBlur = 0;
+      let radialGradCalls = 0;
+      const trackedCtx = new Proxy(rec.ctx, {
+        get(target, prop, receiver) {
+          if (prop === "createRadialGradient") {
+            return (...args: unknown[]) => {
+              radialGradCalls += 1;
+              return (target.createRadialGradient as (...a: unknown[]) => CanvasGradient)(...args);
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+        set(target, prop, value, receiver) {
+          if (prop === "shadowBlur" && typeof value === "number" && value > maxShadowBlur) {
+            maxShadowBlur = value;
+          }
+          return Reflect.set(target, prop, value, receiver);
+        },
+      });
+
+      expect(() =>
+        drawPrecisionGearTrain(trackedCtx, 220, 220, 48, style.ink, style.accent, 14.2, 0.85)
+      ).not.toThrow();
+      expect(() =>
+        drawGothicRoseTracery(
+          trackedCtx,
+          420,
+          220,
+          56,
+          style.ink,
+          style.accent,
+          style.accent2,
+          14.2,
+          0.85
+        )
+      ).not.toThrow();
+      expect(() =>
+        drawConstellationEphemeris(
+          trackedCtx,
+          640,
+          220,
+          58,
+          style.ink,
+          style.accent,
+          style.accent2,
+          14.2,
+          0.85
+        )
+      ).not.toThrow();
+      expect(() =>
+        drawChineseCloudScroll(trackedCtx, 820, 220, 1.0, style.accent, 0.7, styleId % 2 === 1)
+      ).not.toThrow();
+      expect(() =>
+        drawDendriticSnowCrystal(trackedCtx, 960, 220, 32, style.accent, 0.4, 0.75)
+      ).not.toThrow();
+      expect(() =>
+        drawSonarSweepOverlay(trackedCtx, 1100, 220, 52, style.accent, style.ink, 14.2, 0.7)
+      ).not.toThrow();
+      expect(() =>
+        drawArchivalStampAndTape(
+          trackedCtx,
+          180,
+          420,
+          220,
+          140,
+          style.accent,
+          style.ink,
+          style.code,
+          77 + styleId,
+          0.85
+        )
+      ).not.toThrow();
+      expect(() =>
+        drawAmbientDriftMotes(
+          trackedCtx,
+          1280,
+          720,
+          styleId,
+          style.ink,
+          style.accent,
+          style.accent2,
+          14.2,
+          0.8,
+          style.isLight,
+          false
+        )
+      ).not.toThrow();
+      expect(() =>
+        drawAmbientDriftMotes(
+          trackedCtx,
+          1280,
+          720,
+          styleId,
+          style.ink,
+          style.accent,
+          style.accent2,
+          14.2,
+          0.8,
+          style.isLight,
+          true
+        )
+      ).not.toThrow();
+
+      expect(maxShadowBlur).toBe(0);
+      expect(radialGradCalls).toBe(0);
+      expect(rec.setTransformCalls).toHaveLength(0);
+      if (styleId === 2 || styleId === 6 || styleId === 8) {
+        expect(style.isLight).toBe(true);
+        expect(rec.compositeOps).not.toContain("screen");
+        expect(rec.compositeOps).not.toContain("lighter");
+      }
+    }
+  });
+
+  it("renders all 5 V10 kinetic engines, 12 flagships, outer corner craft, and full E2E frames with zero shadowBlur, zero overlap, UI clearance & Polarity Fuse", () => {
+    const cache = createArkTextMeasureCache(getArkFontEpoch());
+    const audio = {
+      ...new ArkAudioTelemetry().update(new Uint8Array(128).fill(185), 1 / 60, 2.0, true),
+      beatPulse: 0.85,
+      snarePulse: 0.75,
+      beatHit: true,
+      energy: 0.88,
+    };
+    const typeMaskCanvas = document.createElement("canvas");
+    typeMaskCanvas.width = 480;
+    typeMaskCanvas.height = 180;
+
+    for (let styleId = 0; styleId < 12; styleId += 1) {
+      const style = resolveArkArtStyle(styleId);
+      const flagship = ARK_FLAGSHIP_PROTOTYPES[styleId]!;
+
+      for (const revealFrac of [0.15, 0.55, 0.92, 1.0] as const) {
+        const rec = createRecordedMockCtx(1280, 720);
+        let maxShadowBlur = 0;
+        const trackedCtx = new Proxy(rec.ctx, {
+          set(target, prop, value, receiver) {
+            if (prop === "shadowBlur" && typeof value === "number" && value > maxShadowBlur) {
+              maxShadowBlur = value;
+            }
+            return Reflect.set(target, prop, value, receiver);
+          },
+        });
+        const musicTime = 10 + revealFrac * 3.0;
+        const node: ArkCanvasNode = {
+          id: `v10-engine-${styleId}-${revealFrac}`,
+          index: styleId,
+          seed: 1000 + styleId,
+          actIndex: styleId % 4,
+          styleId,
+          section: "chorus",
+          prototype: flagship,
+          tStart: 10,
+          tEnd: 16,
+          tRevealEnd: 13,
+          text: "穿过风雪与穹顶寻回星辰坐标",
+          heroKeyword: "星辰",
+          translation: "Through blizzards and vaults we reclaim the stars",
+          wordUnits: [
+            { text: "穿过风雪与穹顶", start: 10.0, end: 11.0, lineIndex: styleId },
+            { text: "寻回", start: 11.0, end: 11.7, lineIndex: styleId },
+            { text: "星辰", start: 11.7, end: 12.4, lineIndex: styleId },
+            { text: "坐标", start: 12.4, end: 13.0, lineIndex: styleId },
+          ],
+          codeTag: `${style.code} // V10`,
+          subLabel: style.actTitle,
+          x: 0,
+          y: 0,
+          w: 1420,
+          h: 660,
+          rot: 0,
+          targetZoom: 1,
+          transitionIn: "T1",
+          transitionDuration: 0.5,
+          isShortLine: false,
+        };
+        const rc = {
+          ctx: trackedCtx,
+          node,
+          lifecycle: resolveNodeLifecycle(node, musicTime),
+          palette: style,
+          style,
+          audio,
+          t60: musicTime,
+          t12: quantizeStepTime(musicTime, 12),
+          musicTime,
+          camZoom: 1.0,
+          worldToScreenScale: 0.8,
+          measureCache: cache,
+          reducedMotion: false,
+          polarityFlashAllowed: false,
+          typeMaskCanvas,
+        };
+        expect(renderFlagshipPrototype(rc, style)).toBe(true);
+        expect(() =>
+          drawWordUnitKineticLine(rc, style, {
+            text: node.text,
+            heroWord: node.heroKeyword,
+            x: -260,
+            y: 0,
+            maxWidth: 520,
+            baseFontSize: 44,
+          })
+        ).not.toThrow();
+
+        expect(maxShadowBlur).toBe(0);
+        expect(rec.setTransformCalls).toHaveLength(0);
+        if (styleId === 2 || styleId === 6 || styleId === 8) {
+          expect(rec.compositeOps).not.toContain("screen");
+          expect(rec.compositeOps).not.toContain("lighter");
+        }
+      }
+
+      // Full-frame E2E V10 check (corner craft, ambient drift motes, HUD hygiene, top-right clearance)
+      const { effectCtx, recorded } = createEffectCtx({
+        time: 4000 + styleId * 200,
+        params: {
+          styleMode: styleId + 1,
+          hudDetail: 1.0,
+          motionFx: 1.4,
+          letterbox: 1.0,
+          blueprintDensity: 1.2,
+          grainTexture: 1.0,
+        },
+      });
+      let frameMaxBlur = 0;
+      effectCtx.ctx = new Proxy(effectCtx.ctx, {
+        set(target, prop, value, receiver) {
+          if (prop === "shadowBlur" && typeof value === "number" && value > frameMaxBlur) {
+            frameMaxBlur = value;
+          }
+          return Reflect.set(target, prop, value, receiver);
+        },
+      });
+      expect(() => drawArknightsKineticCanvas(effectCtx)).not.toThrow();
+      expect(frameMaxBlur).toBe(0);
+      expect(recorded.setTransformCalls).toHaveLength(0);
+      for (const text of recorded.fillTexts) {
+        for (const enumName of ALL_ARK_PROTOTYPES) {
+          expect(text).not.toContain(enumName);
+        }
+      }
+      if (styleId === 2 || styleId === 6 || styleId === 8) {
+        expect(recorded.compositeOps).not.toContain("screen");
+        expect(recorded.compositeOps).not.toContain("lighter");
+      }
+      const lbRec = createRecordedMockCtx(1280, 720);
+      drawCinemaLetterbox(lbRec.ctx, 1280, 720, style, 1.0, style);
+      for (const call of lbRec.fillTextCalls) {
+        expect(call.x > 1280 - 260 && call.y < 78).toBe(false);
+      }
     }
   });
 });
