@@ -29,15 +29,21 @@ import { ArknightsCoverPlateCache, resolveCoverSourceUrl } from "./arknightsCove
 import {
   ARK_NEAR_CLIP_DIST,
   buildWeldedTracePoints,
+  drawAnimatedCalloutLeader,
   drawAnimatedCornerLockBrackets,
   drawBeatImpactAccent,
+  drawDataMatrix2D,
   drawDiagonalHatchBand,
   drawLissajousScope,
   drawLiveStatusBeacon,
   drawMicroEqualizer,
   drawMicroTelemetryCluster,
+  drawOrbitalDialWidget,
   drawScrollingTickerBand,
+  drawStyleOrnamentDivider,
   drawStyledTrace,
+  drawTraditionalPatternBand,
+  drawWaxSealStamp,
   fillMaterialTextureOverlay,
   proj3D,
   projectPinholePlane,
@@ -92,6 +98,7 @@ import {
   getArkFontEpoch,
   interpolateSamePolarityPalette,
   preloadArkCanvasFonts,
+  preloadArkFontsForText,
   quantizeStepTime,
   resolveArkArtStyle,
   resolveArkPalette,
@@ -3037,5 +3044,316 @@ describe("V7 Cinema Typography, True Font Preload & Living Motion-Graphics Overh
         expect(call.x > 1280 - 260 && call.y < 78).toBe(false);
       }
     }
+  });
+});
+
+describe("V8 Official MV Graphic Mastery, Per-Song Font Subsetting & Kinetic Typography Polish", () => {
+  it("deduplicates & memoizes per-song CJK/Latin subsets in preloadArkFontsForText, prioritizes Playfair Display, and bans SimSun", async () => {
+    expect(ARK_FONTS.LATIN_EDITORIAL.startsWith('"Playfair Display"')).toBe(true);
+    expect(ARK_FONTS.CJK_TECH).toContain("ZCOOL QingKe HuangYou");
+    for (const stack of Object.values(ARK_FONTS)) {
+      expect(stack).not.toContain("SimSun");
+    }
+
+    const originalDesc = Object.getOwnPropertyDescriptor(document, "fonts");
+    try {
+      Object.defineProperty(document, "fonts", { configurable: true, value: undefined });
+      expect(() => preloadArkFontsForText("源石风暴 ABBA")).not.toThrow();
+
+      const loadMock = vi.fn((_spec: string, _sample?: string) => Promise.resolve([]));
+      Object.defineProperty(document, "fonts", {
+        configurable: true,
+        value: { load: loadMock },
+      });
+
+      const epochBefore = getArkFontEpoch();
+      preloadArkFontsForText("源石 源石风暴 ABBA");
+      const firstCount = loadMock.mock.calls.length;
+      expect(firstCount).toBeGreaterThanOrEqual(20);
+      expect(loadMock.mock.calls.every((args) => args[1] === "源石风暴AB")).toBe(true);
+
+      // Repeating identical or already-seen characters must be a zero-cost no-op
+      preloadArkFontsForText("风暴 源石 BAA");
+      expect(loadMock.mock.calls.length).toBe(firstCount);
+
+      // Introducing new characters requests ONLY the unseen delta characters
+      preloadArkFontsForText("源石新黎明");
+      expect(loadMock.mock.calls.length).toBe(firstCount * 2);
+      expect(loadMock.mock.calls[firstCount]![1]).toBe("新黎明");
+
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(getArkFontEpoch()).toBeGreaterThan(epochBefore);
+    } finally {
+      if (originalDesc) {
+        Object.defineProperty(document, "fonts", originalDesc);
+      } else {
+        delete (document as unknown as { fonts?: unknown }).fonts;
+      }
+    }
+  });
+
+  it("renders all 6 new V8 MV ornamental primitives across all 12 styles with Polarity Fuse on 2, 6, 8 and zero setTransform", () => {
+    const audio = {
+      ...new ArkAudioTelemetry().update(new Uint8Array(128).fill(185), 1 / 60, 2.0, true),
+      beatPulse: 0.78,
+      snarePulse: 0.66,
+      energy: 0.84,
+    };
+    const patternKinds = ["huiwen", "quatrefoil", "chevron-stream", "rune-knot"] as const;
+
+    for (let styleId = 0; styleId < 12; styleId += 1) {
+      const style = resolveArkArtStyle(styleId);
+      const rec = createRecordedMockCtx(1280, 720);
+
+      expect(() =>
+        drawDataMatrix2D(rec.ctx, 40, 100, 36, 100 + styleId, style.ink, style.accent, 12)
+      ).not.toThrow();
+      expect(() =>
+        drawStyleOrnamentDivider(rec.ctx, 120, 220, 420, style, 0.85, 12.4)
+      ).not.toThrow();
+      expect(() =>
+        drawAnimatedCalloutLeader(
+          rec.ctx,
+          180,
+          300,
+          230,
+          260,
+          340,
+          `${style.code} // TAG`,
+          style.accent,
+          style.ink,
+          0.9
+        )
+      ).not.toThrow();
+      expect(() =>
+        drawOrbitalDialWidget(
+          rec.ctx,
+          540,
+          300,
+          44,
+          12.4,
+          audio,
+          style.accent,
+          style.accent2,
+          style.muted
+        )
+      ).not.toThrow();
+      expect(() =>
+        drawWaxSealStamp(rec.ctx, 720, 300, 28, style.sealGlyph, style.accent, style.bg, -0.14)
+      ).not.toThrow();
+      expect(() =>
+        drawTraditionalPatternBand(
+          rec.ctx,
+          80,
+          660,
+          360,
+          18,
+          patternKinds[styleId % patternKinds.length]!,
+          style.muted,
+          style.accent,
+          12.4
+        )
+      ).not.toThrow();
+
+      expect(rec.setTransformCalls).toHaveLength(0);
+      expect(rec.fillTexts.some((t) => t.includes(style.code))).toBe(true);
+      if (styleId === 2 || styleId === 6 || styleId === 8) {
+        expect(style.isLight).toBe(true);
+        expect(rec.compositeOps).not.toContain("screen");
+        expect(rec.compositeOps).not.toContain("lighter");
+      }
+    }
+  });
+
+  it("renders all 12 flagships, V8 shared prototypes, and dual-pass kinetic echo typography at 0.25 / 0.65 / 1.0 with zero overlap, Polarity Fuse & UI clearance", () => {
+    const cache = createArkTextMeasureCache(getArkFontEpoch());
+    const audio = {
+      ...new ArkAudioTelemetry().update(new Uint8Array(128).fill(190), 1 / 60, 2.0, true),
+      beatPulse: 0.82,
+      snarePulse: 0.72,
+      beatHit: true,
+      energy: 0.86,
+    };
+    const typeMaskCanvas = document.createElement("canvas");
+    typeMaskCanvas.width = 480;
+    typeMaskCanvas.height = 180;
+
+    for (let styleId = 0; styleId < 12; styleId += 1) {
+      const style = resolveArkArtStyle(styleId);
+      const flagship = ARK_FLAGSHIP_PROTOTYPES[styleId]!;
+
+      // Dual-pass kinetic echo typography at 0.25 / 0.65 / 1.0 + departure feathering near tEnd
+      for (const revealFrac of [0.25, 0.65, 1.0] as const) {
+        const rec = createRecordedMockCtx(1280, 720);
+        const musicTime = revealFrac === 1.0 ? 15.88 : 10 + revealFrac * 3.0;
+        const node: ArkCanvasNode = {
+          id: `v8-flagship-${styleId}-${revealFrac}`,
+          index: styleId,
+          seed: 800 + styleId,
+          actIndex: styleId % 4,
+          styleId,
+          section: "chorus",
+          prototype: flagship,
+          tStart: 10,
+          tEnd: 16,
+          tRevealEnd: 13,
+          text: "穿过星海与极光刻下坐标",
+          heroKeyword: "极光",
+          translation: "Across starlight and aurora we engrave the coordinates",
+          wordUnits: [
+            { text: "穿过星海与", start: 10.0, end: 10.9, lineIndex: styleId },
+            { text: "极光", start: 10.9, end: 11.8, lineIndex: styleId },
+            { text: "刻下坐标", start: 11.8, end: 13.0, lineIndex: styleId },
+          ],
+          codeTag: `${style.code} // V8`,
+          subLabel: style.actTitle,
+          x: 0,
+          y: 0,
+          w: 1420,
+          h: 660,
+          rot: 0,
+          targetZoom: 1,
+          transitionIn: "T1",
+          transitionDuration: 0.5,
+          isShortLine: false,
+        };
+        const rc = {
+          ctx: rec.ctx,
+          node,
+          lifecycle: resolveNodeLifecycle(node, musicTime),
+          palette: style,
+          style,
+          audio,
+          t60: musicTime,
+          t12: quantizeStepTime(musicTime, 12),
+          musicTime,
+          camZoom: 1.0,
+          worldToScreenScale: 0.8,
+          measureCache: cache,
+          reducedMotion: false,
+          polarityFlashAllowed: false,
+          typeMaskCanvas,
+        };
+        expect(renderFlagshipPrototype(rc, style)).toBe(true);
+        expect(() =>
+          drawWordUnitKineticLine(rc, style, {
+            text: node.text,
+            heroWord: node.heroKeyword,
+            x: -260,
+            y: 0,
+            maxWidth: 520,
+            baseFontSize: 44,
+          })
+        ).not.toThrow();
+
+        const layout = computeKineticLineSegmentBounds(rec.ctx, cache, style, {
+          segments: [
+            { text: "穿过星海与", isHero: false, progress: revealFrac },
+            { text: "极光", isHero: true, progress: revealFrac },
+            { text: "刻下坐标", isHero: false, progress: revealFrac },
+          ],
+          text: node.text,
+          x: -260,
+          maxWidth: 520,
+          baseFontSize: 44,
+        });
+        for (let i = 0; i < layout.segments.length - 1; i += 1) {
+          expect(layout.segments[i]!.x + layout.segments[i]!.width).toBeLessThanOrEqual(
+            layout.segments[i + 1]!.x + 0.01
+          );
+        }
+
+        expect(rec.setTransformCalls).toHaveLength(0);
+        if (styleId === 2 || styleId === 6 || styleId === 8) {
+          expect(rec.compositeOps).not.toContain("screen");
+          expect(rec.compositeOps).not.toContain("lighter");
+        }
+      }
+
+      // Full-frame E2E V8 check: zero setTransform, Polarity Fuse, top-right UI zone clearance
+      const { effectCtx, recorded } = createEffectCtx({
+        time: 3600 + styleId * 190,
+        params: {
+          styleMode: styleId + 1,
+          hudDetail: 1.0,
+          motionFx: 1.4,
+          letterbox: 1.0,
+          blueprintDensity: 1.2,
+          grainTexture: 1.0,
+        },
+      });
+      expect(() => drawArknightsKineticCanvas(effectCtx)).not.toThrow();
+      expect(recorded.setTransformCalls).toHaveLength(0);
+      if (styleId === 2 || styleId === 6 || styleId === 8) {
+        expect(recorded.compositeOps).not.toContain("screen");
+        expect(recorded.compositeOps).not.toContain("lighter");
+      }
+      const lbRec = createRecordedMockCtx(1280, 720);
+      drawCinemaLetterbox(lbRec.ctx, 1280, 720, style, 1.0, style);
+      for (const call of lbRec.fillTextCalls) {
+        expect(call.x > 1280 - 260 && call.y < 78).toBe(false);
+      }
+    }
+
+    // All V8-enriched shared prototypes render cleanly with zero setTransform
+    const v8SharedProtos = [
+      "PRTS_DOSSIER",
+      "PORTAL_THROUGH_LETTER",
+      "SPLIT_EDITORIAL_SPREAD",
+      "CONSTRUCTIVIST_SLASH",
+      "LONE_TRAIL_TELEMETRY",
+      "TOPOGRAPHIC_INK_STELE",
+      "KINETIC_TRACKING_RING",
+    ] as const;
+    v8SharedProtos.forEach((prototype, idx) => {
+      const style = resolveArkArtStyle((idx * 2) % 12);
+      const rec = createRecordedMockCtx(1280, 720);
+      const node: ArkCanvasNode = {
+        id: `v8-shared-${prototype}`,
+        index: idx,
+        seed: 850 + idx,
+        actIndex: 0,
+        styleId: style.id,
+        section: "verse",
+        prototype,
+        tStart: 6,
+        tEnd: 11,
+        tRevealEnd: 8.5,
+        text: "穿过星海寻回坐标 // V8 ORNAMENT",
+        heroKeyword: "星海",
+        translation: "Tracing coordinates across the starfield",
+        codeTag: `${style.code} // SHARED`,
+        subLabel: style.actTitle,
+        x: 0,
+        y: 0,
+        w: 1080,
+        h: 520,
+        rot: 0,
+        targetZoom: 1,
+        transitionIn: "T1",
+        transitionDuration: 0.5,
+        isShortLine: false,
+      };
+      expect(() =>
+        renderArknightsNode({
+          ctx: rec.ctx,
+          node,
+          lifecycle: resolveNodeLifecycle(node, 8.2),
+          palette: style,
+          style,
+          audio,
+          t60: 8.2,
+          t12: quantizeStepTime(8.2, 12),
+          musicTime: 8.2,
+          camZoom: 1.0,
+          worldToScreenScale: 0.78,
+          measureCache: cache,
+          reducedMotion: false,
+          polarityFlashAllowed: false,
+          typeMaskCanvas,
+        })
+      ).not.toThrow();
+      expect(rec.setTransformCalls).toHaveLength(0);
+    });
   });
 });

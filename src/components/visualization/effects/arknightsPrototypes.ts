@@ -21,20 +21,25 @@
 
 import { renderFlagshipLod, renderFlagshipPrototype } from "./arknightsFlagshipPrototypes";
 import {
+  drawAnimatedCalloutLeader,
   drawAnimatedCornerLockBrackets,
   drawChamferRect,
   drawColorCalibrationStrip,
   drawCornerBrackets,
   drawCropMarks,
+  drawDataMatrix2D,
   drawDeterministicBarcode,
   drawDiagonalHatchBand,
   drawDotMatrix,
   drawHazardStripeBand,
   drawLissajousScope,
   drawMicroTelemetryCluster,
+  drawOrbitalDialWidget,
   drawOriginiumRhombus,
   drawRegistrationCross,
   drawRulerScale,
+  drawStyleOrnamentDivider,
+  drawWaxSealStamp,
   fillHalftoneBlock,
 } from "./arknightsGraphics";
 import { extractHeroKeyword } from "./arknightsLyricsEngine";
@@ -708,8 +713,27 @@ function renderPrtsDossier(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec
     palette.muted,
     "right"
   );
+  drawStyleOrnamentDivider(
+    ctx,
+    -hw + 52,
+    -hh + 46,
+    Math.max(120, node.w - 240),
+    style,
+    enterP,
+    rc.t60
+  );
 
   drawDeterministicBarcode(ctx, -hw + 48, footY, 210, 32, node.seed, hexToRgba(palette.ink, 0.78));
+  drawDataMatrix2D(
+    ctx,
+    -hw + 270,
+    footY + 2,
+    28,
+    node.seed + 3,
+    palette.ink,
+    palette.accent,
+    Math.floor(rc.t12 * 12)
+  );
 
   const meterX = hw - 260;
   const segW = 14;
@@ -1508,6 +1532,15 @@ function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtS
   ctx.moveTo(-ruleHalf, bandY + bandH);
   ctx.lineTo(ruleHalf, bandY + bandH);
   ctx.stroke();
+  drawStyleOrnamentDivider(
+    ctx,
+    -maxBodyW * 0.36,
+    bandY + bandH + 10,
+    maxBodyW * 0.72,
+    style,
+    enterP,
+    rc.t60
+  );
 
   wrapped.forEach((line, idx) => {
     drawWordUnitKineticLine(rc, style, {
@@ -1579,6 +1612,30 @@ function renderLoneTrailTelemetry(rc: ArkPrototypeRenderContext, style: ArkArtSt
   const compCx = (-hw + splitX) * 0.5;
   const compCy = -28;
   const compR = Math.min((splitX + hw) * 0.36, hh * 0.52);
+
+  drawOrbitalDialWidget(
+    ctx,
+    compCx,
+    compCy,
+    compR * 0.96,
+    t60,
+    audio,
+    palette.accent,
+    palette.accent2,
+    palette.muted
+  );
+  drawAnimatedCalloutLeader(
+    ctx,
+    compCx + compR * 0.65,
+    compCy - compR * 0.65,
+    splitX - 24,
+    -hh + 30,
+    splitX - 78,
+    "GYRO",
+    palette.accent,
+    palette.ink,
+    enterP
+  );
 
   ctx.save();
   ctx.strokeStyle = hexToRgba(palette.accent, 0.6);
@@ -2040,6 +2097,17 @@ function renderConstructivistSlash(rc: ArkPrototypeRenderContext, style: ArkArtS
   ctx.restore();
 
   drawDiagonalHatchBand(ctx, -hw + 28, hh - 36, 110, 10, hexToRgba(palette.accent, 0.32), 10, 1.1);
+  drawDataMatrix2D(
+    ctx,
+    -hw + 148,
+    hh - 42,
+    22,
+    node.seed + 7,
+    palette.ink,
+    palette.accent,
+    Math.floor(rc.t12 * 12)
+  );
+  drawStyleOrnamentDivider(ctx, -hw + 28, -hh + 34, node.w * 0.48, style, rev, rc.t60);
 
   // Translation + editorial folio rule
   if (node.translation) {
@@ -2193,6 +2261,16 @@ function renderSplitEditorialSpread(rc: ArkPrototypeRenderContext, style: ArkArt
     hexToRgba(palette.accent, 0.72),
     1.4
   );
+  drawWaxSealStamp(
+    ctx,
+    plateX + plateW - 14,
+    plateY + plateH - 14,
+    18,
+    style.sealGlyph,
+    palette.accent,
+    palette.bg,
+    -0.12
+  );
 
   // Right 58%: Open Borderless Editorial Typography Spread
   const rightX = splitX + 18;
@@ -2206,6 +2284,7 @@ function renderSplitEditorialSpread(rc: ArkPrototypeRenderContext, style: ArkArt
   ctx.moveTo(rightX, -hh + 20);
   ctx.lineTo(rightX + (hw - 18 - rightX) * ruleP, -hh + 20);
   ctx.stroke();
+  drawStyleOrnamentDivider(ctx, rightX, -hh + 48, rightW, style, rev, rc.t60);
 
   ctx.fillStyle = palette.accent;
   ctx.font = buildArkFont("MONO_DATA", ARK_TYPE_SCALE.T6, 700);
@@ -2419,6 +2498,17 @@ function renderTopographicInkStele(rc: ArkPrototypeRenderContext, style: ArkArtS
   ctx.textBaseline = "middle";
   ctx.fillText(style.sealGlyph, sealX + 24, sealY + 24);
 
+  drawWaxSealStamp(ctx, hw - 68, -hh + 56, 20, style.sealGlyph, palette.accent, palette.bg, 0.1);
+  drawStyleOrnamentDivider(
+    ctx,
+    -hw + 114,
+    hh - 52,
+    Math.max(120, node.w - 166),
+    style,
+    rev,
+    rc.t60
+  );
+
   // Horizontal translation / survey caption along bottom
   if (node.translation) {
     drawStyleNativeBilingualLockup(
@@ -2443,11 +2533,36 @@ function renderKineticTrackingRing(rc: ArkPrototypeRenderContext, style: ArkArtS
   const hw = node.w * 0.5;
   const hh = node.h * 0.5;
   const rev = resolveKineticRevealFraction(node, lifecycle, rc.musicTime);
+  const enterP = reducedMotion ? 1 : smoothstep(0, 0.42, Math.max(0, lifecycle.elapsed));
   const { fontWeightHero } = resolveStyleTypographyParams(style);
 
   // Rotating circular orbital telemetry ring behind center display
   const ringR = Math.min(hw, hh) * 0.86 * (1 + audio.subBass * 0.05);
   const rot = reducedMotion ? 0 : t60 * 0.35;
+
+  drawOrbitalDialWidget(
+    ctx,
+    -hw + 54,
+    -hh + 50,
+    22,
+    t60,
+    audio,
+    palette.accent,
+    palette.accent2,
+    palette.muted
+  );
+  drawAnimatedCalloutLeader(
+    ctx,
+    ringR * 0.68,
+    -ringR * 0.56,
+    hw - 104,
+    -hh + 58,
+    hw - 28,
+    "TRACK",
+    palette.accent,
+    palette.ink,
+    enterP
+  );
 
   ctx.save();
   ctx.strokeStyle = hexToRgba(palette.accent2, 0.45);

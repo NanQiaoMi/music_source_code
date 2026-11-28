@@ -100,6 +100,7 @@ import {
   hashString,
   hexToRgba,
   preloadArkCanvasFonts,
+  preloadArkFontsForText,
   quantizeStepTime,
   smoothstep,
 } from "./arknightsTheme";
@@ -1010,8 +1011,52 @@ function renderMacroPosterSkeleton(
 
   for (const edge of edges) {
     const isLit = musicTime >= edge.tActivate - 0.24;
-    const pulseP = clamp((musicTime - (edge.tActivate - 0.24)) / 0.55, 0, 1);
-    drawStyledTrace(ctx, edge.points, style, isLit, pulseP > 0 && pulseP < 1 ? pulseP : undefined);
+    const arrivalP = clamp((musicTime - (edge.tActivate - 0.24)) / 0.55, 0, 1);
+    const travelingCycle = isLit ? (t60 * 0.44 + edge.fromIndex * 0.31) % 1.55 : -1;
+    const activePulse =
+      arrivalP > 0 && arrivalP < 1
+        ? arrivalP
+        : travelingCycle >= 0 && travelingCycle < 1
+          ? travelingCycle
+          : undefined;
+    drawStyledTrace(ctx, edge.points, style, isLit, activePulse);
+
+    // Traveling energy / ink / light pulse bead along active trace connections (strictly source-over)
+    if (isLit && activePulse !== undefined && edge.points.length >= 2) {
+      let totalLen = 0;
+      for (let i = 0; i < edge.points.length - 1; i += 1) {
+        totalLen += Math.hypot(
+          edge.points[i + 1]![0] - edge.points[i]![0],
+          edge.points[i + 1]![1] - edge.points[i]![1]
+        );
+      }
+      if (totalLen > 1) {
+        let targetDist = activePulse * totalLen;
+        let hx = edge.points[0]![0];
+        let hy = edge.points[0]![1];
+        for (let i = 0; i < edge.points.length - 1; i += 1) {
+          const [ax, ay] = edge.points[i]!;
+          const [bx, by] = edge.points[i + 1]!;
+          const segLen = Math.hypot(bx - ax, by - ay);
+          if (targetDist <= segLen || i === edge.points.length - 2) {
+            const frac = segLen > 0.001 ? clamp(targetDist / segLen, 0, 1) : 0;
+            hx = ax + (bx - ax) * frac;
+            hy = ay + (by - ay) * frac;
+            break;
+          }
+          targetDist -= segLen;
+        }
+        ctx.fillStyle = hexToRgba(style.accent, style.isLight ? 0.55 : 0.78);
+        ctx.beginPath();
+        ctx.arc(hx, hy, style.isLight ? 4.2 : 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = hexToRgba(style.accent2, style.isLight ? 0.38 : 0.55);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(hx, hy, style.isLight ? 8.5 : 10.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
   }
 
   ctx.restore();
@@ -1415,6 +1460,14 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
     });
     state.allowedPolarityNodeIndices = computeAllowedPolarityNodes(state.plan);
     state.measureCache = createArkTextMeasureCache(getArkFontEpoch());
+
+    // Preload exact CJK/Latin web-font subsets for 100% of this song's characters
+    const fontSampleParts: string[] = [songTitle, songArtist];
+    for (const node of state.plan.nodes) {
+      if (node.text) fontSampleParts.push(node.text);
+      if (node.translation) fontSampleParts.push(node.translation);
+    }
+    preloadArkFontsForText(fontSampleParts.join(""));
 
     // Seamless async lyrics refill: trigger a crisp W1 cut into the real-lyrics world without resetting clock!
     if (isSameSongAsyncRefill && prevWasInstrumental && !state.plan.instrumental) {
