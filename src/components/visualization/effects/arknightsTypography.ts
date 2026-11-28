@@ -674,8 +674,155 @@ function drawSeparatedKineticText(
 }
 
 /**
+ * Draw bespoke architectural framing around a settled/entering hero word (`seg.isHero && p > 0.5`).
+ * Strictly uses strokes/arcs/polygons (ZERO `fillRect`, 100% light-safe) so `YAN-05` & `BBL-03`
+ * invariants remain intact.
+ */
+function drawHeroWordArchitecturalFrame(
+  ctx: CanvasRenderingContext2D,
+  style: ArkArtStyleSpec,
+  palette: ArkPalette,
+  cursorX: number,
+  y: number,
+  segW: number,
+  scaledPx: number,
+  p: number,
+  departAlpha: number,
+  beatFlare: number
+): void {
+  const frameP = smoothstep(0.5, 0.96, p);
+  const alpha = frameP * departAlpha;
+  if (alpha <= 0.02 || segW <= 4) return;
+
+  const halfH = scaledPx * 0.56;
+  const padX = 7 + (1 - frameP) * 10;
+  const lx = cursorX - padX;
+  const rx = cursorX + segW + padX;
+
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+
+  // PRTS-01 (0) / RL-02 (1): Expanding precision telemetry brackets [ ]
+  if (style.id === 0 || style.id === 1) {
+    const leg = Math.max(5, Math.min(11, scaledPx * 0.24)) * frameP;
+    ctx.strokeStyle = hexToRgba(palette.accent, 0.82);
+    ctx.lineWidth = 1.4 + beatFlare * 0.5;
+    ctx.beginPath();
+    ctx.moveTo(lx + leg, y - halfH);
+    ctx.lineTo(lx, y - halfH);
+    ctx.lineTo(lx, y + halfH);
+    ctx.lineTo(lx + leg, y + halfH);
+    ctx.moveTo(rx - leg, y - halfH);
+    ctx.lineTo(rx, y - halfH);
+    ctx.lineTo(rx, y + halfH);
+    ctx.lineTo(rx - leg, y + halfH);
+    ctx.stroke();
+  }
+  // BBL-03 (2) / YAN-05 (5): Organic crimson brush highlight curve (stroke only, ZERO fillRect!)
+  else if (style.id === 2 || style.id === 5) {
+    const strokeCol = style.id === 5 ? hexToRgba("#FAF9F6", 0.55) : hexToRgba(palette.accent, 0.65);
+    const by = y + halfH + 3;
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(cursorX - 2, by);
+    ctx.quadraticCurveTo(
+      cursorX + segW * 0.5,
+      by + 3.5 * frameP,
+      cursorX + (segW + 4) * frameP,
+      by - 1
+    );
+    ctx.stroke();
+    ctx.lineCap = "butt";
+  }
+  // LTR-06 (6) / VIC-09 (9): Blooming 4-point gilded diamond stars ✦ flanking hero word
+  else if (style.id === 6 || style.id === 9) {
+    const starR = (4.5 + beatFlare * 1.8) * frameP;
+    const drawDiamondStar = (cx: number, cy: number) => {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - starR);
+      ctx.lineTo(cx + starR * 0.34, cy - starR * 0.34);
+      ctx.lineTo(cx + starR, cy);
+      ctx.lineTo(cx + starR * 0.34, cy + starR * 0.34);
+      ctx.lineTo(cx, cy + starR);
+      ctx.lineTo(cx - starR * 0.34, cy + starR * 0.34);
+      ctx.lineTo(cx - starR, cy);
+      ctx.lineTo(cx - starR * 0.34, cy - starR * 0.34);
+      ctx.closePath();
+      ctx.fill();
+    };
+    ctx.fillStyle = palette.accent;
+    drawDiamondStar(lx - 2, y - halfH * 0.48);
+    drawDiamondStar(rx + 2, y + halfH * 0.42);
+  }
+  // AEG-07 (7) / SAM-10 (10): Twin sonar / aurora lock-on arcs ( )
+  else if (style.id === 7 || style.id === 10) {
+    const arcR = halfH * 1.05;
+    const spread = 0.62 * frameP;
+    ctx.strokeStyle = hexToRgba(palette.accent2, 0.78);
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(lx + arcR * 0.55, y, arcR, Math.PI - spread, Math.PI + spread);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(rx - arcR * 0.55, y, arcR, -spread, spread);
+    ctx.stroke();
+  }
+  // EF-04 (3) / KZM-11 (11): Diagonal neon/volt speed-ticks // flanking hero word
+  else if (style.id === 3 || style.id === 11) {
+    const tickH = halfH * 0.85 * frameP;
+    const slant = tickH * 0.42;
+    ctx.strokeStyle = style.id === 3 ? "#FFE600" : palette.accent2;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    for (let k = 0; k < 2; k += 1) {
+      const ox = k * 5;
+      ctx.moveTo(lx - ox, y + tickH);
+      ctx.lineTo(lx - ox + slant, y - tickH);
+      ctx.moveTo(rx + ox - slant, y + tickH);
+      ctx.lineTo(rx + ox, y - tickH);
+    }
+    ctx.stroke();
+  }
+  // KJR-08 (8): Faceted alpine crystal corner bevel ticks (light-safe)
+  else if (style.id === 8) {
+    const c = 6 * frameP;
+    ctx.strokeStyle = hexToRgba(palette.accent, 0.8);
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(lx, y - halfH + c);
+    ctx.lineTo(lx + c, y - halfH);
+    ctx.moveTo(rx - c, y - halfH);
+    ctx.lineTo(rx, y - halfH + c);
+    ctx.moveTo(lx, y + halfH - c);
+    ctx.lineTo(lx + c, y + halfH);
+    ctx.moveTo(rx - c, y + halfH);
+    ctx.lineTo(rx, y + halfH - c);
+    ctx.stroke();
+  }
+  // SRC-04 (4): Crisp 35mm cinema aperture corner ticks
+  else {
+    const tick = 7 * frameP;
+    ctx.strokeStyle = hexToRgba(palette.accent, 0.82);
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(lx, y - halfH + tick);
+    ctx.lineTo(lx, y - halfH);
+    ctx.lineTo(lx + tick, y - halfH);
+    ctx.moveTo(rx - tick, y + halfH);
+    ctx.lineTo(rx, y + halfH);
+    ctx.lineTo(rx, y + halfH - tick);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/**
  * Draw a word segment with true staggered per-character exponential ease-out reveal inside
- * pre-measured `seg.x..seg.x+seg.width` bounds, keeping exact zero-overlap layout.
+ * pre-measured `seg.x..seg.x+seg.width` bounds, including a dual-pass chromatic/accent ghost
+ * echo trail during entrance (`charP ∈ (0.02, 0.88)`) that snaps shut on lock-on.
  */
 function drawStaggeredCharReveal(
   ctx: CanvasRenderingContext2D,
@@ -709,6 +856,7 @@ function drawStaggeredCharReveal(
   const slotScale = rawSum > 0 ? segW / rawSum : 1;
   const staggerSpan = graphemes.length > 1 ? Math.min(0.45, 0.07 * (graphemes.length - 1)) : 0;
   const charWindow = Math.max(0.24, 1 - staggerSpan);
+  const entryAlpha = Number.isFinite(ctx.globalAlpha) ? ctx.globalAlpha : 1;
 
   let gx = cursorX;
   for (let gi = 0; gi < graphemes.length; gi += 1) {
@@ -718,6 +866,26 @@ function drawStaggeredCharReveal(
     const charP = reducedMotion ? 1 : clamp((p - charDelay) / charWindow, 0, 1);
     const charEase = charP >= 1 ? 1 : 1 - Math.pow(2, -10 * charP);
     if (ch && (charP > 0.01 || reducedMotion)) {
+      // Pass 1: Dual-pass chromatic / accent ghost echo trail snapping shut inside char clip region
+      if (!reducedMotion && charP > 0.02 && charP < 0.88 && ch.trim().length > 0) {
+        const snapTrail = 1 - charEase;
+        const echoDx = snapTrail * Math.min(7, scaledPx * 0.18) * (gi % 2 === 0 ? 1 : -1);
+        const echoDy = snapTrail * Math.min(4, scaledPx * 0.1);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(gx - 4, y - scaledPx * 0.86, slotW + 8, scaledPx * 1.72);
+        ctx.clip();
+        ctx.globalAlpha =
+          entryAlpha * clamp(0.36 * snapTrail * smoothstep(0.02, 0.22, charP), 0, 0.36);
+        ctx.fillStyle = palette.isLight ? palette.accent : palette.accent2;
+        ctx.font = font;
+        ctx.textAlign = "left";
+        ctx.fillText(ch, gx + echoDx, y + echoDy);
+        ctx.restore();
+        ctx.globalAlpha = entryAlpha;
+      }
+
+      // Pass 2: Primary crisp character reveal
       perCharDraw({
         ch,
         gx,
@@ -731,14 +899,14 @@ function drawStaggeredCharReveal(
     gx += slotW + trackPx * slotScale;
   }
   ctx.fillStyle = baseColor;
-  ctx.globalAlpha = 1;
-  void palette;
+  ctx.globalAlpha = entryAlpha;
 }
 
 /**
  * Render a lyric line using true per-word `wordUnits` entrance & inline `heroKeyword` spotlight:
  * - No repetitive "big keyword above + same sentence below" duplication
- * - Each style renders true staggered per-character AE reveal physics + living dwell sheen/pulse.
+ * - Each style renders true staggered per-character AE reveal physics + dual-pass chromatic echo,
+ *   center-pivoted hero spring pop & skew snap, bespoke hero architectural framing, and dwell sheen.
  */
 export function drawWordUnitKineticLine(
   rc: ArkPrototypeRenderContext,
@@ -776,6 +944,10 @@ export function drawWordUnitKineticLine(
   const stepIdx = Math.floor(t12 * clamp(boilFps ?? 12, 1, 60));
   const baseGlobalAlpha = Number.isFinite(ctx.globalAlpha) ? ctx.globalAlpha : 1;
   const beatFlare = reducedMotion ? 0 : clamp(audio.beatPulse, 0, 1);
+  // Graceful departure feathering on non-active ornaments during final 0.3s before node.tEnd
+  const timeLeft =
+    typeof rc.musicTime === "number" && Number.isFinite(node.tEnd) ? node.tEnd - rc.musicTime : 1;
+  const departAlpha = reducedMotion ? 1 : smoothstep(0, 0.3, Math.max(0, timeLeft));
 
   ctx.save();
   ctx.textAlign = "left";
@@ -874,18 +1046,18 @@ export function drawWordUnitKineticLine(
           const ruleP = smoothstep(0.45, 0.95, p);
           const ry = options.y + scaledPx * 0.5;
           const dwellPulse =
-            isSettled && !reducedMotion
+            (isSettled && !reducedMotion
               ? 0.65 + 0.35 * (0.5 + 0.5 * Math.sin(t60 * 2.4 + i)) + beatFlare * 0.25
-              : 1;
+              : 1) * departAlpha;
           ctx.save();
-          ctx.strokeStyle = hexToRgba(palette.accent, clamp(dwellPulse, 0.55, 1));
+          ctx.strokeStyle = hexToRgba(palette.accent, clamp(dwellPulse, 0.12, 1));
           ctx.lineWidth = 1.8 + (isSettled ? beatFlare * 0.7 : 0);
           ctx.beginPath();
           ctx.moveTo(cursorX, ry);
           ctx.lineTo(cursorX + segW * ruleP, ry);
           ctx.stroke();
 
-          ctx.strokeStyle = hexToRgba(palette.accent, 0.72);
+          ctx.strokeStyle = hexToRgba(palette.accent, 0.72 * departAlpha);
           ctx.lineWidth = 0.7;
           ctx.beginPath();
           ctx.moveTo(cursorX, ry + 4.5);
@@ -905,6 +1077,21 @@ export function drawWordUnitKineticLine(
           ctx.lineTo(cursorX + segW + 4, botY - tick);
           ctx.stroke();
           ctx.restore();
+
+          if (p > 0.5) {
+            drawHeroWordArchitecturalFrame(
+              ctx,
+              style,
+              palette,
+              cursorX,
+              options.y,
+              segW,
+              scaledPx,
+              p,
+              departAlpha,
+              beatFlare
+            );
+          }
         }
       }
       continue;
@@ -917,6 +1104,34 @@ export function drawWordUnitKineticLine(
     const eased = 1 - Math.pow(2, -10 * p);
     ctx.save();
     ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.45, p);
+
+    // Center-pivoted hero elastic spring pop (1.18 -> 1.0) & velocity skew snap (-6° -> 0°)
+    // on kinetic styles (0, 3, 4, 11), strictly clipped to segment bounds to guarantee zero overlap.
+    const kineticHeroMotion =
+      !reducedMotion &&
+      seg.isHero &&
+      p > 0.02 &&
+      p < 0.96 &&
+      (style.id === 0 || style.id === 3 || style.id === 4 || style.id === 11);
+    if (kineticHeroMotion) {
+      const springScale = clamp(
+        1 + 0.18 * Math.exp(-5.5 * p) * Math.cos(p * Math.PI * 2.5),
+        0.97,
+        1.18
+      );
+      const skewRad = -0.1047 * (1 - smoothstep(0, 0.72, p));
+      const segCx = cursorX + segW * 0.5;
+      ctx.beginPath();
+      ctx.rect(cursorX - 6, options.y - scaledPx * 0.96, segW + 12, scaledPx * 1.92);
+      ctx.clip();
+      ctx.translate(segCx, options.y);
+      if (typeof ctx.transform === "function") {
+        ctx.transform(springScale, 0, Math.tan(skewRad), springScale, 0, 0);
+      } else {
+        ctx.scale(springScale, springScale);
+      }
+      ctx.translate(-segCx, -options.y);
+    }
 
     // PRTS-01 (0): Staggered per-character 12fps cipher decode lock + blinking terminal cursor
     if (style.id === 0) {
@@ -1771,20 +1986,20 @@ export function drawWordUnitKineticLine(
     if (p > 0.05 && p < 0.96 && !reducedMotion && seg.text.trim().length > 0) {
       const frontierX = cursorX + segW * clamp(p, 0, 1);
       const railY = options.y + scaledPx * 0.58;
-      ctx.strokeStyle = hexToRgba(palette.accent, 0.76);
+      ctx.strokeStyle = hexToRgba(palette.accent, 0.76 * departAlpha);
       ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.moveTo(cursorX, railY);
       ctx.lineTo(frontierX, railY);
       ctx.stroke();
-      ctx.fillStyle = palette.accent;
+      ctx.fillStyle = hexToRgba(palette.accent, departAlpha);
       ctx.beginPath();
       ctx.arc(frontierX, railY, 2.2 + beatFlare * 1.1, 0, Math.PI * 2);
       ctx.fill();
     }
 
     // Living dwell optical light-sheen sweep & beat flare on settled hero segments (`p >= 0.96`)
-    if (isSettled && !reducedMotion && seg.isHero && segW > 6) {
+    if (isSettled && !reducedMotion && seg.isHero && segW > 6 && departAlpha > 0.02) {
       if (!palette.isLight) {
         const cycle = (t60 * 0.34 + (node.seed + i * 19) * 0.11) % 1;
         if (cycle < 0.38) {
@@ -1796,7 +2011,7 @@ export function drawWordUnitKineticLine(
           ctx.beginPath();
           ctx.rect(cursorX - 4, options.y - boxH * 0.5, segW + 8, boxH);
           ctx.clip();
-          ctx.fillStyle = "rgba(255, 255, 255, 0.19)";
+          ctx.fillStyle = `rgba(255, 255, 255, ${(0.19 * departAlpha).toFixed(3)})`;
           ctx.beginPath();
           ctx.moveTo(sheenX, options.y - boxH * 0.5);
           ctx.lineTo(sheenX + sheenW, options.y - boxH * 0.5);
@@ -1809,7 +2024,7 @@ export function drawWordUnitKineticLine(
       }
       if (beatFlare > 0.22) {
         const ry = options.y + scaledPx * 0.54;
-        ctx.strokeStyle = hexToRgba(palette.accent, 0.28 + beatFlare * 0.48);
+        ctx.strokeStyle = hexToRgba(palette.accent, (0.28 + beatFlare * 0.48) * departAlpha);
         ctx.lineWidth = 1 + beatFlare * 0.9;
         ctx.beginPath();
         ctx.moveTo(cursorX, ry);
@@ -1820,6 +2035,22 @@ export function drawWordUnitKineticLine(
 
     ctx.restore();
     ctx.globalAlpha = baseGlobalAlpha;
+
+    // Bespoke hero word architectural framing (unclipped, zero fillRect, feathered on departure)
+    if (seg.isHero && p > 0.5) {
+      drawHeroWordArchitecturalFrame(
+        ctx,
+        style,
+        palette,
+        cursorX,
+        options.y,
+        segW,
+        scaledPx,
+        p,
+        departAlpha,
+        beatFlare
+      );
+    }
   }
 
   ctx.globalAlpha = baseGlobalAlpha;

@@ -2555,3 +2555,467 @@ export function drawMicroEqualizer(
 
   ctx.restore();
 }
+
+// ---------------------------------------------------------------------------
+// V8 Official-MV Graphic & Ornamental Primitives (Strictly Light-Safe)
+// ---------------------------------------------------------------------------
+
+/**
+ * Deterministic 8×8 2D DataMatrix barcode with L-finder border and subtle live accent cells.
+ */
+export function drawDataMatrix2D(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  seed: number,
+  inkColor: string,
+  accentColor: string,
+  stepIdx = 0
+): void {
+  if (size <= 4) return;
+  const cells = 8;
+  const cell = size / cells;
+  const safeStep = Math.trunc(Number.isFinite(stepIdx) ? stepIdx : 0);
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  for (let r = 0; r < cells; r += 1) {
+    for (let c = 0; c < cells; c += 1) {
+      const isLeftFinder = c === 0;
+      const isBottomFinder = r === cells - 1;
+      const isTopClock = r === 0 && c % 2 === 0;
+      const isRightClock = c === cells - 1 && r % 2 === 1;
+
+      if (isLeftFinder || isBottomFinder || isTopClock || isRightClock) {
+        ctx.fillStyle = inkColor;
+        ctx.fillRect(x + c * cell, y + r * cell, Math.ceil(cell), Math.ceil(cell));
+        continue;
+      }
+      if (r === 0 || c === cells - 1) continue;
+
+      const h = hash2D(seed + c * 31 + r * 7, r * 53 + c * 19);
+      const liveFlip = hash2D(seed + safeStep * 13 + c * 17, r * 29);
+      if (h > 0.88 && liveFlip > 0.45) {
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(x + c * cell, y + r * cell, Math.ceil(cell), Math.ceil(cell));
+      } else if (h > 0.42) {
+        ctx.fillStyle = inkColor;
+        ctx.fillRect(x + c * cell, y + r * cell, Math.ceil(cell), Math.ceil(cell));
+      }
+    }
+  }
+  ctx.restore();
+}
+
+/**
+ * Style-native horizontal ornamental divider expanding smoothly with `rev ∈ [0..1]`.
+ */
+export function drawStyleOrnamentDivider(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  style: ArkArtStyleSpec,
+  rev: number,
+  t60: number
+): void {
+  const p = smoothstep(0, 1, clamp(rev, 0, 1));
+  const effW = width * p;
+  if (effW <= 4) return;
+
+  const midX = x + effW * 0.5;
+  const frameKind: string = style.frameKind;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+
+  if (frameKind === "siracusa-noir") {
+    ctx.strokeStyle = hexToRgba(style.ink, 0.36);
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + effW, y);
+    ctx.stroke();
+    ctx.strokeStyle = style.accent;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(midX - 7, y + 5);
+    ctx.lineTo(midX + 7, y - 5);
+    ctx.stroke();
+  } else if (frameKind === "yan-cartography") {
+    ctx.strokeStyle = hexToRgba(style.accent2, 0.55);
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 2);
+    ctx.lineTo(midX - 10, y - 2);
+    ctx.moveTo(x, y + 2);
+    ctx.lineTo(midX - 10, y + 2);
+    ctx.moveTo(midX + 10, y - 2);
+    ctx.lineTo(x + effW, y - 2);
+    ctx.moveTo(midX + 10, y + 2);
+    ctx.lineTo(x + effW, y + 2);
+    ctx.stroke();
+    // Central square 回纹 medallion
+    ctx.strokeStyle = style.accent;
+    ctx.lineWidth = 1.25;
+    ctx.strokeRect(midX - 5, y - 5, 10, 10);
+    ctx.strokeRect(midX - 2.2, y - 2.2, 4.4, 4.4);
+  } else if (frameKind === "laterano-liturgical" || frameKind === "victoria-brass") {
+    ctx.strokeStyle = hexToRgba(style.accent, 0.62);
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 1.6);
+    ctx.lineTo(midX - 11, y - 1.6);
+    ctx.moveTo(midX + 11, y - 1.6);
+    ctx.lineTo(x + effW, y - 1.6);
+    ctx.stroke();
+    ctx.strokeStyle = hexToRgba(style.accent2, 0.36);
+    ctx.lineWidth = 0.75;
+    ctx.beginPath();
+    ctx.moveTo(x + 8, y + 1.8);
+    ctx.lineTo(midX - 11, y + 1.8);
+    ctx.moveTo(midX + 11, y + 1.8);
+    ctx.lineTo(x + effW - 8, y + 1.8);
+    ctx.stroke();
+    drawStarFinial4(ctx, midX, y, 6.2, style.accent);
+  } else if (frameKind === "babel-folio" || frameKind === "kjerag-glacier") {
+    ctx.strokeStyle = hexToRgba(style.ink, 0.35);
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 1.5);
+    ctx.lineTo(x + effW, y - 1.5);
+    ctx.moveTo(x, y + 1.5);
+    ctx.lineTo(x + effW, y + 1.5);
+    ctx.stroke();
+    ctx.fillStyle = style.accent;
+    ctx.beginPath();
+    ctx.moveTo(midX, y - 4.5);
+    ctx.lineTo(midX + 4.5, y);
+    ctx.lineTo(midX, y + 4.5);
+    ctx.lineTo(midX - 4.5, y);
+    ctx.closePath();
+    ctx.fill();
+  } else if (frameKind === "sami-aurora") {
+    ctx.strokeStyle = hexToRgba(style.accent, 0.58);
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    const segs = 16;
+    for (let i = 0; i <= segs; i += 1) {
+      const t = i / segs;
+      const px = x + effW * t;
+      const py = y + Math.sin(t * Math.PI * 3 + t60 * 1.6) * 2.8;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  } else if (frameKind === "apollo-orbital" || frameKind === "aegir-abyssal") {
+    ctx.strokeStyle = hexToRgba(style.accent, 0.48);
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(midX - 9, y);
+    ctx.moveTo(midX + 9, y);
+    ctx.lineTo(x + effW, y);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(midX, y, 5.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = style.accent2;
+    ctx.beginPath();
+    ctx.arc(midX, y, 2, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // PRTS / Endfield / Kazimierz stepped tactical rule + diamond node
+    ctx.strokeStyle = hexToRgba(style.accent, 0.56);
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(midX - 10, y);
+    ctx.moveTo(midX + 10, y);
+    ctx.lineTo(x + effW, y);
+    ctx.stroke();
+    drawOriginiumRhombus(ctx, midX, y, 4.8, { fill: style.accent });
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Animated 2-segment engineering / editorial callout leader line with progressive label reveal.
+ */
+export function drawAnimatedCalloutLeader(
+  ctx: CanvasRenderingContext2D,
+  anchorX: number,
+  anchorY: number,
+  elbowX: number,
+  elbowY: number,
+  endX: number,
+  label: string,
+  accentColor: string,
+  inkColor: string,
+  enterP: number
+): void {
+  const p = smoothstep(0, 1, clamp(enterP, 0, 1));
+  if (p <= 0.02) return;
+
+  const p1 = clamp(p / 0.55, 0, 1);
+  const p2 = clamp((p - 0.45) / 0.45, 0, 1);
+  const labelAlpha = clamp((p - 0.58) / 0.42, 0, 1);
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+
+  // Anchor pip + target ring
+  ctx.fillStyle = accentColor;
+  ctx.beginPath();
+  ctx.arc(anchorX, anchorY, 2.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = hexToRgba(accentColor, 0.52);
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.arc(anchorX, anchorY, 5.2, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Segment 1: anchor -> elbow
+  const curElbowX = anchorX + (elbowX - anchorX) * p1;
+  const curElbowY = anchorY + (elbowY - anchorY) * p1;
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 1.15;
+  ctx.beginPath();
+  ctx.moveTo(anchorX, anchorY);
+  ctx.lineTo(curElbowX, curElbowY);
+  if (p2 > 0.01) {
+    const curEndX = elbowX + (endX - elbowX) * p2;
+    ctx.lineTo(curEndX, elbowY);
+  }
+  ctx.stroke();
+
+  if (label && labelAlpha > 0.02) {
+    ctx.globalAlpha *= labelAlpha;
+    ctx.font = buildArkFont("MONO_DATA", 9.5, 600);
+    ctx.fillStyle = inkColor;
+    ctx.textAlign = endX >= elbowX ? "right" : "left";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(label, endX, elbowY - 3);
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Precision graduated orbital / azimuth dial widget reactive to `t60` & `audio`.
+ */
+export function drawOrbitalDialWidget(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  t60: number,
+  audio: ArkAudioFrame,
+  accentColor: string,
+  accent2Color: string,
+  mutedColor: string
+): void {
+  const r = Math.max(8, radius);
+  const spin = t60 * 0.42;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+
+  // Outer graduated ring + 24 ticks
+  ctx.strokeStyle = hexToRgba(mutedColor, 0.48);
+  ctx.lineWidth = 1.0;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.beginPath();
+  for (let i = 0; i < 24; i += 1) {
+    const a = (i / 24) * Math.PI * 2;
+    const isMajor = i % 3 === 0;
+    const inner = r - (isMajor ? 5.5 : 2.8);
+    ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+    ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+  }
+  ctx.stroke();
+
+  // Counter-rotating dashed inner ephemeris ring
+  ctx.strokeStyle = hexToRgba(accentColor, 0.62);
+  ctx.lineWidth = 1.1;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.68, -spin, -spin + Math.PI * 1.5);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Sweeping pointer + apsis marker
+  const pointerAng = spin * 1.35 + audio.bass * 0.45;
+  const px = cx + Math.cos(pointerAng) * (r * 0.82);
+  const py = cy + Math.sin(pointerAng) * (r * 0.82);
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 1.25;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(px, py);
+  ctx.stroke();
+
+  ctx.fillStyle = accent2Color;
+  ctx.beginPath();
+  ctx.arc(px, py, 2.5 + audio.beatPulse * 1.4, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = accentColor;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+/**
+ * Embossed scalloped wax-seal / editorial crimson seal stamp.
+ */
+export function drawWaxSealStamp(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  glyph: string,
+  accentColor: string,
+  bgColor: string,
+  rot = -0.16
+): void {
+  const r = Math.max(8, radius);
+  const verts = 20;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.translate(cx, cy);
+  ctx.rotate(rot);
+
+  // Scalloped organic wax perimeter
+  ctx.fillStyle = accentColor;
+  ctx.beginPath();
+  for (let i = 0; i <= verts; i += 1) {
+    const a = (i / verts) * Math.PI * 2;
+    const rad = r * (0.94 + 0.07 * Math.sin(a * 6 + 0.5) + 0.04 * Math.cos(a * 9));
+    const px = Math.cos(a) * rad;
+    const py = Math.sin(a) * rad;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  // Inner debossed double seal rim
+  ctx.strokeStyle = hexToRgba(bgColor, 0.78);
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.74, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = 0.65;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.6, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const ch = (glyph || "封").slice(0, 2);
+  ctx.fillStyle = bgColor;
+  ctx.font = buildArkFont("CJK_SERIF", Math.max(8, r * (ch.length > 1 ? 0.54 : 0.72)), 700);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(ch, 0, 0.5);
+
+  ctx.restore();
+}
+
+/**
+ * Clipped repeating traditional / architectural ornamental trim band.
+ */
+export function drawTraditionalPatternBand(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  kind: "huiwen" | "quatrefoil" | "chevron-stream" | "rune-knot",
+  color: string,
+  accentColor: string,
+  t60: number
+): void {
+  if (w <= 8 || h <= 4) return;
+  const cell = Math.max(10, Math.min(24, h * 1.35));
+  const midY = y + h * 0.5;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+
+  // Subtle top/bottom border hairlines
+  ctx.strokeStyle = hexToRgba(color, 0.38);
+  ctx.lineWidth = 0.75;
+  ctx.beginPath();
+  ctx.moveTo(x, y + 0.5);
+  ctx.lineTo(x + w, y + 0.5);
+  ctx.moveTo(x, y + h - 0.5);
+  ctx.lineTo(x + w, y + h - 0.5);
+  ctx.stroke();
+
+  if (kind === "huiwen") {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.0;
+    const pad = Math.max(2, h * 0.16);
+    const boxH = Math.max(4, h - pad * 2);
+    for (let px = x + 2; px < x + w; px += cell) {
+      ctx.strokeRect(px, y + pad, cell - 4, boxH);
+      ctx.strokeStyle = accentColor;
+      ctx.strokeRect(px + 2.5, y + pad + 2, Math.max(2, cell - 9), Math.max(2, boxH - 4));
+      ctx.strokeStyle = color;
+    }
+  } else if (kind === "quatrefoil") {
+    const r = Math.max(2.5, h * 0.28);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 0.95;
+    for (let px = x + cell * 0.5; px < x + w + cell * 0.5; px += cell) {
+      ctx.beginPath();
+      ctx.arc(px, midY, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = accentColor;
+      ctx.fillRect(px - 1.2, midY - 1.2, 2.4, 2.4);
+    }
+  } else if (kind === "chevron-stream") {
+    const shift = (((t60 * 28) % cell) + cell) % cell;
+    const halfH = Math.max(2.5, h * 0.32);
+    ctx.lineWidth = 1.25;
+    let idx = 0;
+    for (let px = x - cell + shift; px < x + w + cell; px += cell * 0.75) {
+      ctx.strokeStyle = idx % 3 === 0 ? accentColor : color;
+      ctx.beginPath();
+      ctx.moveTo(px - 4, midY - halfH);
+      ctx.lineTo(px + 3, midY);
+      ctx.lineTo(px - 4, midY + halfH);
+      ctx.stroke();
+      idx += 1;
+    }
+  } else {
+    // rune-knot: interlaced Nordic diamond chain
+    const halfH = Math.max(2.5, h * 0.34);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.0;
+    for (let px = x; px < x + w + cell; px += cell) {
+      ctx.beginPath();
+      ctx.moveTo(px, midY);
+      ctx.lineTo(px + cell * 0.5, midY - halfH);
+      ctx.lineTo(px + cell, midY);
+      ctx.lineTo(px + cell * 0.5, midY + halfH);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.fillStyle = accentColor;
+      ctx.fillRect(px + cell * 0.5 - 1, midY - 1, 2, 2);
+    }
+  }
+
+  ctx.restore();
+}

@@ -652,12 +652,10 @@ function bakeStylizedPlateCanvas(
       bctx.putImageData(imgData, 0, 0);
     }
 
-    // Medium-specific cover plate texture richness, specular edge sheen & framing
+    // Medium-specific cover plate ornamental edge craft, specular sheen & framing (no uniform 1.5px strokeRect box)
     switch (style.id) {
-      case 0:
-      case 1:
-      case 7: {
-        // Optical reticle sheen + corner registration ticks + subtle bevel highlight (PRTS / RL / AEG)
+      case 0: {
+        // PRTS-01: Optical reticle corner ticks + miniature 5x5 DataMatrix badge
         bctx.strokeStyle = hexToRgba(style.accent, 0.58);
         bctx.lineWidth = 1.4;
         const leg = Math.round(Math.min(w, h) * 0.06);
@@ -669,46 +667,93 @@ function bakeStylizedPlateCanvas(
         bctx.lineTo(w - 8, h - 8);
         bctx.lineTo(w - 8, h - 8 - leg);
         bctx.stroke();
-        bctx.fillStyle = hexToRgba(style.ink, 0.055);
+        const dmSize = 20;
+        const dmCell = dmSize / 5;
+        const dmX = w - dmSize - 10;
+        const dmY = h - dmSize - 10;
+        for (let r = 0; r < 5; r += 1) {
+          for (let c = 0; c < 5; c += 1) {
+            if (c === 0 || r === 4 || hash2D(c * 19 + 3, r * 37 + 7) > 0.48) {
+              bctx.fillStyle =
+                r === 1 && c === 3 ? hexToRgba(style.accent, 0.85) : hexToRgba(style.ink, 0.65);
+              bctx.fillRect(dmX + c * dmCell, dmY + r * dmCell, dmCell - 0.5, dmCell - 0.5);
+            }
+          }
+        }
+        break;
+      }
+      case 1:
+      case 7: {
+        // Lone Trail / Aegir: precision graduated optical lens ring + corner ticks + glass sheen
+        const lensR = Math.min(w, h) * 0.44;
+        bctx.strokeStyle = hexToRgba(style.accent, 0.44);
+        bctx.lineWidth = 1.25;
+        bctx.beginPath();
+        bctx.arc(w * 0.5, h * 0.5, lensR, 0, Math.PI * 2);
+        bctx.stroke();
+        bctx.beginPath();
+        for (let t = 0; t < 24; t += 1) {
+          const a = (t / 24) * Math.PI * 2;
+          const tick = t % 3 === 0 ? 7 : 3.5;
+          bctx.moveTo(
+            w * 0.5 + Math.cos(a) * (lensR - tick),
+            h * 0.5 + Math.sin(a) * (lensR - tick)
+          );
+          bctx.lineTo(w * 0.5 + Math.cos(a) * lensR, h * 0.5 + Math.sin(a) * lensR);
+        }
+        bctx.stroke();
+        bctx.fillStyle = hexToRgba(style.ink, 0.05);
         bctx.beginPath();
         bctx.moveTo(0, h * 0.22);
         bctx.lineTo(w * 0.22, 0);
-        bctx.lineTo(w * 0.44, 0);
-        bctx.lineTo(0, h * 0.44);
+        bctx.lineTo(w * 0.42, 0);
+        bctx.lineTo(0, h * 0.42);
         bctx.closePath();
         bctx.fill();
-        bctx.fillStyle = hexToRgba(style.accent, 0.04);
-        bctx.fillRect(0, 0, w, 2);
         break;
       }
       case 2: {
-        // Babel: translucent 45° corner masking-tape highlight + subtle warm deckle patina
+        // Babel: postage-stamp scalloped perforation edge notches + 45° corner masking-tape highlight
+        bctx.fillStyle = hexToRgba(style.bg, 0.88);
+        const perfStep = 18;
+        for (let py = 12; py < h - 8; py += perfStep) {
+          bctx.beginPath();
+          bctx.arc(0, py, 4, -Math.PI * 0.5, Math.PI * 0.5);
+          bctx.fill();
+          bctx.beginPath();
+          bctx.arc(w, py, 4, Math.PI * 0.5, Math.PI * 1.5);
+          bctx.fill();
+        }
         bctx.save();
         bctx.translate(w - 22, 14);
         bctx.rotate(0.62);
         bctx.fillStyle = hexToRgba(style.danger, 0.28);
         bctx.fillRect(-26, -7, 52, 14);
         bctx.restore();
-        bctx.fillStyle = hexToRgba(style.bg, 0.09);
-        bctx.fillRect(0, 0, w, 4);
         break;
       }
       case 3:
       case 11: {
-        // Endfield / Kazimierz: neon scan-trim L-tabs + diagonal specular sheen
+        // Endfield / Kazimierz: neon scan-trim L-tabs + miniature DataMatrix badge
         bctx.fillStyle = hexToRgba(style.accent, 0.82);
         bctx.fillRect(0, 0, Math.round(w * 0.16), 3);
         bctx.fillRect(0, 0, 3, Math.round(h * 0.16));
         bctx.fillStyle = hexToRgba(style.accent2, 0.76);
         bctx.fillRect(w - Math.round(w * 0.16), h - 3, Math.round(w * 0.16), 3);
         bctx.fillRect(w - 3, h - Math.round(h * 0.16), 3, Math.round(h * 0.16));
-        bctx.fillStyle = hexToRgba(style.ink, 0.04);
-        bctx.beginPath();
-        bctx.moveTo(w * 0.68, 0);
-        bctx.lineTo(w, 0);
-        bctx.lineTo(w, h * 0.32);
-        bctx.closePath();
-        bctx.fill();
+        const dmSize = 20;
+        const dmCell = dmSize / 5;
+        const dmX = w - dmSize - 10;
+        const dmY = 10;
+        for (let r = 0; r < 5; r += 1) {
+          for (let c = 0; c < 5; c += 1) {
+            if (c === 0 || r === 4 || hash2D(c * 23 + style.id, r * 41) > 0.48) {
+              bctx.fillStyle =
+                r === 2 && c === 2 ? hexToRgba(style.accent, 0.9) : hexToRgba(style.ink, 0.65);
+              bctx.fillRect(dmX + c * dmCell, dmY + r * dmCell, dmCell - 0.5, dmCell - 0.5);
+            }
+          }
+        }
         break;
       }
       case 4: {
@@ -727,17 +772,24 @@ function bakeStylizedPlateCanvas(
       }
       case 6:
       case 9: {
-        // Laterano / Victoria: gilded metallic corner bevel accents + specular edge gleam
-        bctx.strokeStyle = hexToRgba(style.accent, 0.66);
-        bctx.lineWidth = 1.6;
-        bctx.beginPath();
-        bctx.moveTo(6, 22);
-        bctx.lineTo(6, 6);
-        bctx.lineTo(22, 6);
-        bctx.moveTo(w - 22, h - 6);
-        bctx.lineTo(w - 6, h - 6);
-        bctx.lineTo(w - 6, h - 22);
-        bctx.stroke();
+        // Laterano / Victoria: gilded scrollwork corner flourishes + metallic bevel accents
+        bctx.strokeStyle = hexToRgba(style.accent, 0.7);
+        bctx.lineWidth = 1.5;
+        const corners = [
+          [8, 8, 1, 1],
+          [w - 8, 8, -1, 1],
+          [w - 8, h - 8, -1, -1],
+          [8, h - 8, 1, -1],
+        ] as const;
+        for (const [cx, cy, sx, sy] of corners) {
+          bctx.beginPath();
+          bctx.moveTo(cx, cy + sy * 22);
+          bctx.quadraticCurveTo(cx, cy, cx + sx * 22, cy);
+          bctx.stroke();
+          bctx.beginPath();
+          bctx.arc(cx + sx * 8, cy + sy * 8, 3.2, 0, Math.PI * 2);
+          bctx.stroke();
+        }
         bctx.fillStyle = hexToRgba(style.accent, 0.06);
         bctx.beginPath();
         bctx.moveTo(0, 0);

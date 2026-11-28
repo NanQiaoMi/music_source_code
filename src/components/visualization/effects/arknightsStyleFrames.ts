@@ -19,12 +19,14 @@ import type { ArkCameraState } from "./arknightsCamera";
 import {
   drawChamferRect,
   drawCornerBrackets,
+  drawDataMatrix2D,
   drawDiagonalHatchBand,
   drawLiveStatusBeacon,
   drawMicroEqualizer,
   drawOriginiumRhombus,
   drawRegistrationCross,
   drawScrollingTickerBand,
+  drawTraditionalPatternBand,
 } from "./arknightsGraphics";
 import type { ArkWorldPlan } from "./arknightsPlanner";
 import { drawFactionEmblem } from "./arknightsStyleArtwork";
@@ -748,6 +750,30 @@ function drawAegirBathymetricGauge(
 // 8 Style-Specific Act Slate Chapter Plates (Structurally Distinct!)
 // ---------------------------------------------------------------------------
 
+function resolvePatternBandKind(
+  frameKind: string
+): "huiwen" | "quatrefoil" | "chevron-stream" | "rune-knot" {
+  switch (frameKind) {
+    case "yan-cartography":
+    case "babel-folio":
+    case "siracusa-noir":
+      return "huiwen";
+    case "laterano-liturgical":
+    case "victoria-brass":
+    case "kjerag-glacier":
+      return "quatrefoil";
+    case "sami-aurora":
+    case "aegir-abyssal":
+    case "apollo-orbital":
+      return "rune-knot";
+    case "prts-tactical":
+    case "endfield-industrial":
+    case "kazimierz-arena":
+    default:
+      return "chevron-stream";
+  }
+}
+
 function drawStyledActSlate(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -755,7 +781,8 @@ function drawStyledActSlate(
   marginX: number,
   topInset: number,
   bottomInset: number,
-  slate: ArkActSlateInfo
+  slate: ArkActSlateInfo,
+  t60 = 0
 ): void {
   const s = slate.style;
   ctx.save();
@@ -764,17 +791,41 @@ function drawStyledActSlate(
   const sy = topInset + 10 - slideOffset;
   const actTag = `ACT ${String(slate.actNumber).padStart(2, "0")}/${String(slate.totalActs).padStart(2, "0")}`;
   const roman = toRomanNumeral(slate.actNumber);
+  const slateFrameKind: string = s.frameKind;
+  const patternKind = resolvePatternBandKind(slateFrameKind);
 
-  // Split-shutter symmetric reveal sweep bar at slate top baseline
+  // Split-shutter symmetric reveal sweep + ornamental pattern trim & miniature data-matrix stamp
   const shutterP = clamp(slate.alpha, 0, 1);
+  const midX = width * 0.5;
+  const trimW = Math.min(340, width * 0.36);
   if (shutterP > 0.05 && shutterP < 0.98) {
-    const midX = width * 0.5;
     const sweepHalf = Math.min(220, width * 0.24) * shutterP;
     ctx.fillStyle = hexToRgba(s.accent, (1 - shutterP) * 0.65 + 0.15);
     ctx.fillRect(midX - sweepHalf, sy - 4, sweepHalf * 2, 1.5);
   }
-
-  const slateFrameKind: string = s.frameKind;
+  if (slateFrameKind !== "yan-cartography" && slateFrameKind !== "endfield-industrial") {
+    drawTraditionalPatternBand(
+      ctx,
+      midX - trimW * 0.5,
+      sy - 9,
+      trimW,
+      5,
+      patternKind,
+      hexToRgba(s.muted, 0.45),
+      hexToRgba(s.accent, 0.72),
+      t60
+    );
+    drawDataMatrix2D(
+      ctx,
+      midX - trimW * 0.5 - 20,
+      sy + 4,
+      14,
+      slate.actNumber * 37 + s.id * 11,
+      hexToRgba(s.ink, 0.72),
+      s.accent,
+      Math.floor(t60 * 6)
+    );
+  }
   switch (slateFrameKind) {
     case "siracusa-noir": {
       // Centered italic intertitle card WITHOUT box + split-line crimson diagonal hatch accent
@@ -2257,7 +2308,40 @@ export function drawPrtsViewfinderHud(
           : "rgba(0, 0, 0, 0)";
 
       let cursorX = startX;
-      if (maxRight - cursorX >= 220) {
+      const patternKind = resolvePatternBandKind(hudFrameKind);
+      const patternSpan = Math.max(0, maxRight - startX);
+      if (patternSpan >= 140) {
+        drawTraditionalPatternBand(
+          ctx,
+          startX,
+          height - barH + 1,
+          Math.min(540, patternSpan),
+          4,
+          patternKind,
+          isDarkFolder
+            ? "rgba(219, 214, 200, 0.36)"
+            : style.isLight
+              ? hexToRgba(palette.muted, 0.42)
+              : hexToRgba(palette.muted, 0.36),
+          hexToRgba(palette.accent, 0.7),
+          musicTime
+        );
+      }
+
+      if (maxRight - cursorX >= 244) {
+        const matrixSize = Math.min(13, Math.max(9, bandH - 1));
+        drawDataMatrix2D(
+          ctx,
+          cursorX,
+          Math.round(railCy - matrixSize * 0.5),
+          matrixSize,
+          (activeNode?.seed ?? 17) + style.id * 31,
+          railInk,
+          palette.accent,
+          Math.floor(musicTime * 4)
+        );
+        cursorX += matrixSize + 8;
+
         drawLiveStatusBeacon(
           ctx,
           cursorX + 4,
@@ -2315,7 +2399,7 @@ export function drawPrtsViewfinderHud(
   // Post-cut 1.6s Act Slate banner strictly inside safe area
   const slate = options?.actSlate;
   if (slate && slate.alpha > 0.02 && !compact) {
-    drawStyledActSlate(ctx, width, height, marginX, topInset, bottomInset, slate);
+    drawStyledActSlate(ctx, width, height, marginX, topInset, bottomInset, slate, musicTime);
   }
 
   ctx.restore();

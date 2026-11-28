@@ -329,7 +329,7 @@ export const ARK_FONTS = {
   CJK_BRUSH: '"Ma Shan Zheng", "Liu Jian Mao Cao", "Noto Serif SC", "KaiTi", serif',
   CJK_CURSIVE: '"Long Cang", "Liu Jian Mao Cao", "Ma Shan Zheng", "KaiTi", serif',
   LATIN_EDITORIAL:
-    '"Bodoni Moda", "Playfair Display", "Cormorant Garamond", "Noto Serif", "Baskerville Old Face", Georgia, serif',
+    '"Playfair Display", "Cormorant Garamond", "Bodoni Moda", "Noto Serif", "Baskerville Old Face", Georgia, serif',
   LATIN_MONUMENTAL: '"Cinzel", "Bodoni Moda", "Playfair Display", "Noto Serif", Georgia, serif',
   LATIN_COND:
     '"Oswald", "Barlow Condensed", "DIN Condensed", "Bahnschrift", "Arial Narrow", sans-serif',
@@ -993,11 +993,14 @@ export function buildArkFont(
 let arkFontEpoch = 0;
 let arkFontListenersAttached = false;
 const preloadedFontLoaders = new WeakSet<object>();
+const preloadedTextCharsByLoader = new WeakMap<object, Set<string>>();
 
 const ARK_PRELOAD_FONT_SPECS: readonly { spec: string; sample?: string }[] = [
+  { spec: '700 48px "Playfair Display"' },
+  { spec: 'italic 700 48px "Playfair Display"' },
+  { spec: '700 48px "Cormorant Garamond"' },
   { spec: '700 48px "Bodoni Moda"' },
   { spec: 'italic 700 48px "Bodoni Moda"' },
-  { spec: '700 48px "Playfair Display"' },
   { spec: '700 48px "Cinzel"' },
   { spec: '700 48px "Oswald"' },
   { spec: '700 48px "Barlow Condensed"' },
@@ -1007,13 +1010,21 @@ const ARK_PRELOAD_FONT_SPECS: readonly { spec: string; sample?: string }[] = [
   { spec: '600 48px "Chakra Petch"' },
   { spec: '600 18px "JetBrains Mono"' },
   { spec: '600 48px "Noto Serif"' },
+  { spec: '400 48px "Noto Serif SC"', sample: "源石泰拉罗德大炎圣城卡兹戴尔" },
+  { spec: '600 48px "Noto Serif SC"', sample: "源石泰拉罗德大炎圣城卡兹戴尔" },
   { spec: '700 48px "Noto Serif SC"', sample: "源石泰拉罗德大炎圣城卡兹戴尔" },
+  { spec: '900 48px "Noto Serif SC"', sample: "源石泰拉罗德大炎圣城卡兹戴尔" },
+  { spec: '400 48px "Noto Sans SC"', sample: "源石泰拉罗德终末地孤星卡西米尔" },
   { spec: '500 48px "Noto Sans SC"', sample: "源石泰拉罗德终末地孤星卡西米尔" },
+  { spec: '700 48px "Noto Sans SC"', sample: "源石泰拉罗德终末地孤星卡西米尔" },
+  { spec: '900 48px "Noto Sans SC"', sample: "源石泰拉罗德终末地孤星卡西米尔" },
   { spec: '400 48px "ZCOOL XiaoWei"', sample: "大荒勘测山河舆图萨米阿戈尔喀兰" },
   { spec: '400 48px "ZCOOL QingKe HuangYou"', sample: "终末地工业协议矩阵骑士竞技" },
   { spec: '400 64px "Ma Shan Zheng"', sample: "大炎卷宗钤印" },
   { spec: '400 64px "Long Cang"', sample: "叙拉古维多利亚" },
 ];
+
+const MAX_PRELOAD_UNIQUE_CHARS_PER_CALL = 512;
 
 /**
  * Actively trigger browser `document.fonts.load` downloads for all Canvas 2D designer Latin & CJK fonts
@@ -1032,6 +1043,55 @@ export function preloadArkCanvasFonts(): void {
     const pending: Promise<unknown>[] = [];
     for (const entry of ARK_PRELOAD_FONT_SPECS) {
       const result = entry.sample ? fonts.load(entry.spec, entry.sample) : fonts.load(entry.spec);
+      if (result && typeof (result as Promise<unknown>).then === "function") {
+        pending.push((result as Promise<unknown>).catch(() => undefined));
+      }
+    }
+    if (pending.length > 0) {
+      void Promise.all(pending).then(() => {
+        arkFontEpoch += 1;
+      });
+    }
+  } catch {
+    // Non-standard FontFaceSet in test environments; keep default epoch.
+  }
+}
+
+/**
+ * Per-song dynamic CJK/Latin font subset preloader:
+ * Deduplicates non-whitespace characters from `text` (capped at 512 unique new chars per call),
+ * memoizes already-requested characters per `document.fonts.load` reference in a `WeakMap` so
+ * repeated frames/calls are zero-cost no-ops, invokes `document.fonts.load(spec, uniqueChars)`
+ * across all designer CJK & Latin specs, and increments `arkFontEpoch` once settled.
+ */
+export function preloadArkFontsForText(text: string): void {
+  if (!text || typeof document === "undefined") return;
+  const fonts = (document as unknown as { fonts?: FontFaceSet }).fonts;
+  if (!fonts || typeof fonts.load !== "function") return;
+
+  const loadFnObj = fonts.load as unknown as object;
+  let loadedChars = preloadedTextCharsByLoader.get(loadFnObj);
+  if (!loadedChars) {
+    loadedChars = new Set<string>();
+    preloadedTextCharsByLoader.set(loadFnObj, loadedChars);
+  }
+
+  let uniqueChars = "";
+  let added = 0;
+  for (const ch of text) {
+    if (/\s/u.test(ch) || loadedChars.has(ch)) continue;
+    loadedChars.add(ch);
+    uniqueChars += ch;
+    added += 1;
+    if (added >= MAX_PRELOAD_UNIQUE_CHARS_PER_CALL) break;
+  }
+
+  if (!uniqueChars) return;
+
+  try {
+    const pending: Promise<unknown>[] = [];
+    for (const entry of ARK_PRELOAD_FONT_SPECS) {
+      const result = fonts.load(entry.spec, uniqueChars);
       if (result && typeof (result as Promise<unknown>).then === "function") {
         pending.push((result as Promise<unknown>).catch(() => undefined));
       }

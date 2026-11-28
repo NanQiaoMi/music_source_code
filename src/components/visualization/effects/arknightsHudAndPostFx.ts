@@ -272,6 +272,23 @@ export function applyArknightsPostFx(
       ctx.fillStyle = leakGrad;
       ctx.fillRect(0, 0, width, height);
 
+      if (audio.beatPulse > 0.25 && fx >= 0.35) {
+        // Subtle prism edge gleam on dark beat peaks (strictly !lightSafe)
+        const prismAlpha = clamp((audio.beatPulse - 0.22) * 0.14 * fxStrength, 0, 0.11);
+        const prismW = Math.max(24, width * 0.045);
+        const leftPrism = ctx.createLinearGradient(0, 0, prismW, 0);
+        leftPrism.addColorStop(0, hexToRgba(palette.accent2, prismAlpha));
+        leftPrism.addColorStop(1, hexToRgba(palette.accent2, 0));
+        ctx.fillStyle = leftPrism;
+        ctx.fillRect(0, 0, prismW, height);
+
+        const rightPrism = ctx.createLinearGradient(width - prismW, 0, width, 0);
+        rightPrism.addColorStop(0, hexToRgba(palette.accent, 0));
+        rightPrism.addColorStop(1, hexToRgba(palette.accent, prismAlpha));
+        ctx.fillStyle = rightPrism;
+        ctx.fillRect(width - prismW, 0, prismW, height);
+      }
+
       if (audio.beatPulse > 0.28 && fx >= 0.4) {
         const glintAlpha = clamp((audio.beatPulse - 0.25) * 0.18 * fxStrength, 0, 0.14);
         if (glintAlpha > 0.008) {
@@ -288,7 +305,7 @@ export function applyArknightsPostFx(
       }
     }
 
-    // Light-style warm directional sunlit paper shadow-bands & deckle edge glow (strictly source-over/multiply!)
+    // Light-style warm directional sunlit paper shadow-bands & deckle parchment frame shadow (strictly source-over/multiply!)
     if (
       lightSafe &&
       (frameKind === "babel-folio" ||
@@ -304,6 +321,35 @@ export function applyArknightsPostFx(
       shadowBand.addColorStop(1, "rgba(255, 255, 255, 0)");
       ctx.fillStyle = shadowBand;
       ctx.fillRect(0, 0, width, height);
+
+      // Warm deckle parchment inner perimeter frame shadow along all 4 edges
+      const deckleDepth = Math.min(44, Math.max(18, Math.min(width, height) * 0.045));
+      const deckleTint = frameKind === "kjerag-glacier" ? "#5A738C" : "#6E583B";
+      const deckleAlpha = 0.1 * fxStrength;
+
+      const topEdge = ctx.createLinearGradient(0, 0, 0, deckleDepth);
+      topEdge.addColorStop(0, hexToRgba(deckleTint, deckleAlpha));
+      topEdge.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = topEdge;
+      ctx.fillRect(0, 0, width, deckleDepth);
+
+      const botEdge = ctx.createLinearGradient(0, height - deckleDepth, 0, height);
+      botEdge.addColorStop(0, "rgba(255, 255, 255, 0)");
+      botEdge.addColorStop(1, hexToRgba(deckleTint, deckleAlpha));
+      ctx.fillStyle = botEdge;
+      ctx.fillRect(0, height - deckleDepth, width, deckleDepth);
+
+      const leftEdge = ctx.createLinearGradient(0, 0, deckleDepth, 0);
+      leftEdge.addColorStop(0, hexToRgba(deckleTint, deckleAlpha * 0.85));
+      leftEdge.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = leftEdge;
+      ctx.fillRect(0, 0, deckleDepth, height);
+
+      const rightEdge = ctx.createLinearGradient(width - deckleDepth, 0, width, 0);
+      rightEdge.addColorStop(0, "rgba(255, 255, 255, 0)");
+      rightEdge.addColorStop(1, hexToRgba(deckleTint, deckleAlpha * 0.85));
+      ctx.fillStyle = rightEdge;
+      ctx.fillRect(width - deckleDepth, 0, deckleDepth, height);
 
       ctx.globalCompositeOperation = "source-over";
       const deckleGlow = ctx.createRadialGradient(
