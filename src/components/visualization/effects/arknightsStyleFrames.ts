@@ -1790,24 +1790,52 @@ export function drawPrtsViewfinderHud(
       break;
     }
 
-    // 4. LATERANO LITURGICAL: Pointed gold arch header, stained-glass corners, HYMN numeral & aureole dial
+    // 4. LATERANO LITURGICAL: Double-ruled illuminated folio border, pointed Gothic gable crest & 12-tick aureole dial
     case "laterano-liturgical": {
       const midX = width * 0.5;
-      ctx.strokeStyle = hexToRgba(palette.accent, 0.55);
+      const frameX = marginX + 4;
+      const frameW = width - (marginX + 4) * 2;
+      ctx.strokeStyle = hexToRgba(palette.accent, 0.6);
       ctx.lineWidth = 1.1;
-      ctx.strokeRect(marginX + 4, topInset, width - (marginX + 4) * 2, safeH);
+      ctx.strokeRect(frameX, topInset, frameW, safeH);
+      ctx.strokeStyle = hexToRgba(palette.accent2, 0.34);
+      ctx.lineWidth = 0.6;
+      ctx.strokeRect(frameX + 4, topInset + 4, frameW - 8, safeH - 8);
 
-      // Subtle gilded arch accent at top center
+      // Ornate pointed Gothic filigree gable crest at top center + delicate double ribs
+      ctx.strokeStyle = hexToRgba(palette.accent, 0.72);
+      ctx.lineWidth = 1.05;
       ctx.beginPath();
-      ctx.moveTo(midX - 60, topInset);
-      ctx.lineTo(midX, topInset - 12);
-      ctx.lineTo(midX + 60, topInset);
+      ctx.moveTo(midX - 74, topInset);
+      ctx.quadraticCurveTo(midX - 24, topInset - 4, midX, topInset - 15);
+      ctx.quadraticCurveTo(midX + 24, topInset - 4, midX + 74, topInset);
+      ctx.stroke();
+      ctx.strokeStyle = hexToRgba(palette.accent2, 0.4);
+      ctx.lineWidth = 0.65;
+      ctx.beginPath();
+      ctx.moveTo(midX - 48, topInset + 4);
+      ctx.lineTo(midX, topInset - 10);
+      ctx.lineTo(midX + 48, topInset + 4);
       ctx.stroke();
 
-      drawFactionEmblem(ctx, marginX + 4, topInset, 6, style);
-      drawFactionEmblem(ctx, width - marginX - 4, topInset, 6, style);
-      drawFactionEmblem(ctx, marginX + 4, height - bottomInset, 6, style);
-      drawFactionEmblem(ctx, width - marginX - 4, height - bottomInset, 6, style);
+      // Delicate corner spandrel arcs on bottom & left edges (keeping top-right UI zone untouched)
+      for (const [cx, cy, sx, sy] of [
+        [frameX + 4, topInset + 4, 1, 1],
+        [frameX + 4, height - bottomInset - 4, 1, -1],
+        [frameX + frameW - 4, height - bottomInset - 4, -1, -1],
+      ] as const) {
+        ctx.strokeStyle = hexToRgba(palette.accent, 0.45);
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + sy * 22);
+        ctx.quadraticCurveTo(cx + sx * 10, cy + sy * 10, cx + sx * 22, cy);
+        ctx.stroke();
+      }
+
+      drawFactionEmblem(ctx, frameX, topInset, 6, style);
+      drawFactionEmblem(ctx, width - frameX, topInset, 6, style);
+      drawFactionEmblem(ctx, frameX, height - bottomInset, 6, style);
+      drawFactionEmblem(ctx, width - frameX, height - bottomInset, 6, style);
 
       // Top-left liturgical rubric
       ctx.fillStyle = palette.accent2;
@@ -1816,38 +1844,46 @@ export function drawPrtsViewfinderHud(
       ctx.textBaseline = "top";
       ctx.fillText(
         `HYMN ${toRomanNumeral((activeNode?.actIndex ?? 0) + 1)}  ·  ${style.actTitle}`,
-        tlX + 8,
-        tlY + 4
+        tlX + 10,
+        tlY + 6
       );
       ctx.fillStyle = palette.muted;
       ctx.font = buildArkFont("MONO_DATA", 9.5, 500);
       ctx.fillText(
         `CANTICLE ${String(Math.max(1, camera.activeNodeIndex + 1)).padStart(2, "0")}/${String(plan.nodes.length).padStart(2, "0")} · SANCTUARY SCALE x${camera.zoom.toFixed(2)}`,
-        tlX + 8,
-        tlY + 21
+        tlX + 10,
+        tlY + 23
       );
 
-      // Top-right SMPTE + mini golden aureole progress dial
+      // Top-right SMPTE + 12-tick celestial aureole progress dial
       ctx.fillStyle = palette.ink;
       ctx.font = buildArkFont("MONO_DATA", compact ? 10 : 12, 700);
       ctx.textAlign = "right";
-      ctx.fillText(smpte, trX - (compact ? 6 : 36), trY + 4);
+      ctx.fillText(smpte, trX - (compact ? 6 : 38), trY + 6);
       ctx.fillStyle = palette.accent;
       ctx.font = buildArkFont("LATIN_EDITORIAL", 11, 700, true);
-      ctx.fillText(`[${sectionLabel}]`, trX - (compact ? 6 : 36), trY + 20);
+      ctx.fillText(`[${sectionLabel}]`, trX - (compact ? 6 : 38), trY + 22);
 
       if (!compact) {
-        const dialX = trX - 14;
-        const dialY = trY + 16;
+        const dialX = trX - 16;
+        const dialY = trY + 18;
         const prog = clamp(musicTime / Math.max(1, plan.duration), 0, 1);
         ctx.strokeStyle = hexToRgba(palette.muted, 0.35);
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = 1.0;
         ctx.beginPath();
-        ctx.arc(dialX, dialY, 12, 0, Math.PI * 2);
+        ctx.arc(dialX, dialY, 13, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        for (let t = 0; t < 12; t += 1) {
+          const a = (t / 12) * Math.PI * 2;
+          ctx.moveTo(dialX + Math.cos(a) * 10.5, dialY + Math.sin(a) * 10.5);
+          ctx.lineTo(dialX + Math.cos(a) * 13, dialY + Math.sin(a) * 13);
+        }
         ctx.stroke();
         ctx.strokeStyle = palette.accent;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(dialX, dialY, 12, -Math.PI * 0.5, -Math.PI * 0.5 + prog * Math.PI * 2);
+        ctx.arc(dialX, dialY, 13, -Math.PI * 0.5, -Math.PI * 0.5 + prog * Math.PI * 2);
         ctx.stroke();
       }
 
@@ -1855,10 +1891,10 @@ export function drawPrtsViewfinderHud(
       ctx.textAlign = "left";
       ctx.fillStyle = palette.ink;
       ctx.font = buildArkFont("CJK_SERIF", compact ? 11 : 13, 600);
-      ctx.fillText(songLabel, blX + 8, blY, Math.max(160, width * 0.48));
+      ctx.fillText(songLabel, blX + 10, blY, Math.max(160, width * 0.48));
       ctx.fillStyle = palette.muted;
       ctx.font = buildArkFont("MONO_DATA", 9.5, 500);
-      ctx.fillText(`LATERANO ILLUMINATED FOLIO · ${modeTag}`, blX + 8, blY + 17);
+      ctx.fillText(`LATERANO ILLUMINATED FOLIO · ${modeTag}`, blX + 10, blY + 17);
       break;
     }
 

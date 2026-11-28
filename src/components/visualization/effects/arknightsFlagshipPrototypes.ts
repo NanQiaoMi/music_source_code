@@ -1461,8 +1461,113 @@ function renderYanCartographyScroll(rc: ArkPrototypeRenderContext, style: ArkArt
 }
 
 // ---------------------------------------------------------------------------
-// 7. LATERANO_ROSE_ALTAR (LTR-06 CENTERED SYMMETRICAL GOTHIC TRIPTYCH ALTAR)
+// 7. LATERANO_ROSE_ALTAR (LTR-06 SACRED ALABASTER CATHEDRAL & SANKTA HALO SANCTUARY)
 // ---------------------------------------------------------------------------
+
+function drawSanktaFinialStar(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  color: string
+): void {
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i += 1) {
+    const a = (i / 8) * Math.PI * 2 - Math.PI * 0.5;
+    const rad = i % 2 === 0 ? r : r * 0.24;
+    const px = cx + Math.cos(a) * rad;
+    const py = cy + Math.sin(a) * rad;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawFlutedLancetWing(
+  rc: ArkPrototypeRenderContext,
+  style: ArkArtStyleSpec,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  caption: string,
+  t60: number
+): void {
+  const { ctx, palette } = rc;
+  const cx = x + w * 0.5;
+  const archSpringY = y + w * 0.48;
+
+  // Slender cathedral stone/gold pilasters flanking the niche (base plinth + capital molding)
+  ctx.save();
+  ctx.strokeStyle = hexToRgba(palette.ink, 0.22);
+  ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
+  for (const pilX of [x - 7, x - 3, x + w + 3, x + w + 7]) {
+    ctx.beginPath();
+    ctx.moveTo(pilX, y + h);
+    ctx.lineTo(pilX, y + 18);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.58);
+  ctx.lineWidth = ARK_LINE_WIDTHS.rule;
+  ctx.beginPath();
+  ctx.moveTo(x - 10, y + h);
+  ctx.lineTo(x + w + 10, y + h);
+  ctx.moveTo(x - 10, y + 18);
+  ctx.lineTo(x - 1, y + 18);
+  ctx.moveTo(x + w + 1, y + 18);
+  ctx.lineTo(x + w + 10, y + 18);
+  ctx.stroke();
+
+  // Illuminated alabaster-gold cover plate inside pointed lancet aperture (no dark brick blocks)
+  ctx.globalAlpha *= 0.88;
+  drawApertureMediaPlate(rc, style, x, y, w, h);
+  ctx.restore();
+
+  // Delicate architectural Gothic window mullions & upper trefoil rose oculus
+  ctx.save();
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.72);
+  ctx.lineWidth = ARK_LINE_WIDTHS.hairline * 1.5;
+  ctx.beginPath();
+  // Outer pointed lancet frame
+  ctx.moveTo(x, y + h);
+  ctx.lineTo(x, archSpringY);
+  ctx.quadraticCurveTo(x, y + 6, cx, y);
+  ctx.quadraticCurveTo(x + w, y + 6, x + w, archSpringY);
+  ctx.lineTo(x + w, y + h);
+  ctx.closePath();
+  ctx.stroke();
+
+  // Inner pointed Y-tracery + central vertical stone mullion
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.44);
+  ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
+  ctx.beginPath();
+  ctx.moveTo(cx, y + w * 0.52);
+  ctx.lineTo(cx, y + h - 8);
+  ctx.moveTo(x + 8, y + h - 18);
+  ctx.lineTo(x + w - 8, y + h - 18);
+  ctx.moveTo(x + 8, archSpringY + 12);
+  ctx.quadraticCurveTo(cx, archSpringY - w * 0.16, x + w - 8, archSpringY + 12);
+  ctx.stroke();
+
+  // Upper trefoil oculus ring & animated Sankta apex star
+  const oculusY = y + w * 0.34;
+  ctx.strokeStyle = hexToRgba(palette.accent2, 0.5);
+  ctx.beginPath();
+  ctx.arc(cx, oculusY, w * 0.14, 0, Math.PI * 2);
+  ctx.stroke();
+  drawSanktaFinialStar(ctx, cx, y - 9 + Math.sin(t60 * 1.4) * 1.2, 5.5, palette.accent);
+
+  ctx.fillStyle = hexToRgba(palette.muted, 0.75);
+  ctx.font = buildArkFont("MONO_DATA", 8.5, 600);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  ctx.fillText(caption, cx, y + h + 6);
+  ctx.restore();
+}
 
 function renderLateranoRoseAltar(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
   const { ctx, node, lifecycle, palette, audio, t60, t12 } = rc;
@@ -1474,80 +1579,140 @@ function renderLateranoRoseAltar(rc: ArkPrototypeRenderContext, style: ArkArtSty
   const { fontWeightPrimary } = resolveStyleTypographyParams(style);
   const stepIdx = Math.floor(t12 * 12);
 
-  // Symmetrical Left & Right Narrow Stained-Glass Lancet Wing Strips
-  const wingW = clamp(node.w * 0.135, 120, 210);
-  const wingH = node.h - 48;
-  ctx.fillStyle = "rgba(36, 26, 18, 0.1)";
-  ctx.fillRect(-hw + 25, -hh + 29, wingW, wingH);
-  ctx.fillRect(hw - 15 - wingW, -hh + 29, wingW, wingH);
-  drawApertureMediaPlate(rc, style, -hw + 20, -hh + 24, wingW, wingH);
-  drawApertureMediaPlate(rc, style, hw - 20 - wingW, -hh + 24, wingW, wingH);
+  // Slender Flanking Cathedral Lancet Wing Niches (zero harsh drop-shadow bricks)
+  const wingW = clamp(node.w * 0.125, 108, 178);
+  const wingH = node.h - 76;
+  const wingTop = -hh + 42;
+  drawFlutedLancetWing(rc, style, -hw + 24, wingTop, wingW, wingH, "CAP. I · LUX", t60);
+  drawFlutedLancetWing(rc, style, hw - 24 - wingW, wingTop, wingW, wingH, "CAP. II · FIDES", t60);
 
-  // Tall Central Lancet Arch with recessed parchment depth & gilded double tracery
-  const naveW = Math.max(360, node.w - wingW * 2 - 84);
+  // Central Monumental Pointed Gothic Sanctuary Canopy (sweeping ogive crown, not a flat box)
+  const naveW = Math.max(380, node.w - wingW * 2 - 96);
   const naveHw = naveW * 0.5;
-  const archSpringY = -hh + naveW * 0.24;
+  const apexY = -hh + 12;
+  const botY = hh - 22;
+  const archSpringY = -hh + Math.min(node.h * 0.36, naveW * 0.24);
+
+  const tracePointedGothicArch = (inset: number) => {
+    const lx = -naveHw + inset;
+    const rx = naveHw - inset;
+    const ty = apexY + inset * 1.15;
+    const sy = archSpringY + inset * 0.35;
+    const by = botY - inset;
+    ctx.beginPath();
+    ctx.moveTo(lx, by);
+    ctx.lineTo(lx, sy);
+    ctx.bezierCurveTo(lx, ty + (sy - ty) * 0.42, -naveHw * 0.36, ty + 10, 0, ty);
+    ctx.bezierCurveTo(naveHw * 0.36, ty + 10, rx, ty + (sy - ty) * 0.42, rx, sy);
+    ctx.lineTo(rx, by);
+    ctx.closePath();
+  };
+
   ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(-naveHw, hh - 24);
-  ctx.lineTo(-naveHw, archSpringY);
-  ctx.quadraticCurveTo(-naveHw, -hh + 22, 0, -hh + 16);
-  ctx.quadraticCurveTo(naveHw, -hh + 22, naveHw, archSpringY);
-  ctx.lineTo(naveHw, hh - 24);
-  ctx.closePath();
-  ctx.fillStyle = palette.isLight ? "rgba(255, 252, 245, 0.52)" : hexToRgba(palette.surface, 0.54);
+  tracePointedGothicArch(0);
+  ctx.fillStyle = palette.isLight ? "rgba(255, 253, 248, 0.72)" : hexToRgba(palette.surface, 0.56);
   ctx.fill();
-  ctx.strokeStyle = hexToRgba(palette.accent, 0.78);
-  ctx.lineWidth = ARK_LINE_WIDTHS.rule * 1.4;
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.8);
+  ctx.lineWidth = ARK_LINE_WIDTHS.rule * 1.25;
   ctx.stroke();
 
-  ctx.strokeStyle = hexToRgba(palette.accent2, 0.44);
-  ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
-  ctx.beginPath();
-  ctx.moveTo(-naveHw + 10, hh - 30);
-  ctx.lineTo(-naveHw + 10, archSpringY + 4);
-  ctx.quadraticCurveTo(-naveHw + 10, -hh + 32, 0, -hh + 26);
-  ctx.quadraticCurveTo(naveHw - 10, -hh + 32, naveHw - 10, archSpringY + 4);
-  ctx.lineTo(naveHw - 10, hh - 30);
-  ctx.stroke();
+  // Nested double inner hairline vault ribs
+  tracePointedGothicArch(9);
+  ctx.clip();
 
-  // Centered Gothic Rose Tracery Halo behind liturgy (light-safe)
-  const ringR = Math.min(naveHw * 0.54, node.h * 0.36) * (1 + audio.subBass * 0.04);
+  // Whisper-light golden clerestory cathedral light-rays inside canopy (strictly source-over)
+  for (let r = -4; r <= 4; r += 1) {
+    const raySpread = r * naveHw * 0.22;
+    ctx.fillStyle = hexToRgba(palette.accent, 0.032 + (4 - Math.abs(r)) * 0.004);
+    ctx.beginPath();
+    ctx.moveTo(r * 10, apexY + 10);
+    ctx.lineTo(raySpread - naveHw * 0.08, botY);
+    ctx.lineTo(raySpread + naveHw * 0.08, botY);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Centered Sacred Rose & Celestial Sankta Halo behind liturgy
+  const ringR = Math.min(naveHw * 0.52, node.h * 0.36) * (1 + audio.subBass * 0.035);
   drawGothicRoseTracery(
     ctx,
     0,
-    -10,
-    ringR * (0.72 + 0.28 * smoothstep(0, 0.72, enterP)),
+    -6,
+    ringR * (0.76 + 0.24 * smoothstep(0, 0.7, enterP)),
     palette.ink,
     palette.accent,
     palette.accent2,
     t60,
-    palette.isLight ? 0.42 : 0.48
-  );
-  ctx.restore();
-  drawAnimatedCornerLockBrackets(
-    ctx,
-    -naveHw - 4,
-    -hh + 18,
-    naveW + 8,
-    node.h - 38,
-    16,
-    enterP,
-    audio.beatPulse,
-    hexToRgba(palette.accent, 0.56),
-    1.3
+    palette.isLight ? 0.36 : 0.45
   );
 
-  // Centered Rubricated Liturgical Header + crowned papal wax seal + divider
-  drawWaxSealStamp(ctx, 0, -hh + 26, 13, style.sealGlyph, palette.accent, palette.bg, 0);
+  // Ultra-delicate inner cathedral suspension chains along safe nave left/right margins
+  const pendulumX = naveHw - 24;
+  for (const side of [-1, 1] as const) {
+    const sway = Math.sin(t60 * 1.15 + side * 0.7) * 3.5;
+    const anchorX = side * pendulumX;
+    const chainTop = archSpringY + 12;
+    const chainBot = botY - 82;
+    ctx.strokeStyle = hexToRgba(palette.accent, 0.42);
+    ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
+    ctx.beginPath();
+    ctx.moveTo(anchorX, chainTop);
+    ctx.lineTo(anchorX + sway, chainBot);
+    ctx.stroke();
+    // Tiny beaded knots + diamond finial
+    for (let k = 1; k <= 3; k += 1) {
+      const kt = k / 4;
+      ctx.fillStyle = hexToRgba(palette.accent, 0.52);
+      ctx.beginPath();
+      ctx.arc(anchorX + sway * kt, chainTop + (chainBot - chainTop) * kt, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    drawSanktaFinialStar(ctx, anchorX + sway, chainBot + 6, 6, palette.accent2);
+  }
+  ctx.restore();
+
+  // Crisp inner gilded molding stroke
+  ctx.save();
+  tracePointedGothicArch(9);
+  ctx.strokeStyle = hexToRgba(palette.accent2, 0.38);
+  ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
+  ctx.stroke();
+  ctx.restore();
+
+  // Apex Sankta Angelic Split-Halo Crown above pointed arch apex
+  ctx.save();
+  const haloCy = apexY + 28;
+  const haloR = 32 * (0.85 + 0.15 * enterP);
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.78);
+  ctx.lineWidth = ARK_LINE_WIDTHS.rule;
+  ctx.beginPath();
+  ctx.arc(0, haloCy, haloR, Math.PI * 1.12, Math.PI * 1.88);
+  ctx.stroke();
+  ctx.strokeStyle = hexToRgba(palette.accent2, 0.55);
+  ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
+  ctx.beginPath();
+  ctx.arc(0, haloCy, haloR + 6, Math.PI * 1.18, Math.PI * 1.82);
+  ctx.stroke();
+  // Wing chevrons flanking halo crown
+  for (const dir of [-1, 1] as const) {
+    ctx.beginPath();
+    ctx.moveTo(dir * 16, haloCy - 22);
+    ctx.lineTo(dir * 42, haloCy - 30);
+    ctx.lineTo(dir * 26, haloCy - 16);
+    ctx.stroke();
+  }
+  drawSanktaFinialStar(ctx, 0, apexY + 2, 7.5, palette.accent);
+  ctx.restore();
+
+  // Centered Liturgical Rubric + delicate gilded ornament divider
   ctx.fillStyle = palette.accent2;
-  ctx.font = buildArkFont(style.fontPrimaryLatin, 14, 700, false);
+  ctx.font = buildArkFont(style.fontPrimaryLatin, 13.5, 700, false);
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
-  ctx.fillText(`CANTICLE · ${node.codeTag}`, 0, -hh + 44, naveW - 40);
-  drawStyleOrnamentDivider(ctx, -naveHw + 36, -hh + 66, naveW - 72, style, rev, t60);
+  ctx.fillText(`CANTICLE · ${node.codeTag}`, 0, apexY + 42, naveW - 72);
+  drawStyleOrnamentDivider(ctx, -naveHw + 54, apexY + 62, naveW - 108, style, rev, t60);
 
-  // Centered Liturgical Headline (zero left-alignment!)
+  // Centered Liturgical Headline (zero left-alignment, zero overlap)
   const cjk = isCjkDominant(node.text);
   const baseFontSize = ARK_TYPE_SCALE.T2 * 0.86;
   const font = buildArkFont(
@@ -1557,7 +1722,7 @@ function renderLateranoRoseAltar(rc: ArkPrototypeRenderContext, style: ArkArtSty
     !cjk && style.fontItalicHero
   );
   const lineH = ARK_TYPE_SCALE.T2 * 1.2;
-  const textMaxW = naveW - 56;
+  const textMaxW = naveW - 84;
   const { bottomY } = drawFlagshipWrappedHeadline(
     rc,
     style,
@@ -1567,11 +1732,11 @@ function renderLateranoRoseAltar(rc: ArkPrototypeRenderContext, style: ArkArtSty
     textMaxW,
     baseFontSize,
     lineH,
-    1.38,
-    (len, effLineH) => -((len - 1) * effLineH) * 0.5 - 12,
+    1.36,
+    (len, effLineH) => -((len - 1) * effLineH) * 0.5 - 8,
     undefined,
     "center",
-    node.h * 0.46
+    node.h * 0.45
   );
 
   if (node.translation) {
@@ -1580,7 +1745,7 @@ function renderLateranoRoseAltar(rc: ArkPrototypeRenderContext, style: ArkArtSty
       style,
       node.translation,
       0,
-      Math.min(hh - 66, bottomY + 18),
+      Math.min(botY - 68, bottomY + 18),
       textMaxW,
       "center",
       node.index,
@@ -1590,11 +1755,37 @@ function renderLateranoRoseAltar(rc: ArkPrototypeRenderContext, style: ArkArtSty
     );
   }
 
-  // Symmetrical altar beacon, 12fps hymn tick, Lissajous scope, quatrefoil frieze & golden rule
+  // Illuminated Choral Manuscript Pedestal (5-line Gregorian staff + neumes + Sanctum & Hymn beacons)
+  const staffY = botY - 58;
+  const staffW = Math.min(220, naveW * 0.42);
+  ctx.save();
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.36);
+  ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
+  ctx.beginPath();
+  for (let ln = 0; ln < 5; ln += 1) {
+    ctx.moveTo(-staffW * 0.5, staffY + ln * 4);
+    ctx.lineTo(staffW * 0.5, staffY + ln * 4);
+  }
+  ctx.stroke();
+  // Diamond choral neume notes along the 5-line staff
+  ctx.fillStyle = hexToRgba(palette.ink, 0.55);
+  for (let n = 0; n < 7; n += 1) {
+    const nx = -staffW * 0.38 + n * ((staffW * 0.76) / 6);
+    const ny = staffY + ((n * 3 + node.index) % 5) * 4;
+    ctx.beginPath();
+    ctx.moveTo(nx, ny - 2.6);
+    ctx.lineTo(nx + 2.6, ny);
+    ctx.lineTo(nx, ny + 2.6);
+    ctx.lineTo(nx - 2.6, ny);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
   drawLiveStatusBeacon(
     ctx,
-    -naveHw + 24,
-    hh - 52,
+    -naveHw + 28,
+    botY - 46,
     "SANCTUM",
     palette.accent,
     palette.ink,
@@ -1603,29 +1794,28 @@ function renderLateranoRoseAltar(rc: ArkPrototypeRenderContext, style: ArkArtSty
   );
   drawMicroTelemetryCluster(
     ctx,
-    naveHw - 24,
-    hh - 58,
+    naveHw - 28,
+    botY - 52,
     [`HYMN.${String(stepIdx % 100).padStart(2, "0")}`],
     palette.accent2,
     palette.muted,
     "right"
   );
-  drawLissajousScope(ctx, 0, hh - 52, 38, 12, t60, audio.energy, palette.muted, palette.accent);
-  const halfRule = naveHw * 0.72 * Math.max(rev, enterP);
+  const halfRule = naveHw * 0.74 * Math.max(rev, enterP);
   ctx.strokeStyle = palette.accent;
-  ctx.lineWidth = ARK_LINE_WIDTHS.accent;
+  ctx.lineWidth = ARK_LINE_WIDTHS.rule * 1.4;
   ctx.beginPath();
-  ctx.moveTo(-halfRule, hh - 34);
-  ctx.lineTo(halfRule, hh - 34);
+  ctx.moveTo(-halfRule, botY - 28);
+  ctx.lineTo(halfRule, botY - 28);
   ctx.stroke();
   drawTraditionalPatternBand(
     ctx,
-    -naveHw + 22,
-    hh - 28,
-    naveW - 44,
+    -naveHw + 26,
+    botY - 22,
+    naveW - 52,
     8,
     "quatrefoil",
-    hexToRgba(palette.accent, 0.48),
+    hexToRgba(palette.accent, 0.46),
     palette.accent2,
     t60
   );

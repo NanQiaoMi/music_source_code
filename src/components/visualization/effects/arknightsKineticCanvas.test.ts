@@ -3864,4 +3864,107 @@ describe("V10 Cinema MV Detail Overhaul — 8 Ornamental Primitives, 5 Kinetic E
       }
     }
   });
+
+  it("renders redesigned LTR-06 Sacred Alabaster Cathedral sanctuary cleanly without bricks, shadowBlur, or screen/lighter", () => {
+    const ltrStyle = resolveArkArtStyle(6);
+    expect(ltrStyle).toMatchObject({
+      code: "LTR-06",
+      isLight: true,
+      bg: "#F6F1E7",
+      accent: "#B57C18",
+      accent2: "#3B5578",
+      danger: "#943A40",
+    });
+
+    const rec = createRecordedMockCtx(1280, 720);
+    let flagshipBlur = 0;
+    const trackedCtx = new Proxy(rec.ctx, {
+      set(target, prop, value, receiver) {
+        if (prop === "shadowBlur" && typeof value === "number" && value > flagshipBlur) {
+          flagshipBlur = value;
+        }
+        return Reflect.set(target, prop, value, receiver);
+      },
+    });
+    const cache = createArkTextMeasureCache(getArkFontEpoch());
+    const audio = new ArkAudioTelemetry().update(new Uint8Array(64).fill(110), 1 / 60, 12.2, true);
+    const node: ArkCanvasNode = {
+      id: "v11-ltr-sanctuary",
+      index: 6,
+      seed: 606,
+      actIndex: 1,
+      styleId: 6,
+      section: "pre-chorus",
+      prototype: "LATERANO_ROSE_ALTAR",
+      tStart: 10,
+      tEnd: 16,
+      tRevealEnd: 13,
+      text: "GO GET IT, THE MISSION",
+      heroKeyword: "MISSION",
+      translation: "向前冲吧，完成你的使命吧",
+      codeTag: "LTRN-026 // PRE-CHORUS",
+      subLabel: ltrStyle.actTitle,
+      x: 0,
+      y: 0,
+      w: 1420,
+      h: 660,
+      rot: 0,
+      targetZoom: 1,
+      transitionIn: "T1",
+      transitionDuration: 0.5,
+      isShortLine: false,
+    };
+    const rc = {
+      ctx: trackedCtx,
+      node,
+      lifecycle: resolveNodeLifecycle(node, 12.2),
+      palette: ltrStyle,
+      style: ltrStyle,
+      audio,
+      t60: 12.2,
+      t12: quantizeStepTime(12.2, 12),
+      musicTime: 12.2,
+      camZoom: 1.0,
+      worldToScreenScale: 0.8,
+      measureCache: cache,
+      reducedMotion: false,
+      polarityFlashAllowed: false,
+      typeMaskCanvas: document.createElement("canvas"),
+    };
+    expect(renderFlagshipPrototype(rc, ltrStyle)).toBe(true);
+    expect(flagshipBlur).toBe(0);
+    expect(rec.setTransformCalls).toHaveLength(0);
+    expect(rec.compositeOps).not.toContain("screen");
+    expect(rec.compositeOps).not.toContain("lighter");
+    expect(rec.fillTexts).toContain("CAP. I · LUX");
+    expect(rec.fillTexts).toContain("CAP. II · FIDES");
+    expect(rec.fillTexts).toContain("SANCTUM");
+
+    const { effectCtx, recorded } = createEffectCtx({
+      time: 4800,
+      params: {
+        styleMode: 7,
+        hudDetail: 1.0,
+        motionFx: 1.2,
+        letterbox: 1.0,
+        blueprintDensity: 1.1,
+        grainTexture: 1.0,
+      },
+    });
+    let maxBlur = 0;
+    effectCtx.ctx = new Proxy(effectCtx.ctx, {
+      set(target, prop, value, receiver) {
+        if (prop === "shadowBlur" && typeof value === "number" && value > maxBlur) {
+          maxBlur = value;
+        }
+        return Reflect.set(target, prop, value, receiver);
+      },
+    });
+
+    expect(() => drawArknightsKineticCanvas(effectCtx)).not.toThrow();
+    expect(maxBlur).toBe(0);
+    expect(recorded.setTransformCalls).toHaveLength(0);
+    expect(recorded.compositeOps).not.toContain("screen");
+    expect(recorded.compositeOps).not.toContain("lighter");
+  });
 });

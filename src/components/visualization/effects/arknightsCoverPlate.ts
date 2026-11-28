@@ -120,126 +120,6 @@ function bakeStylizedPlateCanvas(
       const [inkR, inkG, inkB] = parseHexRgb(style.ink);
       const [accR, accG, accB] = parseHexRgb(style.accent);
       const [acc2R, acc2G, acc2B] = parseHexRgb(style.accent2);
-      const [dngR, dngG, dngB] = parseHexRgb(style.danger);
-
-      // LTR-06 (6): Precompute deterministic 7x8 = 56 Voronoi stained-glass cells & per-cell flat palette
-      let voronoiCellIds: Uint16Array | null = null;
-      let voronoiEdgeDist: Float32Array | null = null;
-      let voronoiBevelDir: Float32Array | null = null;
-      let voronoiCellColors: Array<readonly [number, number, number]> | null = null;
-      if (style.id === 6) {
-        const cols = 7;
-        const rows = 8;
-        const cellCount = cols * rows; // 56 cells (within 48–64)
-        const seedsX = new Float32Array(cellCount);
-        const seedsY = new Float32Array(cellCount);
-        const cellW = w / cols;
-        const cellH = h / rows;
-        for (let gy = 0; gy < rows; gy += 1) {
-          for (let gx = 0; gx < cols; gx += 1) {
-            const cid = gy * cols + gx;
-            const jx = 0.16 + hash2D(gx * 41 + 7, gy * 83 + 19) * 0.68;
-            const jy = 0.16 + hash2D(gx * 73 + 29, gy * 37 + 53) * 0.68;
-            seedsX[cid] = (gx + jx) * cellW;
-            seedsY[cid] = (gy + jy) * cellH;
-          }
-        }
-
-        voronoiCellIds = new Uint16Array(totalPx);
-        voronoiEdgeDist = new Float32Array(totalPx);
-        voronoiBevelDir = new Float32Array(totalPx);
-        const lumSum = new Float32Array(cellCount);
-        const redDomSum = new Float32Array(cellCount);
-        const pxCounts = new Uint32Array(cellCount);
-
-        for (let y = 0; y < h; y += 1) {
-          const gy = Math.min(rows - 1, Math.floor((y / h) * rows));
-          for (let x = 0; x < w; x += 1) {
-            const gx = Math.min(cols - 1, Math.floor((x / w) * cols));
-            let bestId = 0;
-            let bestD2 = Infinity;
-            let secondId = 0;
-            let secondD2 = Infinity;
-
-            const yMin = Math.max(0, gy - 1);
-            const yMax = Math.min(rows - 1, gy + 1);
-            const xMin = Math.max(0, gx - 1);
-            const xMax = Math.min(cols - 1, gx + 1);
-            for (let ny = yMin; ny <= yMax; ny += 1) {
-              for (let nx = xMin; nx <= xMax; nx += 1) {
-                const cid = ny * cols + nx;
-                const dx = x - seedsX[cid]!;
-                const dy = y - seedsY[cid]!;
-                const d2 = dx * dx + dy * dy;
-                if (d2 < bestD2) {
-                  secondD2 = bestD2;
-                  secondId = bestId;
-                  bestD2 = d2;
-                  bestId = cid;
-                } else if (d2 < secondD2) {
-                  secondD2 = d2;
-                  secondId = cid;
-                }
-              }
-            }
-
-            const idx = y * w + x;
-            const o = idx * 4;
-            voronoiCellIds[idx] = bestId;
-            lumSum[bestId] += lumBuf[idx]!;
-            redDomSum[bestId] += (px[o]! - px[o + 2]!) / 255;
-            pxCounts[bestId] += 1;
-
-            const sdx = seedsX[secondId]! - seedsX[bestId]!;
-            const sdy = seedsY[secondId]! - seedsY[bestId]!;
-            const seedSep = Math.max(1, Math.hypot(sdx, sdy));
-            const edgeDist = (secondD2 - bestD2) / (2 * seedSep);
-            voronoiEdgeDist[idx] = edgeDist;
-            // Top-left directional bevel normal against edge vector
-            voronoiBevelDir[idx] = -(sdx * 0.7071 + sdy * 0.7071) / seedSep;
-          }
-        }
-
-        // Map each cell's average luminance into flat cobalt / amber / crimson / ivory glass
-        voronoiCellColors = new Array(cellCount);
-        for (let c = 0; c < cellCount; c += 1) {
-          const cnt = Math.max(1, pxCounts[c]!);
-          const avgLum = lumSum[c]! / cnt;
-          const avgWarm = redDomSum[c]! / cnt;
-          const jitter = (hash2D(c * 19 + 3, 97) - 0.5) * 0.08;
-          const tLum = clamp(avgLum + jitter, 0, 1);
-
-          if (tLum >= 0.68) {
-            // Ivory vellum glass
-            voronoiCellColors[c] = [bgR, bgG, bgB];
-          } else if (tLum >= 0.46) {
-            // Liturgical amber gold (or crimson if strongly warm)
-            if (avgWarm > 0.14) {
-              voronoiCellColors[c] = [dngR, dngG, dngB];
-            } else {
-              voronoiCellColors[c] = [accR, accG, accB];
-            }
-          } else if (tLum >= 0.26) {
-            // Crimson or cobalt stained glass
-            if (avgWarm > 0.06 || hash2D(c, 41) > 0.58) {
-              voronoiCellColors[c] = [
-                dngR * 0.92 + accR * 0.08,
-                dngG * 0.92 + accG * 0.08,
-                dngB * 0.92 + accB * 0.08,
-              ];
-            } else {
-              voronoiCellColors[c] = [acc2R, acc2G, acc2B];
-            }
-          } else {
-            // Deep cobalt lead-shaded glass
-            voronoiCellColors[c] = [
-              acc2R * 0.72 + inkR * 0.28,
-              acc2G * 0.72 + inkG * 0.28,
-              acc2B * 0.72 + inkB * 0.28,
-            ];
-          }
-        }
-      }
 
       for (let y = 0; y < h; y += 1) {
         for (let x = 0; x < w; x += 1) {
@@ -452,30 +332,61 @@ function bakeStylizedPlateCanvas(
             }
 
             case 6: {
-              // LTR-06: Deterministic Voronoi stained-glass tessellation + 2.5px charcoal lead came + glass bevel
-              const cid = voronoiCellIds![idx]!;
-              const [cR, cG, cB] = voronoiCellColors![cid]!;
-              const edgeDist = voronoiEdgeDist![idx]!;
-              const bevelDir = voronoiBevelDir![idx]!;
+              // LTR-06: Illuminated Gold-Leaf Mezzotint & Alabaster Fresco Wash (zero Voronoi brick blocks)
+              const xm = Math.max(0, x - 1);
+              const xp = Math.min(w - 1, x + 1);
+              const ym = Math.max(0, y - 1);
+              const yp = Math.min(h - 1, y + 1);
+              const gx =
+                -lumBuf[ym * w + xm]! +
+                lumBuf[ym * w + xp]! -
+                2 * lumBuf[y * w + xm]! +
+                2 * lumBuf[y * w + xp]! -
+                lumBuf[yp * w + xm]! +
+                lumBuf[yp * w + xp]!;
+              const gy =
+                -lumBuf[ym * w + xm]! -
+                2 * lumBuf[ym * w + x]! -
+                lumBuf[ym * w + xp]! +
+                lumBuf[yp * w + xm]! +
+                2 * lumBuf[yp * w + x]! +
+                lumBuf[yp * w + xp]!;
+              const edge = clamp(Math.hypot(gx, gy) * 1.15, 0, 1);
+              const paperGrain = (hash2D(x * 19 + 5, y * 37 + 11) - 0.5) * 0.032;
+              const qLum = clamp(lum + paperGrain, 0, 1);
 
-              // Glass bevel highlight (1.25px..4.2px from lead came)
-              const bevelBand =
-                smoothstep(1.1, 2.0, edgeDist) * (1 - smoothstep(2.6, 4.8, edgeDist));
-              const bevelDelta = bevelBand * bevelDir * 36;
-              tr = cR + bevelDelta;
-              tg = cG + bevelDelta;
-              tb = cB + bevelDelta;
+              // Alabaster ivory highlights, champagne-gold midtones, muted cathedral indigo-sepia shadows
+              const goldR = 201;
+              const goldG = 160;
+              const goldB = 82;
+              const deepR = Math.round(acc2R * 0.65 + inkR * 0.35);
+              const deepG = Math.round(acc2G * 0.65 + inkG * 0.35);
+              const deepB = Math.round(acc2B * 0.65 + inkB * 0.35);
 
-              // 2.5px dark charcoal lead came lines (1.25px on each side of Voronoi bisector)
-              const leadMix = 1 - smoothstep(0.85, 1.55, edgeDist);
-              if (leadMix > 0.01) {
-                const leadR = inkR;
-                const leadG = inkG;
-                const leadB = inkB;
-                tr = tr * (1 - leadMix) + leadR * leadMix;
-                tg = tg * (1 - leadMix) + leadG * leadMix;
-                tb = tb * (1 - leadMix) + leadB * leadMix;
+              let fR: number;
+              let fG: number;
+              let fB: number;
+              if (qLum > 0.66) {
+                const t = smoothstep(0.66, 0.96, qLum);
+                fR = goldR * (1 - t) + bgR * t;
+                fG = goldG * (1 - t) + bgG * t;
+                fB = goldB * (1 - t) + bgB * t;
+              } else if (qLum > 0.32) {
+                const t = smoothstep(0.32, 0.66, qLum);
+                fR = deepR * (1 - t) + goldR * t;
+                fG = deepG * (1 - t) + goldG * t;
+                fB = deepB * (1 - t) + goldB * t;
+              } else {
+                const t = smoothstep(0.05, 0.32, qLum);
+                fR = inkR * (1 - t) + deepR * t;
+                fG = inkG * (1 - t) + deepG * t;
+                fB = inkB * (1 - t) + deepB * t;
               }
+
+              // Gently preserve ~30% original album cover hue clarity beneath alabaster-gold wash
+              tr = fR * 0.7 + origR * 0.3 + edge * (accR - fR) * 0.38;
+              tg = fG * 0.7 + origG * 0.3 + edge * (accG - fG) * 0.38;
+              tb = fB * 0.7 + origB * 0.3 + edge * (accB - fB) * 0.38;
               break;
             }
 
@@ -806,9 +717,32 @@ function bakeStylizedPlateCanvas(
         bctx.fillRect(0, 14, w, 1.5);
         break;
       }
-      case 6:
+      case 6: {
+        // Laterano: ultra-fine antique-gold Gothic arch filigree corners & double hairline folio trim
+        bctx.strokeStyle = hexToRgba(style.accent, 0.58);
+        bctx.lineWidth = 0.85;
+        bctx.strokeRect(4, 4, w - 8, h - 8);
+        bctx.strokeStyle = hexToRgba(style.accent2, 0.34);
+        bctx.lineWidth = 0.55;
+        bctx.strokeRect(8, 8, w - 16, h - 16);
+        const corners = [
+          [10, 10, 1, 1],
+          [w - 10, 10, -1, 1],
+          [w - 10, h - 10, -1, -1],
+          [10, h - 10, 1, -1],
+        ] as const;
+        bctx.strokeStyle = hexToRgba(style.accent, 0.68);
+        bctx.lineWidth = 1.1;
+        for (const [cx, cy, sx, sy] of corners) {
+          bctx.beginPath();
+          bctx.moveTo(cx, cy + sy * 18);
+          bctx.quadraticCurveTo(cx + sx * 5, cy + sy * 5, cx + sx * 18, cy);
+          bctx.stroke();
+        }
+        break;
+      }
       case 9: {
-        // Laterano / Victoria: gilded scrollwork corner flourishes + metallic bevel accents
+        // Victoria: gilded scrollwork corner flourishes + metallic bevel accents
         bctx.strokeStyle = hexToRgba(style.accent, 0.7);
         bctx.lineWidth = 1.5;
         const corners = [
