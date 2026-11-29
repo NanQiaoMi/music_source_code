@@ -750,37 +750,51 @@ function drawHeroWordArchitecturalFrame(
   ctx.closePath();
   ctx.fill();
 
-  // PRTS-01 (0) / RL-02 (1): Progressive bracket draw-on [ ] + crisp lock flash
+  // PRTS-01 (0) / RL-02 (1): Sweeping curved orbital calipers (organic bezier cradling, zero boxy corners)
   if (style.id === 0 || style.id === 1) {
     const drawH = halfH * frameP;
-    const leg = Math.max(5, Math.min(11, scaledPx * 0.24)) * smoothstep(0.25, 1, frameP);
+    const bow = Math.max(6, Math.min(13, scaledPx * 0.28)) * smoothstep(0.2, 1, frameP);
     ctx.strokeStyle = hexToRgba(palette.accent, clamp(0.82 + lockFlash * 0.18, 0, 1));
-    ctx.lineWidth = 1.4 + beatFlare * 0.5 + lockFlash * 1.1;
+    ctx.lineWidth = 1.35 + beatFlare * 0.5 + lockFlash * 1.0;
+    ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(lx + leg, y - drawH);
-    ctx.lineTo(lx, y - drawH);
-    ctx.lineTo(lx, y + drawH);
-    ctx.lineTo(lx + leg, y + drawH);
-    ctx.moveTo(rx - leg, y - drawH);
-    ctx.lineTo(rx, y - drawH);
-    ctx.lineTo(rx, y + drawH);
-    ctx.lineTo(rx - leg, y + drawH);
+    ctx.moveTo(lx + bow, y - drawH);
+    ctx.quadraticCurveTo(lx - bow * 0.42, y, lx + bow, y + drawH);
+    ctx.moveTo(rx - bow, y - drawH);
+    ctx.quadraticCurveTo(rx + bow * 0.42, y, rx - bow, y + drawH);
     ctx.stroke();
+    ctx.lineCap = "butt";
   }
-  // BBL-03 (2) / YAN-05 (5): Organic crimson/vermilion brush highlight curve (stroke only, ZERO fillRect!)
+  // BBL-03 (2) / YAN-05 (5): Organic calligraphic double-wave bezier flourish (stroke only, ZERO fillRect!)
   else if (style.id === 2 || style.id === 5) {
-    const strokeCol = style.id === 5 ? hexToRgba("#FAF9F6", 0.62) : hexToRgba(palette.accent, 0.7);
+    const strokeCol = style.id === 5 ? hexToRgba("#FAF9F6", 0.66) : hexToRgba(palette.accent, 0.74);
     const by = y + halfH + 3;
+    const spanW = (segW + 6) * frameP;
+    const waveAmp = (3.8 + breath * 0.55) * frameP;
     ctx.strokeStyle = strokeCol;
     ctx.lineWidth = 1.6 + beatFlare * 0.4;
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(cursorX - 2, by);
-    ctx.quadraticCurveTo(
-      cursorX + segW * 0.5,
-      by + (3.5 + breath * 0.45) * frameP,
-      cursorX + (segW + 4) * frameP,
+    ctx.moveTo(cursorX - 3, by);
+    ctx.bezierCurveTo(
+      cursorX + spanW * 0.32,
+      by + waveAmp,
+      cursorX + spanW * 0.68,
+      by - waveAmp * 0.75,
+      cursorX - 3 + spanW,
       by - 1
+    );
+    ctx.stroke();
+    // Whisper-fine secondary silk echo stroke
+    ctx.strokeStyle = hexToRgba(palette.accent2, 0.38);
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(cursorX + 4, by + 3.2);
+    ctx.quadraticCurveTo(
+      cursorX + spanW * 0.5,
+      by + 3.2 - waveAmp * 0.6,
+      cursorX - 3 + spanW * 0.92,
+      by + 2.4
     );
     ctx.stroke();
     ctx.lineCap = "butt";
@@ -834,50 +848,44 @@ function drawHeroWordArchitecturalFrame(
     }
     ctx.stroke();
     if (lockFlash > 0.05) {
-      const leg = 7;
+      const bow = 8;
       ctx.strokeStyle = hexToRgba(palette.accent, lockFlash * 0.9);
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(lx + leg, y - halfH);
-      ctx.lineTo(lx, y - halfH);
-      ctx.lineTo(lx, y + halfH);
-      ctx.lineTo(lx + leg, y + halfH);
-      ctx.moveTo(rx - leg, y - halfH);
-      ctx.lineTo(rx, y - halfH);
-      ctx.lineTo(rx, y + halfH);
-      ctx.lineTo(rx - leg, y + halfH);
+      ctx.moveTo(lx + bow, y - halfH);
+      ctx.quadraticCurveTo(lx - bow * 0.5, y, lx + bow, y + halfH);
+      ctx.moveTo(rx - bow, y - halfH);
+      ctx.quadraticCurveTo(rx + bow * 0.5, y, rx - bow, y + halfH);
       ctx.stroke();
     }
   }
-  // KJR-08 (8): Faceted alpine crystal corner bevel ticks (light-safe)
+  // KJR-08 (8): Flowing alpine snow-wing bezier arcs (light-safe)
   else if (style.id === 8) {
-    const c = (6 + breath * 0.4) * frameP;
+    const span = (10 + breath * 0.5) * frameP;
     ctx.strokeStyle = hexToRgba(palette.accent, 0.8);
     ctx.lineWidth = 1.3;
+    ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(lx, y - halfH + c);
-    ctx.lineTo(lx + c, y - halfH);
-    ctx.moveTo(rx - c, y - halfH);
-    ctx.lineTo(rx, y - halfH + c);
-    ctx.moveTo(lx, y + halfH - c);
-    ctx.lineTo(lx + c, y + halfH);
-    ctx.moveTo(rx - c, y + halfH);
-    ctx.lineTo(rx, y + halfH - c);
+    ctx.moveTo(lx + span, y - halfH);
+    ctx.quadraticCurveTo(lx - 4, y - halfH * 0.15, lx + span * 0.65, y + halfH);
+    ctx.moveTo(rx - span, y - halfH);
+    ctx.quadraticCurveTo(rx + 4, y + halfH * 0.15, rx - span * 0.65, y + halfH);
     ctx.stroke();
+    ctx.lineCap = "butt";
   }
-  // SRC-04 (4): Crisp 35mm cinema aperture corner ticks
+  // SRC-04 (4): Sweeping cinema calligraphic crescent flourishes
   else {
-    const tick = 7 * frameP;
+    const span = 9 * frameP;
     ctx.strokeStyle = hexToRgba(palette.accent, 0.82);
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.25;
+    ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(lx, y - halfH + tick);
-    ctx.lineTo(lx, y - halfH);
-    ctx.lineTo(lx + tick, y - halfH);
-    ctx.moveTo(rx - tick, y + halfH);
-    ctx.lineTo(rx, y + halfH);
-    ctx.lineTo(rx, y + halfH - tick);
+    ctx.moveTo(lx + span, y - halfH - 1);
+    ctx.quadraticCurveTo(lx - 3, y - halfH * 0.35, lx + 2, y + halfH * 0.3);
+    ctx.moveTo(rx - span, y + halfH + 1);
+    ctx.quadraticCurveTo(rx + 3, y + halfH * 0.35, rx - 2, y - halfH * 0.3);
     ctx.stroke();
+    ctx.lineCap = "butt";
   }
 
   ctx.restore();
@@ -2713,7 +2721,34 @@ function traceApertureClip(
       ctx.closePath();
       break;
     }
-    case "babel-folio":
+    case "babel-folio": {
+      // V13 organic soft-deckle archival arch mount (non-rectangular handmade folio aperture)
+      const archH = Math.min(w * 0.16, h * 0.14);
+      const steps = 6;
+      ctx.moveTo(x + 2, y + archH);
+      ctx.bezierCurveTo(x + 2, y + 2, cx - w * 0.24, y, cx, y);
+      ctx.bezierCurveTo(cx + w * 0.24, y, x + w - 2, y + 2, x + w - 2, y + archH);
+      for (let i = 1; i <= steps; i += 1) {
+        const t = i / steps;
+        const py = y + archH + (h - archH - 2) * t;
+        const wobble = Math.sin(i * 2.1 + 0.7) * 2.1;
+        ctx.lineTo(x + w - 2 + wobble, py);
+      }
+      for (let i = 1; i <= steps; i += 1) {
+        const t = i / steps;
+        const px = x + w - 2 - (w - 4) * t;
+        const wobble = Math.cos(i * 2.4 + 0.3) * 1.8;
+        ctx.lineTo(px, y + h - 2 + wobble);
+      }
+      for (let i = 1; i <= steps; i += 1) {
+        const t = i / steps;
+        const py = y + h - 2 - (h - archH - 2) * t;
+        const wobble = Math.sin(i * 2.3 + 1.9) * 2.1;
+        ctx.lineTo(x + 2 + wobble, py);
+      }
+      ctx.closePath();
+      break;
+    }
     default: {
       ctx.rect(x, y, w, h);
       break;

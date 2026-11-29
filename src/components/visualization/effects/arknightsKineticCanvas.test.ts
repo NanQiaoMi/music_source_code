@@ -38,6 +38,7 @@ import {
   drawAnimatedCalloutLeader,
   drawAnimatedCornerLockBrackets,
   drawArchivalStampAndTape,
+  drawBaroqueScrollArch,
   drawBeatImpactAccent,
   drawBotanicalEtchingVignette,
   drawCelestialPhaseStrip,
@@ -46,6 +47,7 @@ import {
   drawDataMatrix2D,
   drawDendriticSnowCrystal,
   drawDiagonalHatchBand,
+  drawFlowingSilkRibbon,
   drawGothicRoseTracery,
   drawGuillocheRosette,
   drawHeraldicKnightCrest,
@@ -54,7 +56,9 @@ import {
   drawLiveStatusBeacon,
   drawMicroEqualizer,
   drawMicroTelemetryCluster,
+  drawOrbitalAstrolabeArc,
   drawOrbitalDialWidget,
+  drawOrganicDeckleSilhouette,
   drawPrayerFlagGarland,
   drawPrecisionGearTrain,
   drawScrollingTickerBand,
@@ -4290,6 +4294,133 @@ describe("V12 Zero-Stretch Cover Cropping & Official MV Detail Overhaul", () => 
       const style = resolveArkArtStyle(styleId);
       const { effectCtx, recorded } = createEffectCtx({
         time: 5400 + styleId * 220,
+        params: {
+          styleMode: styleId + 1,
+          hudDetail: 1.0,
+          motionFx: 1.4,
+          letterbox: 1.0,
+          coverArtPlate: 1,
+          blueprintDensity: 1.2,
+          grainTexture: 1.0,
+        },
+      });
+      let maxShadowBlur = 0;
+      effectCtx.ctx = new Proxy(effectCtx.ctx, {
+        set(target, prop, value, receiver) {
+          if (prop === "shadowBlur" && typeof value === "number" && value > maxShadowBlur) {
+            maxShadowBlur = value;
+          }
+          return Reflect.set(target, prop, value, receiver);
+        },
+      });
+
+      expect(() => drawArknightsKineticCanvas(effectCtx)).not.toThrow();
+      expect(maxShadowBlur).toBe(0);
+      expect(recorded.setTransformCalls).toHaveLength(0);
+      for (const text of recorded.fillTexts) {
+        for (const enumName of ALL_ARK_PROTOTYPES) {
+          expect(text).not.toContain(enumName);
+        }
+      }
+      if (styleId === 2 || styleId === 6 || styleId === 8) {
+        expect(recorded.compositeOps).not.toContain("screen");
+        expect(recorded.compositeOps).not.toContain("lighter");
+      }
+      const lbRec = createRecordedMockCtx(1280, 720);
+      drawCinemaLetterbox(lbRec.ctx, 1280, 720, style, 1.0, style);
+      for (const call of lbRec.fillTextCalls) {
+        expect(call.x > 1280 - 260 && call.y < 78).toBe(false);
+      }
+    }
+  });
+});
+
+describe("V13 Sculptural & Organic Anti-Box Official MV Overhaul", () => {
+  it("renders all 4 V13 sculptural primitives across 0..11 with zero shadowBlur, zero per-particle gradients, zero setTransform & Polarity Fuse", () => {
+    for (let styleId = 0; styleId < 12; styleId += 1) {
+      const style = resolveArkArtStyle(styleId);
+      const rec = createRecordedMockCtx(1280, 720);
+      let maxShadowBlur = 0;
+      let radialGradCalls = 0;
+      const trackedCtx = new Proxy(rec.ctx, {
+        get(target, prop, receiver) {
+          if (prop === "createRadialGradient") {
+            return (...args: unknown[]) => {
+              radialGradCalls += 1;
+              return (target.createRadialGradient as (...a: unknown[]) => CanvasGradient)(...args);
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+        set(target, prop, value, receiver) {
+          if (prop === "shadowBlur" && typeof value === "number" && value > maxShadowBlur) {
+            maxShadowBlur = value;
+          }
+          return Reflect.set(target, prop, value, receiver);
+        },
+      });
+
+      expect(() =>
+        drawFlowingSilkRibbon(
+          trackedCtx,
+          60,
+          160,
+          1220,
+          240,
+          48,
+          style.accent,
+          style.accent2,
+          14.5,
+          0.75
+        )
+      ).not.toThrow();
+      expect(() =>
+        drawBaroqueScrollArch(trackedCtx, 640, 360, 820, 420, style.ink, style.accent, 14.5, 0.8)
+      ).not.toThrow();
+      expect(() =>
+        drawOrganicDeckleSilhouette(
+          trackedCtx,
+          180,
+          180,
+          460,
+          320,
+          style.surface,
+          style.accent,
+          91 + styleId,
+          0.85
+        )
+      ).not.toThrow();
+      expect(() =>
+        drawOrbitalAstrolabeArc(
+          trackedCtx,
+          640,
+          360,
+          340,
+          120,
+          -0.28,
+          style.accent,
+          style.accent2,
+          14.5,
+          0.8
+        )
+      ).not.toThrow();
+
+      expect(maxShadowBlur).toBe(0);
+      expect(radialGradCalls).toBe(0);
+      expect(rec.setTransformCalls).toHaveLength(0);
+      if (styleId === 2 || styleId === 6 || styleId === 8) {
+        expect(style.isLight).toBe(true);
+        expect(rec.compositeOps).not.toContain("screen");
+        expect(rec.compositeOps).not.toContain("lighter");
+      }
+    }
+  });
+
+  it("renders all 12 sculptural flagships, opened shared prototypes & organic outer frames E2E with zero shadowBlur, zero setTransform, UI clearance & Polarity Fuse", () => {
+    for (let styleId = 0; styleId < 12; styleId += 1) {
+      const style = resolveArkArtStyle(styleId);
+      const { effectCtx, recorded } = createEffectCtx({
+        time: 6000 + styleId * 230,
         params: {
           styleMode: styleId + 1,
           hudDetail: 1.0,

@@ -18,6 +18,7 @@ import type { ArkAudioFrame } from "./arknightsAudio";
 import type { ArkCameraState } from "./arknightsCamera";
 import {
   drawArchivalStampAndTape,
+  drawBaroqueScrollArch,
   drawBotanicalEtchingVignette,
   drawCelestialPhaseStrip,
   drawChamferRect,
@@ -27,11 +28,14 @@ import {
   drawDataMatrix2D,
   drawDendriticSnowCrystal,
   drawDiagonalHatchBand,
+  drawFlowingSilkRibbon,
   drawGothicRoseTracery,
   drawGuillocheRosette,
   drawHeraldicKnightCrest,
   drawLiveStatusBeacon,
   drawMicroEqualizer,
+  drawOrbitalAstrolabeArc,
+  drawOrganicDeckleSilhouette,
   drawOriginiumRhombus,
   drawPrayerFlagGarland,
   drawPrecisionGearTrain,
@@ -866,23 +870,29 @@ function drawStyledActSlate(
       const cy = sy + slipH * 0.5 + 8;
       ctx.translate(cx, cy);
       ctx.rotate(-0.044);
-      ctx.fillStyle = hexToRgba(s.surface, 0.94);
-      ctx.fillRect(-slipW * 0.5, -slipH * 0.5, slipW, slipH);
+      drawOrganicDeckleSilhouette(
+        ctx,
+        -slipW * 0.5,
+        -slipH * 0.5,
+        slipW,
+        slipH,
+        hexToRgba(s.surface, 0.94),
+        hexToRgba(s.ink, 0.42),
+        31,
+        0.96
+      );
       ctx.fillStyle = s.accent;
-      ctx.fillRect(-slipW * 0.5, -slipH * 0.5, 6, slipH);
+      ctx.fillRect(-slipW * 0.5 + 2, -slipH * 0.5 + 3, 5, slipH - 6);
       drawDiagonalHatchBand(
         ctx,
-        -slipW * 0.5 + 8,
-        -slipH * 0.5 + 2,
+        -slipW * 0.5 + 9,
+        -slipH * 0.5 + 4,
         6,
-        slipH - 4,
+        slipH - 8,
         hexToRgba(s.ink, 0.35),
         5,
         0.9
       );
-      ctx.strokeStyle = hexToRgba(s.ink, 0.42);
-      ctx.lineWidth = 1;
-      ctx.strokeRect(-slipW * 0.5, -slipH * 0.5, slipW, slipH);
 
       ctx.fillStyle = s.accent;
       ctx.font = buildArkFont("MONO_DATA", 9.5, 700);
@@ -1114,18 +1124,21 @@ function drawStyledActSlate(
     }
 
     case "kjerag-glacier": {
-      // KJR-08: Alpine woodcut prayer-banner crest + split-line ice hatch
+      // KJR-08: Organic deckle alpine prayer-banner crest + split-line ice hatch (zero closed box)
       const slateW = Math.min(396, width * 0.42);
       const slateH = 54;
       const sx = (width - slateW) * 0.5;
-      ctx.fillStyle = hexToRgba(s.surface, 0.94);
-      ctx.fillRect(sx, sy, slateW, slateH);
-      ctx.strokeStyle = hexToRgba(s.ink, 0.65);
-      ctx.lineWidth = 1.2;
-      ctx.strokeRect(sx, sy, slateW, slateH);
-      ctx.strokeStyle = hexToRgba(s.accent, 0.55);
-      ctx.lineWidth = 0.8;
-      ctx.strokeRect(sx + 4, sy + 4, slateW - 8, slateH - 8);
+      drawOrganicDeckleSilhouette(
+        ctx,
+        sx,
+        sy,
+        slateW,
+        slateH,
+        hexToRgba(s.surface, 0.94),
+        hexToRgba(s.ink, 0.52),
+        53,
+        0.96
+      );
       drawFactionEmblem(ctx, sx + 22, sy + slateH * 0.5, 7.5, s);
       ctx.fillStyle = s.accent;
       ctx.font = buildArkFont("MONO_DATA", 9.5, 700);
@@ -1140,19 +1153,27 @@ function drawStyledActSlate(
     }
 
     case "victoria-brass": {
-      // VIC-09: Brass-ruled royal opera playbill plaque + split-line filigree hatch
+      // VIC-09: Sculptural Art-Nouveau royal opera playbill crest + Baroque scroll arch (zero inner box)
       const slateW = Math.min(410, width * 0.44);
       const slateH = 54;
       const sx = (width - slateW) * 0.5;
       drawChamferRect(ctx, sx, sy, slateW, slateH, {
-        chamfers: [8, 8, 8, 8],
-        fill: hexToRgba(s.surface, 0.94),
-        stroke: s.accent,
-        lineWidth: 1.4,
+        chamfers: [10, 10, 10, 10],
+        fill: hexToRgba(s.surface, 0.92),
+        stroke: hexToRgba(s.accent, 0.72),
+        lineWidth: 1.2,
       });
-      ctx.strokeStyle = hexToRgba(s.accent2, 0.55);
-      ctx.lineWidth = 0.8;
-      ctx.strokeRect(sx + 5, sy + 5, slateW - 10, slateH - 10);
+      drawBaroqueScrollArch(
+        ctx,
+        sx + slateW * 0.5,
+        sy + 5,
+        slateW * 0.72,
+        15,
+        s.accent,
+        s.accent2,
+        0.8,
+        0.62
+      );
       drawFactionEmblem(ctx, sx + 24, sy + slateH * 0.5, 8, s);
       ctx.fillStyle = s.accent;
       ctx.font = buildArkFont("LATIN_EDITORIAL", 11, 600, true);
@@ -1296,16 +1317,9 @@ function drawStyleOuterCornerCraft(
   const safeH = Math.max(80, safeBottomY - topInset);
   const frameW = Math.max(80, width - marginX * 2);
 
-  // Museum-grade inner hairline + delicate bottom/left corner spandrels for non-Laterano frames
-  // (keeping laterano-liturgical untouched, siracusa-noir borderless, and top-right UI zone clear!)
-  const drawFrameInnerRuleAndSpandrels = (
-    ruleColor: string,
-    spandrelColor: string,
-    spandrelLen = 18
-  ) => {
-    ctx.strokeStyle = ruleColor;
-    ctx.lineWidth = 0.6;
-    ctx.strokeRect(marginX + 4, topInset + 4, frameW - 8, safeH - 8);
+  // Open breathing corner spandrels ONLY (zero closed strokeRect — for poetic/organic MV styles;
+  // strictly keeps laterano-liturgical untouched, siracusa-noir borderless, and top-right UI zone clear!)
+  const drawOpenCornerSpandrels = (spandrelColor: string, spandrelLen = 18) => {
     ctx.strokeStyle = spandrelColor;
     ctx.lineWidth = 0.85;
     for (const [cx, cy, sx, sy] of [
@@ -1325,16 +1339,47 @@ function drawStyleOuterCornerCraft(
     }
   };
 
+  // Tactical/industrial inner rule + spandrels ONLY for PRTS / Endfield / Kazimierz technical frames
+  const drawFrameInnerRuleAndSpandrels = (
+    ruleColor: string,
+    spandrelColor: string,
+    spandrelLen = 18
+  ) => {
+    ctx.strokeStyle = ruleColor;
+    ctx.lineWidth = 0.6;
+    ctx.strokeRect(marginX + 4, topInset + 4, frameW - 8, safeH - 8);
+    drawOpenCornerSpandrels(spandrelColor, spandrelLen);
+  };
+
   ctx.save();
   ctx.globalCompositeOperation = "source-over";
 
   switch (frameKind) {
     case "victoria-brass": {
-      // Double-ruled brass opera frame + velvet proscenium drape + rotating brass micro-gear clusters + guilloché medallion
-      drawFrameInnerRuleAndSpandrels(
-        hexToRgba(palette.accent, 0.38),
-        hexToRgba(palette.accent, 0.62),
-        22
+      // Open Art-Nouveau opera proscenium (zero closed box) + Baroque scroll arch + flowing brass ribbon + gears + guilloché
+      drawOpenCornerSpandrels(hexToRgba(palette.accent, 0.64), 22);
+      drawBaroqueScrollArch(
+        ctx,
+        Math.min(width * 0.5, width - 300),
+        topInset + 18,
+        Math.min(260, frameW * 0.28),
+        24,
+        palette.accent,
+        palette.accent2,
+        t60 * 0.6,
+        0.54
+      );
+      drawFlowingSilkRibbon(
+        ctx,
+        marginX + 18,
+        safeBottomY - 12,
+        Math.min(width - 278, width * 0.58),
+        safeBottomY - 10,
+        6.5,
+        palette.accent,
+        palette.accent2,
+        t60 * 0.6,
+        0.36
       );
       drawVelvetProsceniumDrape(
         ctx,
@@ -1381,11 +1426,31 @@ function drawStyleOuterCornerCraft(
     }
 
     case "aegir-abyssal": {
-      // Double-ruled pressure bulkhead + abyssal botanical etching + sweeping sonar arc + vertical depth vernier rail
-      drawFrameInnerRuleAndSpandrels(
-        hexToRgba(palette.accent2, 0.26),
-        hexToRgba(palette.accent, 0.48),
-        18
+      // Open abyssal fluid frame (zero closed box) + sweeping astrolabe sonar arc + current ribbon + depth vernier + etching
+      drawOpenCornerSpandrels(hexToRgba(palette.accent, 0.52), 18);
+      drawOrbitalAstrolabeArc(
+        ctx,
+        marginX + 54,
+        safeBottomY - 64,
+        54,
+        32,
+        -0.28,
+        palette.accent,
+        palette.accent2,
+        t60 * 0.5,
+        0.44
+      );
+      drawFlowingSilkRibbon(
+        ctx,
+        marginX + 24,
+        safeBottomY - 14,
+        Math.min(width - 278, width * 0.56),
+        safeBottomY - 14,
+        7.5,
+        palette.accent2,
+        palette.accent,
+        t60 * 0.55,
+        0.36
       );
       drawSonarSweepOverlay(
         ctx,
@@ -1438,11 +1503,19 @@ function drawStyleOuterCornerCraft(
     }
 
     case "babel-folio": {
-      // Double-ruled cotton folio margin + botanical etching + banknote guilloché seal + archival postmark & tape mount
-      drawFrameInnerRuleAndSpandrels(
-        hexToRgba(palette.ink, 0.22),
-        hexToRgba(palette.accent, 0.48),
-        16
+      // Open handmade cotton folio (zero closed box) + flowing crimson archival thread + organic deckle stamp mount + etching
+      drawOpenCornerSpandrels(hexToRgba(palette.accent, 0.5), 16);
+      drawFlowingSilkRibbon(
+        ctx,
+        marginX + 18,
+        safeTopY + 14,
+        Math.min(width * 0.52, width - 300),
+        safeTopY + 12,
+        5,
+        palette.accent,
+        palette.ink,
+        t60 * 0.42,
+        0.32
       );
       drawBotanicalEtchingVignette(
         ctx,
@@ -1453,6 +1526,17 @@ function drawStyleOuterCornerCraft(
         palette.accent,
         23,
         0.42
+      );
+      drawOrganicDeckleSilhouette(
+        ctx,
+        safeRightX - 158,
+        safeBottomY - 64,
+        148,
+        54,
+        hexToRgba(palette.surface, 0.34),
+        hexToRgba(palette.ink, 0.24),
+        style.id * 13 + 5,
+        0.72
       );
       drawGuillocheRosette(
         ctx,
@@ -1480,7 +1564,30 @@ function drawStyleOuterCornerCraft(
     }
 
     case "yan-cartography": {
-      // Botanical pine etching + filigree seal rosette + vermilion cloud scroll + rotating solar-term wheel
+      // Open handscroll ornament (zero closed box) + scroll arch + flowing silk ribbon + pine etching + filigree seal + cloud scroll
+      drawBaroqueScrollArch(
+        ctx,
+        Math.min(width * 0.5, width - 300),
+        topInset + 16,
+        Math.min(230, frameW * 0.25),
+        19,
+        palette.accent2,
+        palette.accent,
+        t60 * 0.35,
+        0.44
+      );
+      drawFlowingSilkRibbon(
+        ctx,
+        marginX + 24,
+        safeBottomY - 14,
+        Math.min(width - 278, width * 0.58),
+        safeBottomY - 12,
+        8,
+        palette.accent2,
+        palette.accent,
+        t60 * 0.42,
+        0.42
+      );
       drawBotanicalEtchingVignette(
         ctx,
         marginX + 32,
@@ -1569,11 +1676,19 @@ function drawStyleOuterCornerCraft(
     }
 
     case "apollo-orbital": {
-      // Double-ruled orbital corner arcs + constellation reticle + bottom-center celestial lunar phase strip
-      drawFrameInnerRuleAndSpandrels(
-        hexToRgba(palette.accent, 0.24),
-        hexToRgba(palette.accent2, 0.5),
-        20
+      // Open orbital corner arcs (zero closed box) + celestial astrolabe arc + constellation reticle + lunar phase strip
+      drawOpenCornerSpandrels(hexToRgba(palette.accent2, 0.52), 20);
+      drawOrbitalAstrolabeArc(
+        ctx,
+        Math.min(width * 0.5, width - 300),
+        topInset + 22,
+        Math.min(176, frameW * 0.22),
+        24,
+        0.08,
+        palette.accent,
+        palette.accent2,
+        t60 * 0.5,
+        0.48
       );
       drawConstellationEphemeris(
         ctx,
@@ -1600,11 +1715,19 @@ function drawStyleOuterCornerCraft(
     }
 
     case "kjerag-glacier": {
-      // Double-ruled alpine woodcut border + swaying prayer-flag garland (clear of top-right UI) + dendritic snow crests + lunar phase strip
-      drawFrameInnerRuleAndSpandrels(
-        hexToRgba(palette.accent, 0.34),
-        hexToRgba(palette.ink, 0.45),
-        18
+      // Open alpine frame (zero closed box) + swaying prayer-flag garland + snow-wind silk ribbon + dendritic snow crests + lunar strip
+      drawOpenCornerSpandrels(hexToRgba(palette.ink, 0.46), 18);
+      drawFlowingSilkRibbon(
+        ctx,
+        marginX + 20,
+        safeBottomY - 14,
+        Math.min(width - 278, width * 0.56),
+        safeBottomY - 14,
+        7,
+        palette.accent,
+        palette.ink,
+        t60 * 0.55,
+        0.36
       );
       drawPrayerFlagGarland(
         ctx,
@@ -1649,11 +1772,31 @@ function drawStyleOuterCornerCraft(
     }
 
     case "sami-aurora": {
-      // Double-ruled boreal corner frame + aurora pennant garland + celestial phase strip + pulsing Nordic bindrune seal
-      drawFrameInnerRuleAndSpandrels(
-        hexToRgba(palette.accent, 0.24),
-        hexToRgba(palette.accent2, 0.48),
-        18
+      // Open boreal corner frame (zero closed box) + sweeping aurora ribbon + astrolabe arc + pennant garland + bindrune seal
+      drawOpenCornerSpandrels(hexToRgba(palette.accent2, 0.5), 18);
+      drawFlowingSilkRibbon(
+        ctx,
+        marginX + 24,
+        safeBottomY - 16,
+        Math.min(width - 278, width * 0.62),
+        safeBottomY - 14,
+        9.5,
+        palette.accent,
+        palette.accent2,
+        t60 * 0.68,
+        0.44
+      );
+      drawOrbitalAstrolabeArc(
+        ctx,
+        safeRightX - 42,
+        safeBottomY - 40,
+        34,
+        22,
+        -0.35,
+        palette.accent2,
+        palette.accent,
+        t60 * 0.45,
+        0.42
       );
       drawPrayerFlagGarland(
         ctx,
@@ -1997,14 +2140,35 @@ export function drawPrtsViewfinderHud(
       break;
     }
 
-    // 3. YAN CARTOGRAPHY: Double celadon/cinnabar rules, right ancient fishtail gutter, solar-term tag & seal
+    // 3. YAN CARTOGRAPHY: Open handscroll celadon/cinnabar top/bottom rules, right ancient fishtail gutter, solar-term tag & seal
     case "yan-cartography": {
-      ctx.strokeStyle = hexToRgba(palette.accent2, 0.42);
-      ctx.lineWidth = 1.1;
-      ctx.strokeRect(marginX, topInset, width - marginX * 2, safeH);
-      ctx.strokeStyle = hexToRgba(palette.accent, 0.28);
+      // Open breathing scroll margin hairlines (no closed outer box)
+      ctx.strokeStyle = hexToRgba(palette.accent2, 0.44);
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.moveTo(marginX, topInset);
+      ctx.lineTo(width - marginX, topInset);
+      ctx.moveTo(marginX, height - bottomInset);
+      ctx.lineTo(width - marginX, height - bottomInset);
+      ctx.stroke();
+      ctx.strokeStyle = hexToRgba(palette.accent, 0.3);
       ctx.lineWidth = 0.65;
-      ctx.strokeRect(marginX + 5, topInset + 5, width - (marginX + 5) * 2, safeH - 10);
+      ctx.beginPath();
+      ctx.moveTo(marginX + 6, topInset + 5);
+      ctx.lineTo(Math.min(width - marginX - 6, width - 260), topInset + 5);
+      ctx.moveTo(marginX + 6, height - bottomInset - 5);
+      ctx.lineTo(width - marginX - 6, height - bottomInset - 5);
+      ctx.stroke();
+      drawCornerBrackets(
+        ctx,
+        marginX,
+        topInset,
+        width - marginX * 2,
+        safeH,
+        compact ? 12 : 18,
+        hexToRgba(palette.accent2, 0.56),
+        1.05
+      );
 
       // Right ancient scroll fishtail gutter (鱼尾书口)
       if (!compact) {
@@ -2283,11 +2447,26 @@ export function drawPrtsViewfinderHud(
       break;
     }
 
-    // 6. AEGIR ABYSSAL: Bathymetric depth gauge, curved sonar sweep, bioluminescent isobath bar
+    // 6. AEGIR ABYSSAL: Open bathymetric top/bottom hairlines, left depth gauge, curved sonar sweep, bioluminescent isobath bar
     case "aegir-abyssal": {
-      ctx.strokeStyle = hexToRgba(palette.accent, 0.34);
-      ctx.lineWidth = 1.1;
-      ctx.strokeRect(marginX, topInset, width - marginX * 2, safeH);
+      ctx.strokeStyle = hexToRgba(palette.accent, 0.36);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(marginX, topInset);
+      ctx.lineTo(width - marginX, topInset);
+      ctx.moveTo(marginX, height - bottomInset);
+      ctx.lineTo(width - marginX, height - bottomInset);
+      ctx.stroke();
+      drawCornerBrackets(
+        ctx,
+        marginX,
+        topInset,
+        width - marginX * 2,
+        safeH,
+        compact ? 12 : 18,
+        hexToRgba(palette.accent, 0.52),
+        1
+      );
 
       // Left vertical depth gauge
       if (!compact) {
@@ -2448,9 +2627,25 @@ export function drawPrtsViewfinderHud(
 
     // 8. KJERAG GLACIER: Alpine woodcut double border, Karlan crest, left elevation scale
     case "kjerag-glacier": {
+      // Open alpine horizon hairlines + delicate corner brackets (no closed outer box)
       ctx.strokeStyle = hexToRgba(palette.ink, 0.28);
-      ctx.lineWidth = 0.9;
-      ctx.strokeRect(marginX, topInset, width - marginX * 2, safeH);
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(marginX, topInset);
+      ctx.lineTo(width - marginX, topInset);
+      ctx.moveTo(marginX, height - bottomInset);
+      ctx.lineTo(width - marginX, height - bottomInset);
+      ctx.stroke();
+      drawCornerBrackets(
+        ctx,
+        marginX,
+        topInset,
+        width - marginX * 2,
+        safeH,
+        compact ? 11 : 17,
+        hexToRgba(palette.ink, 0.42),
+        0.95
+      );
 
       if (!compact) {
         const gx = marginX + 8;

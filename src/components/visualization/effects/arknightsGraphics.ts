@@ -4564,3 +4564,376 @@ export function drawKineticSpeedBurst(
 
   ctx.restore();
 }
+
+// ---------------------------------------------------------------------------
+// V13 Sculptural & Organic Anti-Box Primitives (Zero shadowBlur, Zero setTransform, Light-Safe)
+// ---------------------------------------------------------------------------
+
+/**
+ * Flowing multi-strand calligraphic silk ribbon curving organically from `(x1, y1)` to `(x2, y2)`
+ * with tapered translucent veil body, primary & counter-phased accent silk filaments, and pearl ends.
+ */
+export function drawFlowingSilkRibbon(
+  ctx: CanvasRenderingContext2D,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  amplitude: number,
+  color: string,
+  accentColor: string,
+  t60: number,
+  alpha = 1
+): void {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 12 || alpha <= 0.005) return;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha *= alpha;
+
+  const nx = -dy / dist;
+  const ny = dx / dist;
+  const steps = 28;
+  const phase = t60 * 0.72;
+  const amp = Number.isFinite(amplitude) ? amplitude : 24;
+
+  // Tapered translucent silk veil polygon between upper & lower wave envelopes
+  const upperPts: Array<[number, number]> = [];
+  const lowerPts: Array<[number, number]> = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps;
+    const env = Math.sin(t * Math.PI);
+    const bx = x1 + dx * t;
+    const by = y1 + dy * t;
+    const wave =
+      (Math.sin(t * Math.PI * 2 + phase) * 0.72 +
+        Math.cos(t * Math.PI * 3.5 - phase * 0.6) * 0.28) *
+      amp *
+      env;
+    const thickness = (3.5 + Math.abs(amp) * 0.16) * env;
+    upperPts.push([bx + nx * (wave + thickness), by + ny * (wave + thickness)]);
+    lowerPts.push([bx + nx * (wave - thickness), by + ny * (wave - thickness)]);
+  }
+
+  ctx.fillStyle = hexToRgba(color, 0.14);
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i += 1) {
+    const [px, py] = upperPts[i]!;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  for (let i = steps; i >= 0; i -= 1) {
+    const [px, py] = lowerPts[i]!;
+    ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  // Primary sweeping silk spine
+  ctx.strokeStyle = hexToRgba(color, 0.62);
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i += 1) {
+    const [px, py] = upperPts[i]!;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Counter-phased gilded / accent silk filament
+  ctx.strokeStyle = hexToRgba(accentColor, 0.56);
+  ctx.lineWidth = 0.95;
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps;
+    const env = Math.sin(t * Math.PI);
+    const bx = x1 + dx * t;
+    const by = y1 + dy * t;
+    const wave2 = Math.sin(t * Math.PI * 2.4 - phase * 0.85 + 0.9) * amp * 0.82 * env;
+    const px = bx + nx * wave2;
+    const py = by + ny * wave2;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Delicate terminal pearl beads at ribbon anchors
+  ctx.fillStyle = hexToRgba(accentColor, 0.72);
+  ctx.beginPath();
+  ctx.arc(x1, y1, 2.2, 0, Math.PI * 2);
+  ctx.moveTo(x2 + 2.2, y2);
+  ctx.arc(x2, y2, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+/**
+ * Art-Nouveau / Baroque sculptural scroll arch centered at `(cx, cy)` spanning `w x h`,
+ * featuring double-ribbed ogee crown curves, symmetric shoulder S-volutes & diamond keystone.
+ */
+export function drawBaroqueScrollArch(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  w: number,
+  h: number,
+  primaryColor: string,
+  accentColor: string,
+  t60: number,
+  alpha = 1
+): void {
+  if (w <= 16 || h <= 16 || alpha <= 0.005) return;
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha *= alpha;
+  ctx.translate(cx, cy);
+
+  const hw = w * 0.5;
+  const hh = h * 0.5;
+  const springY = -hh * 0.16;
+  const pulse = 0.84 + 0.16 * Math.sin(t60 * 1.1);
+
+  // Outer sculpted ogee / pointed Art-Nouveau arch silhouette (open bottom, no rigid box!)
+  ctx.strokeStyle = hexToRgba(primaryColor, 0.62);
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(-hw, hh * 0.88);
+  ctx.bezierCurveTo(-hw, springY, -hw * 0.68, -hh * 0.82, 0, -hh);
+  ctx.bezierCurveTo(hw * 0.68, -hh * 0.82, hw, springY, hw, hh * 0.88);
+  ctx.stroke();
+
+  // Inner concentric filigree arch rib
+  const iw = hw * 0.89;
+  const ih = hh * 0.89;
+  ctx.strokeStyle = hexToRgba(accentColor, 0.44);
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(-iw, ih * 0.82);
+  ctx.bezierCurveTo(-iw, springY * 0.9, -iw * 0.62, -ih * 0.78, 0, -ih);
+  ctx.bezierCurveTo(iw * 0.62, -ih * 0.78, iw, springY * 0.9, iw, ih * 0.82);
+  ctx.stroke();
+
+  // Symmetric upper shoulder S-scroll volutes & lower capital curls
+  const voluteR = Math.max(5, Math.min(26, Math.min(hw, hh) * 0.19));
+  for (const side of [-1, 1] as const) {
+    const sx = side * hw * 0.78;
+    const sy = -hh * 0.54;
+
+    // Sweeping shoulder scroll curl
+    ctx.strokeStyle = hexToRgba(accentColor, 0.66);
+    ctx.lineWidth = 1.15;
+    ctx.beginPath();
+    ctx.moveTo(side * hw * 0.96, springY);
+    ctx.bezierCurveTo(
+      side * hw * 1.06,
+      sy + voluteR * 0.4,
+      sx + side * voluteR * 0.7,
+      sy - voluteR * 0.85,
+      sx,
+      sy
+    );
+    ctx.quadraticCurveTo(
+      sx - side * voluteR * 0.55,
+      sy + voluteR * 0.55,
+      sx + side * voluteR * 0.22,
+      sy + voluteR * 0.28
+    );
+    ctx.stroke();
+
+    // Lower base flourish scroll
+    const bx = side * hw;
+    const by = hh * 0.88;
+    ctx.strokeStyle = hexToRgba(primaryColor, 0.52);
+    ctx.lineWidth = 1.05;
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.quadraticCurveTo(
+      bx - side * voluteR * 0.9,
+      by + voluteR * 0.35,
+      bx - side * voluteR * 1.35,
+      by - voluteR * 0.28
+    );
+    ctx.stroke();
+  }
+
+  // Crown diamond keystone & delicate floral finial rays
+  const keyR = Math.max(4, Math.min(12, Math.min(hw, hh) * 0.095));
+  ctx.fillStyle = hexToRgba(accentColor, 0.82 * pulse);
+  ctx.beginPath();
+  ctx.moveTo(0, -hh - keyR * 1.15);
+  ctx.lineTo(keyR * 0.62, -hh);
+  ctx.lineTo(0, -hh + keyR * 1.15);
+  ctx.lineTo(-keyR * 0.62, -hh);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = hexToRgba(primaryColor, 0.48);
+  ctx.lineWidth = 0.85;
+  ctx.beginPath();
+  ctx.moveTo(-keyR * 2.2, -hh + keyR * 0.3);
+  ctx.quadraticCurveTo(0, -hh - keyR * 0.6, keyR * 2.2, -hh + keyR * 0.3);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/**
+ * Handmade cotton-rag paper silhouette with organic deckled perimeter (zero sharp fillRect/strokeRect).
+ */
+export function drawOrganicDeckleSilhouette(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  fillColor: string,
+  strokeColor: string,
+  seed: number,
+  alpha = 1
+): void {
+  if (w <= 8 || h <= 8 || alpha <= 0.005) return;
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha *= alpha;
+
+  const segsX = Math.max(8, Math.min(20, Math.round(w / 24)));
+  const segsY = Math.max(8, Math.min(20, Math.round(h / 24)));
+  const jitter = Math.min(4.2, Math.max(1.2, Math.min(w, h) * 0.012));
+
+  const pts: Array<[number, number]> = [];
+  // Top edge (left -> right)
+  for (let i = 0; i < segsX; i += 1) {
+    const t = i / segsX;
+    const n = (hash2D(seed * 13 + i * 17, 7) - 0.5) * 2 * jitter;
+    const edgeDamp = Math.sin(t * Math.PI) * 0.7 + 0.3;
+    pts.push([x + t * w, y + n * edgeDamp]);
+  }
+  // Right edge (top -> bottom)
+  for (let i = 0; i < segsY; i += 1) {
+    const t = i / segsY;
+    const n = (hash2D(seed * 29 + 11, i * 23 + 3) - 0.5) * 2 * jitter;
+    const edgeDamp = Math.sin(t * Math.PI) * 0.7 + 0.3;
+    pts.push([x + w + n * edgeDamp, y + t * h]);
+  }
+  // Bottom edge (right -> left)
+  for (let i = 0; i < segsX; i += 1) {
+    const t = i / segsX;
+    const n = (hash2D(seed * 41 + i * 19, 31) - 0.5) * 2 * jitter;
+    const edgeDamp = Math.sin(t * Math.PI) * 0.7 + 0.3;
+    pts.push([x + (1 - t) * w, y + h + n * edgeDamp]);
+  }
+  // Left edge (bottom -> top)
+  for (let i = 0; i < segsY; i += 1) {
+    const t = i / segsY;
+    const n = (hash2D(seed * 53 + 19, i * 37 + 13) - 0.5) * 2 * jitter;
+    const edgeDamp = Math.sin(t * Math.PI) * 0.7 + 0.3;
+    pts.push([x + n * edgeDamp, y + (1 - t) * h]);
+  }
+
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i += 1) {
+    const [px, py] = pts[i]!;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+
+  if (fillColor) {
+    ctx.fillStyle = fillColor;
+    ctx.fill();
+  }
+  if (strokeColor) {
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 0.95;
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Sweeping tilted astronomical astrolabe elliptical orbit with outer vernier degree ticks,
+ * ascending/descending node pips & smoothly gliding orbital satellite beacon.
+ */
+export function drawOrbitalAstrolabeArc(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  tiltRad: number,
+  primaryColor: string,
+  accentColor: string,
+  t60: number,
+  alpha = 1
+): void {
+  if (rx <= 8 || ry <= 4 || alpha <= 0.005) return;
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha *= alpha;
+  ctx.translate(cx, cy);
+  ctx.rotate(tiltRad);
+
+  // Main elliptical orbital ring
+  ctx.strokeStyle = hexToRgba(primaryColor, 0.54);
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Outer broken calibration arcs (two opposing quadrants)
+  ctx.strokeStyle = hexToRgba(accentColor, 0.44);
+  ctx.lineWidth = 0.85;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rx * 1.07, ry * 1.07, 0, -0.55, 0.85);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rx * 1.07, ry * 1.07, 0, Math.PI - 0.55, Math.PI + 0.85);
+  ctx.stroke();
+
+  // Graduated radial astrolabe degree ticks along outer quadrants
+  ctx.strokeStyle = hexToRgba(primaryColor, 0.46);
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  for (let i = -3; i <= 4; i += 1) {
+    for (const baseA of [0.15, Math.PI + 0.15] as const) {
+      const a = baseA + i * 0.16;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const innerScale = i % 2 === 0 ? 0.96 : 1.0;
+      ctx.moveTo(ca * rx * innerScale, sa * ry * innerScale);
+      ctx.lineTo(ca * rx * 1.08, sa * ry * 1.08);
+    }
+  }
+  ctx.stroke();
+
+  // Ascending & descending node rings at major axis apsides
+  ctx.strokeStyle = hexToRgba(accentColor, 0.72);
+  ctx.lineWidth = 1.05;
+  ctx.beginPath();
+  ctx.arc(-rx, 0, 3.2, 0, Math.PI * 2);
+  ctx.moveTo(rx + 3.2, 0);
+  ctx.arc(rx, 0, 3.2, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Gliding luminous satellite beacon & trailing short arc
+  const satA = t60 * 0.38;
+  const sx = Math.cos(satA) * rx;
+  const sy = Math.sin(satA) * ry;
+  ctx.strokeStyle = hexToRgba(accentColor, 0.78);
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rx, ry, 0, satA - 0.34, satA);
+  ctx.stroke();
+
+  ctx.fillStyle = hexToRgba(accentColor, 0.92);
+  ctx.beginPath();
+  ctx.arc(sx, sy, 3.0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}

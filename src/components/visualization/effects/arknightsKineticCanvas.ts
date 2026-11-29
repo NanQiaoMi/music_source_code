@@ -48,6 +48,7 @@ import { ArknightsCoverPlateCache, resolveCoverSourceUrl } from "./arknightsCove
 import {
   drawAmbientDriftMotes,
   drawBeatImpactAccent,
+  drawFlowingSilkRibbon,
   drawOriginiumRhombus,
   drawRegistrationCross,
   drawStyledTrace,
@@ -1274,7 +1275,7 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
     ctx.restore();
   }
 
-  // Far-depth ambient drift motes layer (slow parallax phase, strictly light-safe & gradient-free)
+  // Far-depth ambient drift motes + flowing atmospheric silk ribbon (slow parallax phase, strictly light-safe & gradient-free)
   const camPhase = clamp(cam.x * 0.00018 + cam.y * 0.00012, -24, 24);
   if (!reducedMotion && depthStrength > 0.1) {
     ctx.save();
@@ -1293,6 +1294,41 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
       false
     );
     ctx.restore();
+
+    // Subtle flowing silk/calligraphic ribbon accent on depth plane (zero blur, zero gradients, light-safe)
+    if (
+      style.frameKind !== "laterano-liturgical" &&
+      style.frameKind !== "siracusa-noir" &&
+      width >= 480
+    ) {
+      const yShift = Math.sin(t60 * 0.28 + camPhase * 0.25) * height * 0.04;
+      const amp = 14 + audioFrame.subBass * 10;
+      const ribbonAlpha = style.isLight ? 0.18 : 0.22;
+      drawFlowingSilkRibbon(
+        ctx,
+        -width * 0.04,
+        height * 0.24 + yShift,
+        width * 1.04,
+        height * 0.32 - yShift * 0.6,
+        amp,
+        style.accent2,
+        style.accent,
+        t60 * 0.42 + camPhase * 0.2,
+        ribbonAlpha
+      );
+      drawFlowingSilkRibbon(
+        ctx,
+        -width * 0.04,
+        height * 0.78 - yShift * 0.7,
+        width * 1.04,
+        height * 0.7 + yShift * 0.5,
+        amp * 0.82,
+        style.accent,
+        style.muted,
+        t60 * 0.36 + 2.4 - camPhase * 0.18,
+        ribbonAlpha * 0.8
+      );
+    }
   }
 
   // Plane 1: 8-Medium Differentiated Midground Grid / Watermarks (z = +420 * depthStrength)

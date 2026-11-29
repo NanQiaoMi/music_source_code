@@ -374,12 +374,26 @@ export function applyArknightsPostFx(
       ctx.fillStyle = deckleGlow;
       ctx.fillRect(0, 0, width, height);
 
-      // Subtle warm archival paper corner patina rule (zero blur, strictly multiply)
+      // Open breathing archival paper corner patina ticks (zero closed box, zero blur, strictly multiply)
       ctx.globalCompositeOperation = "multiply";
       ctx.strokeStyle = hexToRgba(deckleTint, 0.14 * fxStrength);
       ctx.lineWidth = 1;
       const pInset = 10;
-      ctx.strokeRect(pInset, pInset, width - pInset * 2, height - pInset * 2);
+      const pArm = Math.min(34, Math.min(width, height) * 0.055);
+      ctx.beginPath();
+      ctx.moveTo(pInset, pInset + pArm);
+      ctx.lineTo(pInset, pInset);
+      ctx.lineTo(pInset + pArm, pInset);
+      ctx.moveTo(width - pInset - pArm, pInset);
+      ctx.lineTo(width - pInset, pInset);
+      ctx.lineTo(width - pInset, pInset + pArm);
+      ctx.moveTo(pInset, height - pInset - pArm);
+      ctx.lineTo(pInset, height - pInset);
+      ctx.lineTo(pInset + pArm, height - pInset);
+      ctx.moveTo(width - pInset - pArm, height - pInset);
+      ctx.lineTo(width - pInset, height - pInset);
+      ctx.lineTo(width - pInset, height - pInset - pArm);
+      ctx.stroke();
       ctx.globalCompositeOperation = "source-over";
     }
 

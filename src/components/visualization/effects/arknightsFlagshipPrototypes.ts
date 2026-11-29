@@ -21,15 +21,15 @@ import {
   drawAnimatedCalloutLeader,
   drawAnimatedCornerLockBrackets,
   drawArchivalStampAndTape,
+  drawBaroqueScrollArch,
   drawBotanicalEtchingVignette,
   drawCelestialPhaseStrip,
   drawChamferRect,
   drawChineseCloudScroll,
   drawConstellationEphemeris,
-  drawDataMatrix2D,
   drawDendriticSnowCrystal,
-  drawDeterministicBarcode,
   drawDiagonalHatchBand,
+  drawFlowingSilkRibbon,
   drawGothicRoseTracery,
   drawGuillocheRosette,
   drawHazardStripeBand,
@@ -39,7 +39,9 @@ import {
   drawLiveStatusBeacon,
   drawMicroEqualizer,
   drawMicroTelemetryCluster,
+  drawOrbitalAstrolabeArc,
   drawOrbitalDialWidget,
+  drawOrganicDeckleSilhouette,
   drawPrayerFlagGarland,
   drawPrecisionGearTrain,
   drawRegistrationCross,
@@ -213,17 +215,30 @@ function renderPrtsTacticalViewport(rc: ArkPrototypeRenderContext, style: ArkArt
   const { fontWeightPrimary } = resolveStyleTypographyParams(style);
   const stepIdx = Math.floor(t12 * 12);
 
-  // Zone 1: Narrow Top Status Rail (staggered AE draw-in)
+  // Zone 1: Open Asymmetric Top Datum Hairline (V13 de-boxed sculptural terminal bay)
   const railY = -hh + 16;
   const railH = 34;
   const railW = (node.w - 36) * smoothstep(0, 0.55, enterP);
-  ctx.fillStyle = hexToRgba(palette.surface, 0.88);
-  ctx.fillRect(-hw + 18, railY, railW, railH);
   ctx.fillStyle = palette.accent;
-  ctx.fillRect(-hw + 18, railY, 8, railH);
-  ctx.strokeStyle = hexToRgba(palette.accent, 0.45);
+  ctx.fillRect(-hw + 18, railY + 4, 4, railH - 8);
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.56);
   ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
-  ctx.strokeRect(-hw + 18, railY, railW, railH);
+  ctx.beginPath();
+  ctx.moveTo(-hw + 26, railY + railH);
+  ctx.lineTo(-hw + 18 + railW, railY + railH);
+  ctx.stroke();
+  drawFlowingSilkRibbon(
+    ctx,
+    -hw + 26,
+    railY + railH + 4,
+    hw - 32,
+    railY + railH + 10,
+    7,
+    palette.accent,
+    palette.accent2,
+    t60,
+    0.34
+  );
 
   const cipherTag = decodeArkStreamText(
     segmentLyricFilmGraphemes(`${node.codeTag} // ${node.subLabel}`),
@@ -373,21 +388,42 @@ function renderPrtsTacticalViewport(rc: ArkPrototypeRenderContext, style: ArkArt
     );
   }
 
-  // Lower-left hairline + diagonal hatch + deterministic barcode + 2D matrix + 12fps ticking telemetry
+  // Sculptural orbital astrolabe arc cradling the lower-right reticle plate
+  drawOrbitalAstrolabeArc(
+    ctx,
+    plateX + plateW * 0.5,
+    plateY + plateH * 0.5,
+    plateW * 0.68,
+    plateH * 0.38,
+    -0.28 + t60 * 0.08,
+    palette.accent,
+    palette.accent2,
+    t60,
+    0.46
+  );
+  // Open lower-left asymmetric editorial datum + flowing silk telemetry wave (zero square QR/barcode clutter)
   drawDiagonalHatchBand(
     ctx,
     lx,
-    hh - 64,
-    Math.max(80, plateX - lx - 36),
-    8,
-    hexToRgba(palette.accent, 0.34),
-    10,
-    1.0
+    hh - 62,
+    Math.max(80, plateX - lx - 48),
+    6,
+    hexToRgba(palette.accent, 0.3),
+    12,
+    0.9
   );
-  drawDeterministicBarcode(ctx, lx, hh - 44, 210, 24, node.seed, hexToRgba(palette.ink, 0.72));
-  if (plateX - (lx + 252) > 96) {
-    drawDataMatrix2D(ctx, lx + 220, hh - 46, 26, node.seed, palette.ink, palette.accent, stepIdx);
-  }
+  drawFlowingSilkRibbon(
+    ctx,
+    lx,
+    hh - 34,
+    Math.max(lx + 120, plateX - 118),
+    hh - 38,
+    8,
+    palette.accent,
+    palette.accent2,
+    t60,
+    0.5
+  );
   drawMicroTelemetryCluster(
     ctx,
     plateX - 36,
@@ -559,20 +595,41 @@ function renderApolloOrbitalPlate(rc: ArkPrototypeRenderContext, style: ArkArtSt
   const safeColRight = ax - 42;
   const textMaxW = Math.max(180, safeColRight - lx);
 
-  if (!palette.isLight) {
-    ctx.fillStyle = "rgba(9, 17, 30, 0.54)";
-    ctx.fillRect(lx - 18, -hh + 18, textMaxW + 30, node.h * 0.68);
-    ctx.strokeStyle = hexToRgba(palette.accent, 0.24);
-    ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
-    ctx.strokeRect(lx - 18, -hh + 18, textMaxW + 30, node.h * 0.68);
-    // Calibrated orbital meridian ticks along left margin
-    ctx.beginPath();
-    for (let my = -hh + 34; my < -hh + 18 + node.h * 0.68 - 14; my += 18) {
-      ctx.moveTo(lx - 18, my);
-      ctx.lineTo(lx - 12, my);
-    }
-    ctx.stroke();
+  // V13 Open Orbital Astrolabe Arc & open left meridian hairlines (zero rectangular box!)
+  drawOrbitalAstrolabeArc(
+    ctx,
+    acx,
+    acy,
+    dia * 0.84,
+    dia * 0.36,
+    t60 * 0.14 + 0.34,
+    palette.accent,
+    palette.accent2,
+    t60,
+    0.58
+  );
+  drawFlowingSilkRibbon(
+    ctx,
+    lx - 12,
+    hh - 96,
+    safeColRight + 16,
+    hh - 118,
+    12,
+    palette.accent,
+    palette.accent2,
+    t60,
+    0.42
+  );
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.3);
+  ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
+  ctx.beginPath();
+  ctx.moveTo(lx - 16, -hh + 26);
+  ctx.lineTo(lx - 16, -hh + 26 + node.h * 0.56 * smoothstep(0.05, 0.8, enterP));
+  for (let my = -hh + 36; my < -hh + 18 + node.h * 0.54; my += 22) {
+    ctx.moveTo(lx - 16, my);
+    ctx.lineTo(lx - 10, my);
   }
+  ctx.stroke();
 
   ctx.fillStyle = hexToRgba(palette.accent, 0.88);
   ctx.font = buildArkFont("LATIN_WIDE", ARK_TYPE_SCALE.T3 * 1.05, 700);
@@ -704,35 +761,74 @@ function renderBabelRedactedFolio(rc: ArkPrototypeRenderContext, style: ArkArtSt
   const { fontWeightPrimary } = resolveStyleTypographyParams(style);
   const stepIdx = Math.floor(t12 * 12);
 
-  // Layer 1: -3.2° Aged Kraft Backing Dossier Sheet with crisp sepia hairline edge (zero muddy grey shadow rect)
+  // Layer 1: -3.2° Aged Kraft Organic Deckle Backing Sheet (handmade torn cotton contour, zero rigid box)
   ctx.save();
-  ctx.rotate(-0.056);
-  ctx.fillStyle = hexToRgba(palette.surface, 0.96);
-  ctx.fillRect(-hw + 12, -hh + 12, node.w - 24, node.h - 24);
-  ctx.strokeStyle = hexToRgba(palette.ink, 0.28);
-  ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
-  ctx.strokeRect(-hw + 12, -hh + 12, node.w - 24, node.h - 24);
+  ctx.rotate(-0.052);
+  drawOrganicDeckleSilhouette(
+    ctx,
+    -hw + 14,
+    -hh + 14,
+    node.w - 28,
+    node.h - 28,
+    hexToRgba(palette.surface, 0.94),
+    hexToRgba(palette.ink, 0.28),
+    node.seed + 3,
+    0.92
+  );
   ctx.restore();
 
-  // Layer 2: +1.6° Tilted Archival Index Slip peeking out upper-left & bottom-right
+  // Layer 2: +1.5° Tilted Handmade Cotton Index Slip peeking organically
   ctx.save();
-  ctx.rotate(0.028);
-  ctx.fillStyle = "#EFE7D6";
-  ctx.fillRect(-hw + 18, -hh + 10, node.w - 44, node.h - 30);
-  ctx.strokeStyle = hexToRgba(palette.accent, 0.3);
-  ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
-  ctx.strokeRect(-hw + 18, -hh + 10, node.w - 44, node.h - 30);
+  ctx.rotate(0.025);
+  drawOrganicDeckleSilhouette(
+    ctx,
+    -hw + 20,
+    -hh + 12,
+    node.w - 46,
+    node.h - 32,
+    "#EFE7D6",
+    hexToRgba(palette.accent, 0.28),
+    node.seed + 17,
+    0.9
+  );
   ctx.restore();
 
-  // Layer 3: Crisp Top Cotton Master Folio with double editorial hairline border & engraved deckle offset
-  ctx.fillStyle = hexToRgba(palette.bg, 0.985);
-  ctx.fillRect(-hw + 16, -hh + 16, node.w - 32, node.h - 32);
-  ctx.strokeStyle = hexToRgba(palette.ink, 0.44);
-  ctx.lineWidth = ARK_LINE_WIDTHS.rule;
-  ctx.strokeRect(-hw + 16, -hh + 16, node.w - 32, node.h - 32);
-  ctx.strokeStyle = hexToRgba(palette.ink, 0.2);
-  ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
-  ctx.strokeRect(-hw + 24, -hh + 24, node.w - 48, node.h - 48);
+  // Layer 3: Master Handmade Cotton Folio with organic deckle edge & flowing crimson archival silk threads
+  drawOrganicDeckleSilhouette(
+    ctx,
+    -hw + 18,
+    -hh + 18,
+    node.w - 36,
+    node.h - 36,
+    hexToRgba(palette.bg, 0.97),
+    hexToRgba(palette.ink, 0.36),
+    node.seed + 31,
+    0.98
+  );
+  drawFlowingSilkRibbon(
+    ctx,
+    -hw + 38,
+    -hh + 34,
+    hw - 54,
+    -hh + 28,
+    6,
+    palette.accent,
+    palette.accent2,
+    t60,
+    0.44
+  );
+  drawFlowingSilkRibbon(
+    ctx,
+    -hw + 44,
+    hh - 30,
+    hw - 44,
+    hh - 36,
+    7,
+    palette.accent,
+    palette.ink,
+    t60 + 1.2,
+    0.36
+  );
 
   // Subtle botanical line-engraving & guilloché rosette tucked into archival margins
   drawBotanicalEtchingVignette(
@@ -825,17 +921,17 @@ function renderBabelRedactedFolio(rc: ArkPrototypeRenderContext, style: ArkArtSt
     node.seed,
     0.88
   );
-  drawAnimatedCornerLockBrackets(
+  drawFlowingSilkRibbon(
     ctx,
-    plateX - 6,
-    plateY - 6,
-    plateW + 12,
-    plateH + 12,
-    12,
-    enterP,
-    audio.beatPulse,
-    hexToRgba(palette.accent, 0.7),
-    1.3
+    plateX - 18,
+    plateY + plateH + 10,
+    plateX + plateW + 10,
+    plateY + plateH - 4,
+    8,
+    palette.accent,
+    palette.ink,
+    t60,
+    0.5
   );
   drawWaxSealStamp(
     ctx,
@@ -918,7 +1014,16 @@ function renderBabelRedactedFolio(rc: ArkPrototypeRenderContext, style: ArkArtSt
       t60
     );
   }
-  drawDataMatrix2D(ctx, hw - 78, hh - 108, 24, node.seed + 5, palette.ink, palette.accent, stepIdx);
+  drawBotanicalEtchingVignette(
+    ctx,
+    hw - 78,
+    hh - 96,
+    28,
+    palette.ink,
+    palette.accent,
+    node.seed + 19,
+    0.34
+  );
   drawMicroTelemetryCluster(
     ctx,
     hw - 50,
@@ -1025,26 +1130,42 @@ function renderEndfieldCadMonolith(rc: ArkPrototypeRenderContext, style: ArkArtS
     parallaxShiftX: parallax,
   });
 
-  // Heavy Black / Volt Lower Slab Headline + Animated Corner Lock Brackets + Chevron Stream
+  // V13 Open Asymmetric Swept Wing Architecture + Orbital Truss Arc (zero heavy closed box slab)
   const slabY = bannerY + bannerH + 18;
   const slabH = hh - slabY - 18;
-  drawChamferRect(ctx, bannerX, slabY, bannerW, slabH, {
-    chamfers: [0, 28, 0, 0],
-    fill: palette.isLight ? palette.surface : "#111316",
-    stroke: palette.accent,
-    lineWidth: 2.2,
-  });
-  drawAnimatedCornerLockBrackets(
+  drawOrbitalAstrolabeArc(
     ctx,
-    bannerX - 4,
-    slabY - 4,
-    bannerW + 8,
-    slabH + 8,
-    18,
-    enterP,
-    audio.beatPulse,
+    bannerX + bannerW - 58,
+    bannerY + 42,
+    84,
+    34,
+    -0.36 + t60 * 0.1,
     palette.accent,
-    1.8
+    palette.accent2,
+    t60,
+    0.46
+  );
+  ctx.save();
+  ctx.strokeStyle = hexToRgba(palette.accent, 0.78);
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(bannerX, slabY + slabH);
+  ctx.lineTo(bannerX, slabY);
+  ctx.lineTo(bannerX + (bannerW - 36) * smoothstep(0.05, 0.7, enterP), slabY);
+  ctx.lineTo(bannerX + bannerW * smoothstep(0.05, 0.7, enterP), slabY + 26);
+  ctx.stroke();
+  ctx.restore();
+  drawFlowingSilkRibbon(
+    ctx,
+    bannerX + 18,
+    slabY + slabH - 4,
+    bannerX + bannerW - 24,
+    slabY + slabH - 10,
+    8,
+    palette.accent,
+    palette.accent2,
+    t60,
+    0.5
   );
   drawTraditionalPatternBand(
     ctx,
@@ -1132,15 +1253,17 @@ function renderEndfieldCadMonolith(rc: ArkPrototypeRenderContext, style: ArkArtS
     t60,
     audio.energy
   );
-  drawDataMatrix2D(
+  drawOrbitalAstrolabeArc(
     ctx,
-    bannerX + bannerW - 194,
-    slabY + slabH - 36,
+    bannerX + bannerW - 182,
+    slabY + slabH - 26,
     24,
-    node.seed + 11,
-    palette.ink,
+    12,
+    t60 * 0.2,
     palette.accent,
-    stepIdx
+    palette.accent2,
+    t60,
+    0.55
   );
   drawMicroTelemetryCluster(
     ctx,
@@ -1354,6 +1477,18 @@ function renderYanCartographyScroll(rc: ArkPrototypeRenderContext, style: ArkArt
     palette.accent,
     t60,
     0.52
+  );
+  drawFlowingSilkRibbon(
+    ctx,
+    -hw + 20,
+    moonDia * 0.5 + 8,
+    hw - 36,
+    -hh + 44,
+    16,
+    palette.accent2,
+    palette.accent,
+    t60,
+    0.34
   );
   drawChineseCloudScroll(ctx, -hw + 44, hh - 74, 0.65, palette.accent2, 0.48, false);
   drawBotanicalEtchingVignette(
@@ -2032,10 +2167,31 @@ function renderAegirAbyssalChart(rc: ArkPrototypeRenderContext, style: ArkArtSty
   );
   drawStyleOrnamentDivider(ctx, rx, safeTopY - 4, rw, style, rev, t60);
 
-  if (!palette.isLight) {
-    ctx.fillStyle = "rgba(5, 13, 20, 0.56)";
-    ctx.fillRect(rx - 14, safeTopY - 6, rw + 20, Math.max(80, safeBotY - safeTopY + 12));
-  }
+  // V13 Open deep-sea sonar current silk ribbons + hydrophone orbital arc (zero rectangular dark scrim box)
+  drawOrbitalAstrolabeArc(
+    ctx,
+    pcx,
+    pcy,
+    dia * 0.72,
+    dia * 0.34,
+    0.32 + t60 * 0.12,
+    palette.accent,
+    palette.accent2,
+    t60,
+    0.52
+  );
+  drawFlowingSilkRibbon(
+    ctx,
+    rx - 16,
+    safeBotY + 4,
+    hw - 28,
+    safeBotY - 12,
+    12,
+    palette.accent,
+    palette.accent2,
+    t60,
+    0.46
+  );
   drawVernierCaliberRail(
     ctx,
     hw - 18,
@@ -2192,15 +2348,42 @@ function renderKjeragGlacierPlate(rc: ArkPrototypeRenderContext, style: ArkArtSt
   const { fontWeightPrimary } = resolveStyleTypographyParams(style);
   const stepIdx = Math.floor(t12 * 12);
 
-  // Crisp woodcut snow-slate poster plate with double alpine border (zero muddy grey drop-shadow rect)
-  ctx.fillStyle = hexToRgba(palette.bg, 0.96);
-  ctx.fillRect(-hw + 14, -hh + 14, node.w - 32, node.h - 32);
-  ctx.strokeStyle = hexToRgba(palette.ink, 0.36);
-  ctx.lineWidth = ARK_LINE_WIDTHS.rule;
-  ctx.strokeRect(-hw + 14, -hh + 14, node.w - 32, node.h - 32);
-  ctx.strokeStyle = hexToRgba(palette.accent, 0.26);
-  ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
-  ctx.strokeRect(-hw + 20, -hh + 20, node.w - 44, node.h - 44);
+  // V13 Organic handmade alpine woodcut deckle sheet + flowing snow-wind ribbons (zero full-node strokeRect boxes)
+  drawOrganicDeckleSilhouette(
+    ctx,
+    -hw + 16,
+    -hh + 16,
+    node.w - 32,
+    node.h - 32,
+    hexToRgba(palette.bg, 0.94),
+    hexToRgba(palette.accent, 0.34),
+    node.seed + 41,
+    0.96
+  );
+  drawFlowingSilkRibbon(
+    ctx,
+    -hw + 28,
+    -hh + 92,
+    hw - 36,
+    -hh + 62,
+    14,
+    palette.accent,
+    palette.accent2,
+    t60,
+    0.42
+  );
+  drawFlowingSilkRibbon(
+    ctx,
+    -hw + 32,
+    hh - 58,
+    hw - 44,
+    hh - 74,
+    12,
+    palette.accent2,
+    palette.accent,
+    t60 + 1.4,
+    0.34
+  );
 
   // Woodcut mountain ridge silhouette across lower-left backdrop + dendritic snow crystals
   ctx.save();
@@ -2388,48 +2571,51 @@ function renderVictoriaOperaStage(rc: ArkPrototypeRenderContext, style: ArkArtSt
   const { fontWeightPrimary } = resolveStyleTypographyParams(style);
   const stepIdx = Math.floor(t12 * 12);
 
-  // Velvet burgundy proscenium double-brass frame + pleated velvet valance + cornice
-  ctx.fillStyle = hexToRgba(palette.surface, 0.9);
-  ctx.fillRect(-hw + 16, -hh + 16, node.w - 32, node.h - 32);
+  // V13 Sculptural Art-Nouveau Baroque Scroll Arch Proscenium + Velvet Drape + Gilded Silk Ribbons (zero strokeRect boxes)
   drawVelvetProsceniumDrape(
     ctx,
-    -hw + 18,
+    -hw + 22,
     -hh + 18,
-    node.w - 36,
-    38,
+    node.w - 44,
+    40,
     palette.surface,
     palette.accent,
     t60,
-    0.72
+    0.76
   );
-  ctx.strokeStyle = hexToRgba(palette.accent, 0.72);
-  ctx.lineWidth = 2.0;
-  ctx.strokeRect(-hw + 16, -hh + 16, node.w - 32, node.h - 32);
-  ctx.strokeStyle = hexToRgba(palette.accent2, 0.5);
-  ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
-  ctx.strokeRect(-hw + 26, -hh + 26, node.w - 52, node.h - 52);
+  drawBaroqueScrollArch(
+    ctx,
+    0,
+    0,
+    node.w - 36,
+    node.h - 32,
+    palette.accent,
+    palette.accent2,
+    t60,
+    0.74 * Math.max(0.4, enterP)
+  );
+  drawFlowingSilkRibbon(
+    ctx,
+    -hw + 36,
+    hh - 30,
+    hw - 36,
+    hh - 30,
+    10,
+    palette.accent,
+    palette.accent2,
+    t60,
+    0.52
+  );
   drawTraditionalPatternBand(
     ctx,
-    -hw + 28,
+    -hw + 44,
     -hh + 19,
-    node.w - 56,
+    node.w - 88,
     7,
     "quatrefoil",
-    hexToRgba(palette.accent, 0.44),
+    hexToRgba(palette.accent, 0.42),
     palette.accent2,
     t60
-  );
-  drawAnimatedCornerLockBrackets(
-    ctx,
-    -hw + 16,
-    -hh + 16,
-    node.w - 32,
-    node.h - 32,
-    18,
-    enterP,
-    audio.beatPulse,
-    palette.accent,
-    1.8
   );
 
   // Left octagonal brass opera medallion aperture + royal wax crest
@@ -2594,6 +2780,30 @@ function renderSamiAuroraMonolith(rc: ArkPrototypeRenderContext, style: ArkArtSt
   const plateW = node.w * 0.28;
   const plateH = node.h - 84;
   const plateX = hw - plateW - 32;
+  drawFlowingSilkRibbon(
+    ctx,
+    -hw + 24,
+    -hh + 74,
+    hw - 24,
+    -hh + 96,
+    18,
+    palette.accent,
+    palette.accent2,
+    t60,
+    0.46
+  );
+  drawOrbitalAstrolabeArc(
+    ctx,
+    plateX + plateW * 0.5,
+    0,
+    plateW * 0.72,
+    plateH * 0.34,
+    0.26 + t60 * 0.08,
+    palette.accent,
+    palette.accent2,
+    t60,
+    0.45
+  );
   drawCelestialPhaseStrip(
     ctx,
     plateX + plateW * 0.5,
@@ -2754,14 +2964,36 @@ function renderKazimierzArenaDeck(rc: ArkPrototypeRenderContext, style: ArkArtSt
   const { fontWeightPrimary } = resolveStyleTypographyParams(style);
   const stepIdx = Math.floor(t12 * 12);
 
-  // Dual gold & neon magenta arena broadcast rails top & bottom (staggered draw-in)
-  const railW = (node.w - 32) * smoothstep(0, 0.55, enterP);
-  ctx.fillStyle = hexToRgba(palette.surface, 0.9);
-  ctx.fillRect(-hw + 16, -hh + 18, node.w - 32, node.h - 36);
+  // V13 Open Swept Broadcast Wing Rails + Flowing Stadium Energy Ribbons (zero closed card box)
+  const railW = (node.w - 44) * smoothstep(0, 0.55, enterP);
   ctx.fillStyle = palette.accent;
-  ctx.fillRect(-hw + 16, -hh + 18, railW, 6);
+  ctx.fillRect(-hw + 22, -hh + 18, railW, 4);
   ctx.fillStyle = palette.accent2;
-  ctx.fillRect(-hw + 16, hh - 24, railW, 6);
+  ctx.fillRect(hw - 22 - railW, hh - 22, railW, 4);
+  drawFlowingSilkRibbon(
+    ctx,
+    -hw + 24,
+    -hh + 34,
+    hw - 24,
+    -hh + 44,
+    10,
+    palette.accent,
+    palette.accent2,
+    t60,
+    0.44
+  );
+  drawFlowingSilkRibbon(
+    ctx,
+    -hw + 24,
+    hh - 32,
+    hw - 24,
+    hh - 42,
+    10,
+    palette.accent2,
+    palette.accent,
+    t60 + 0.9,
+    0.4
+  );
 
   // Right 3-strip action collage reel + animated corner lock brackets + radar arena sweep
   const stripW = node.w * 0.3;
@@ -2902,15 +3134,17 @@ function renderKazimierzArenaDeck(rc: ArkPrototypeRenderContext, style: ArkArtSt
     palette.muted,
     16
   );
-  drawDataMatrix2D(
+  drawOrbitalAstrolabeArc(
     ctx,
-    stripX - 122,
-    hh - 54,
-    24,
-    node.seed + 19,
-    palette.ink,
+    stripX - 96,
+    hh - 94,
+    44,
+    20,
+    -0.24 + t60 * 0.16,
     palette.accent,
-    stepIdx
+    palette.accent2,
+    t60,
+    0.58
   );
   drawLissajousScope(
     ctx,
