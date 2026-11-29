@@ -1,12 +1,17 @@
-# Design System: mimimusic
+# Design System: Canto
 
 ## Core Aesthetic: Premium Glassmorphism
 
 The design language is centered around transparency, depth, and material honesty. It uses high-saturation accents against deep, neutral backgrounds.
 
+## Brand Identity & Wordmark Rules
+
+- **Primary Name**: `Canto` (unified English wordmark across Chinese and English interfaces; avoid literal Chinese transliteration).
+- **Sub-caption / Monospace Tag**: `AUDIO SANCTUARY` or `WHERE SOUND BECOMES LIGHT` (`JetBrains Mono`, tracked uppercase).
+
 ## Color Strategy: Full Palette
 
-Vibe utilizes a sophisticated range of semantic colors for its audio visualizations, ensuring high contrast and clarity.
+Canto utilizes a sophisticated range of semantic colors for its audio visualizations, ensuring high contrast and clarity.
 
 ### Color Tokens (OKLCH)
 

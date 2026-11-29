@@ -1,6 +1,6 @@
-# MIMI Music Player (Vibe Player) v0.2.1
+# Canto v0.2.1
 
-> 基于 Next.js 16、React 19、Web Audio API 与 Three.js 构建的高性能音乐播放器与视听工作台。  
+> 声化为光（Where sound becomes light）—— 基于 Next.js 16、React 19、Web Audio API 与 Three.js 构建的高性能音乐播放器与视听工作台。  
 > 包含硬件级实时声学可视化引擎、3D 空间交互唱片架、30 段图示均衡器、17 节点创意 DSP 音效链、多源/本地全格式播放支持，以及纯本地隔空手势体感控制。
 
 [English](README.md) | [简体中文](README_zh.md)
@@ -20,9 +20,9 @@
 
 ## 项目概述
 
-MIMI Music Player 是一款面向高要求的桌面与 Web 音频工作台，核心围绕三大工程目标构建：**发烧级音频管线**、**真实声学驱动的可视化引擎** 与 **低摩擦的流体微交互**。
+Canto 是一款面向高要求的桌面与 Web 音频工作台，核心围绕三大工程目标构建：**发烧级音频管线**、**真实声学驱动的可视化引擎** 与 **低摩擦的流体微交互**。
 
-区别于常规网页播放器采用的随机循环动画或呆板固定底栏，MIMI 直接将单例 Web Audio 硬件管道接驳至 WebGL/Canvas 着色器与自适应灵动岛组件，实现声学与视觉的毫秒级硬同步。
+区别于常规网页播放器采用的随机循环动画或呆板固定底栏，Canto 直接将单例 Web Audio 硬件管道接驳至 WebGL/Canvas 着色器与自适应灵动岛组件，实现声学与视觉的毫秒级硬同步。
 
 ---
 
@@ -226,7 +226,7 @@ npm run dev:full
 
 ## 桌面端打包构建
 
-通过 Electron 将 MIMI Music Player 打包为原生桌面应用：
+通过 Electron 将 Canto 打包为原生桌面应用：
 
 ```powershell
 # Windows 环境 (PowerShell) - 一键打包 Portable 版与 NSIS 安装包
@@ -279,7 +279,7 @@ npx tsc --noEmit --incremental false
 
 <div align="center">
 
-**MIMI Music Player (Vibe Player)**  
-_Developed with precision by 大咪小咪组_
+**Canto**  
+_声光乐章 · Developed with precision by 大咪小咪组_
 
 </div>

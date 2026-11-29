@@ -1,6 +1,6 @@
-# MIMI Music Player (Vibe Player) v0.2.1
+# Canto v0.2.1
 
-> A high-performance audio player and visual workstation built with Next.js 16, React 19, Web Audio API, and Three.js.
+> Where sound becomes light — a high-performance audio player and visual workstation built with Next.js 16, React 19, Web Audio API, and Three.js.
 > Features hardware-accelerated audio visualizers, an interactive 3D spatial vinyl shelf, 30-band graphic EQ, 17-node DSP effects chain, multi-format stream/local playback, and touchless air gesture control.
 
 [English](README.md) | [简体中文](README_zh.md)
@@ -20,9 +20,9 @@
 
 ## Overview
 
-MIMI Music Player is a web and desktop audio workstation engineered around three priorities: **high-fidelity audio processing**, **acoustically accurate visualizers**, and **low-friction fluid interaction**.
+Canto is a web and desktop audio workstation engineered around three priorities: **high-fidelity audio processing**, **acoustically accurate visualizers**, and **low-friction fluid interaction**.
 
-Unlike conventional web players that rely on random animations or fixed bottom bars, MIMI couples a singleton Web Audio pipeline directly to WebGL/Canvas shaders and dynamic island UI micro-interactions.
+Unlike conventional web players that rely on random animations or fixed bottom bars, Canto couples a singleton Web Audio pipeline directly to WebGL/Canvas shaders and dynamic island UI micro-interactions.
 
 ---
 
@@ -229,7 +229,7 @@ npm run dev:full
 
 ## Desktop Packaging
 
-MIMI Music Player packages into native desktop applications via Electron:
+Canto packages into native desktop applications via Electron:
 
 ```powershell
 # Windows (PowerShell) - Builds portable EXE and NSIS installer
@@ -295,7 +295,7 @@ This project is licensed under the [MIT License](LICENSE).
 
 <div align="center">
 
-**MIMI Music Player (Vibe Player)**  
-_Developed with precision by 大咪小咪组_
+**Canto**  
+_Where sound becomes light · Developed with precision by 大咪小咪组_
 
 </div>

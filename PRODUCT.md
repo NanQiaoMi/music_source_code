@@ -1,4 +1,7 @@
-# Product Strategy: mimimusic
+# Product Strategy: Canto
+
+> Brand Name: **Canto** (formerly MIMI Music Player / Vibe Player; internal package & persistence identifiers intentionally preserved for backward compatibility)
+> Tagline: **Where sound becomes light.** / **声光乐章**
 
 ## Users
 
@@ -8,7 +11,7 @@
 
 ## Product Purpose
 
-mimimusic is a high-end, immersive audio-visual platform. It transforms listening into a multi-sensory experience using glassmorphism UI, advanced Canvas/WebGL visualizations, and interactive gestures. It's not just a player; it's a digital stage for music.
+Canto is a high-end, immersive audio-visual sanctuary. It transforms listening into a multi-sensory experience using glassmorphism UI, advanced Canvas/WebGL visualizations, and interactive gestures. It's not just a player; it's a digital stage for music.
 
 ## Brand Identity
 

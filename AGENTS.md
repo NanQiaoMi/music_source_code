@@ -1,4 +1,4 @@
-# AGENTS.md — MIMI Music Player (Vibe Player) v0.2
+# AGENTS.md — Canto (formerly MIMI Music Player / Vibe Player) v0.2
 
 > AI Worker Entry Point — 所有 AI 工作者（Claude Code / Cursor / Windsurf）的项目级入口。
 
@@ -6,20 +6,20 @@
 
 ## 快速定位
 
-| 你需要             | 查看                           |
-| ------------------ | ------------------------------ |
-| 当前要做什么       | `docs/nbl/ROADMAP.md`          |
-| 开发流程规范       | `docs/nbl/PROCESS.md`          |
-| 编码/测试规范      | `docs/nbl/CODING_STANDARDS.md` |
-| 系统架构           | `docs/nbl/ARCHITECTURE.md`     |
-| 项目交接文档       | `docs/nbl/HANDOVER.md`         |
+| 你需要             | 查看                                                                 |
+| ------------------ | -------------------------------------------------------------------- |
+| 当前要做什么       | `docs/nbl/ROADMAP.md`                                                |
+| 开发流程规范       | `docs/nbl/PROCESS.md`                                                |
+| 编码/测试规范      | `docs/nbl/CODING_STANDARDS.md`                                       |
+| 系统架构           | `docs/nbl/ARCHITECTURE.md`                                           |
+| 项目交接文档       | `docs/nbl/HANDOVER.md`                                               |
 | 架构/性能优化计划  | `docs/nbl/plans/2026-10-21-architecture-performance-optimization.md` |
-| 当前迭代实施计划   | `docs/nbl/plans/` 目录         |
-| 技术设计方案       | `docs/nbl/specs/` 目录         |
-| 设计系统           | `DESIGN.md`                    |
-| 产品策略           | `PRODUCT.md`                   |
-| 启动指南           | `STARTUP_GUIDE.md`             |
-| 历史文档（已归档） | `docs/nbl/archive/` 目录       |
+| 当前迭代实施计划   | `docs/nbl/plans/` 目录                                               |
+| 技术设计方案       | `docs/nbl/specs/` 目录                                               |
+| 设计系统           | `DESIGN.md`                                                          |
+| 产品策略           | `PRODUCT.md`                                                         |
+| 启动指南           | `STARTUP_GUIDE.md`                                                   |
+| 历史文档（已归档） | `docs/nbl/archive/` 目录                                             |
 
 ---
 
@@ -50,7 +50,7 @@
 
 - 不要在 `master` 分支上直接开发功能
 - 不要修改 V7.0 核心视图（Home View / Player View / 全屏歌词）
-- 不要引入破坏现有 localStorage/IndexedDB 数据格式的变更
+- 不要引入破坏现有 localStorage/IndexedDB 数据格式的变更（对外品牌已统一为 `Canto`，但历史 `mimi-*` / `mimimusic_*` / `MimiMusicStorageDB` / `com.vibe.musicplayer` 持久化与协议键名必须保持兼容）
 - 不要提交 `.env`、`credentials.json` 等密钥文件
 - 不要删除不确定的代码（优先标记后保留）
 
