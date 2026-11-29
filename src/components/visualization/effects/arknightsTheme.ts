@@ -326,9 +326,9 @@ export const ARK_FONTS = {
   CJK_SANS:
     '"Noto Sans SC", "Source Han Sans SC", "HarmonyOS Sans SC", "MiSans", "Alibaba PuHuiTi 3.0", "PingFang SC", "DengXian", "Microsoft YaHei", sans-serif',
   CJK_ELEGANT:
-    '"ZCOOL XiaoWei", "Noto Serif SC", "Source Han Serif SC", "FZShuSong-Z01", "STZhongsong", "Songti SC", serif',
+    '"Noto Serif SC", "Source Han Serif SC", "ZCOOL XiaoWei", "FZShuSong-Z01", "STZhongsong", "Songti SC", serif',
   CJK_TECH:
-    '"ZCOOL QingKe HuangYou", "Noto Sans SC", "HarmonyOS Sans SC", "MiSans", "Alibaba PuHuiTi 3.0", "DengXian", "Microsoft YaHei", sans-serif',
+    '"Noto Sans SC", "HarmonyOS Sans SC", "MiSans", "Source Han Sans SC", "ZCOOL QingKe HuangYou", "PingFang SC", "DengXian", "Microsoft YaHei", sans-serif',
   CJK_BRUSH:
     '"Ma Shan Zheng", "Liu Jian Mao Cao", "Noto Serif SC", "STKaiti", "Kaiti SC", "KaiTi", serif',
   CJK_CURSIVE:

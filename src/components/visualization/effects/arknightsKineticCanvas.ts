@@ -1165,6 +1165,28 @@ function renderMacroPosterSkeleton(
         ctx.beginPath();
         ctx.arc(hx, hy, style.isLight ? 8.5 : 10.5, 0, Math.PI * 2);
         ctx.stroke();
+
+        // Secondary trailing harmonic micro-bead along active welded trace (strictly source-over, zero blur)
+        const trailP = (activePulse + 0.88) % 1;
+        let trailDist = trailP * totalLen;
+        let tx = edge.points[0]![0];
+        let ty = edge.points[0]![1];
+        for (let i = 0; i < edge.points.length - 1; i += 1) {
+          const [ax, ay] = edge.points[i]!;
+          const [bx, by] = edge.points[i + 1]!;
+          const segLen = Math.hypot(bx - ax, by - ay);
+          if (trailDist <= segLen || i === edge.points.length - 2) {
+            const frac = segLen > 0.001 ? clamp(trailDist / segLen, 0, 1) : 0;
+            tx = ax + (bx - ax) * frac;
+            ty = ay + (by - ay) * frac;
+            break;
+          }
+          trailDist -= segLen;
+        }
+        ctx.fillStyle = hexToRgba(style.accent2, style.isLight ? 0.36 : 0.52);
+        ctx.beginPath();
+        ctx.arc(tx, ty, style.isLight ? 2.4 : 3.0, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
   }
@@ -1248,6 +1270,26 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
       audioFrame.subBass,
       audioFrame.beatPulse,
       farProj.clipAlpha
+    );
+    ctx.restore();
+  }
+
+  // Far-depth ambient drift motes layer (slow parallax phase, strictly light-safe & gradient-free)
+  if (!reducedMotion && depthStrength > 0.1) {
+    ctx.save();
+    ctx.globalAlpha = 0.42;
+    drawAmbientDriftMotes(
+      ctx,
+      width,
+      height,
+      style.id,
+      style.muted,
+      style.accent2,
+      style.accent,
+      t60 * 0.45 + 11.7,
+      clamp(audioFrame.subBass * 0.5, 0, 0.8),
+      style.isLight,
+      false
     );
     ctx.restore();
   }

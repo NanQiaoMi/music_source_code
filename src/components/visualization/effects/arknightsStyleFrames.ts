@@ -18,6 +18,7 @@ import type { ArkAudioFrame } from "./arknightsAudio";
 import type { ArkCameraState } from "./arknightsCamera";
 import {
   drawArchivalStampAndTape,
+  drawBotanicalEtchingVignette,
   drawChamferRect,
   drawChineseCloudScroll,
   drawConstellationEphemeris,
@@ -26,14 +27,17 @@ import {
   drawDendriticSnowCrystal,
   drawDiagonalHatchBand,
   drawGothicRoseTracery,
+  drawHeraldicKnightCrest,
   drawLiveStatusBeacon,
   drawMicroEqualizer,
   drawOriginiumRhombus,
+  drawPrayerFlagGarland,
   drawPrecisionGearTrain,
   drawRegistrationCross,
   drawScrollingTickerBand,
   drawSonarSweepOverlay,
   drawTraditionalPatternBand,
+  drawVelvetProsceniumDrape,
 } from "./arknightsGraphics";
 import type { ArkWorldPlan } from "./arknightsPlanner";
 import { drawFactionEmblem } from "./arknightsStyleArtwork";
@@ -1286,13 +1290,60 @@ function drawStyleOuterCornerCraft(
   const safeBottomY = height - bottomInset;
   const safeRightX = width - marginX;
   const safeTopY = Math.max(82, topInset + 4);
+  const safeH = Math.max(80, safeBottomY - topInset);
+  const frameW = Math.max(80, width - marginX * 2);
+
+  // Museum-grade inner hairline + delicate bottom/left corner spandrels for non-Laterano frames
+  // (keeping laterano-liturgical untouched, siracusa-noir borderless, and top-right UI zone clear!)
+  const drawFrameInnerRuleAndSpandrels = (
+    ruleColor: string,
+    spandrelColor: string,
+    spandrelLen = 18
+  ) => {
+    ctx.strokeStyle = ruleColor;
+    ctx.lineWidth = 0.6;
+    ctx.strokeRect(marginX + 4, topInset + 4, frameW - 8, safeH - 8);
+    ctx.strokeStyle = spandrelColor;
+    ctx.lineWidth = 0.85;
+    for (const [cx, cy, sx, sy] of [
+      [marginX + 4, topInset + 4, 1, 1],
+      [marginX + 4, safeBottomY - 4, 1, -1],
+      [safeRightX - 4, safeBottomY - 4, -1, -1],
+    ] as const) {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + sy * spandrelLen);
+      ctx.quadraticCurveTo(
+        cx + sx * spandrelLen * 0.45,
+        cy + sy * spandrelLen * 0.45,
+        cx + sx * spandrelLen,
+        cy
+      );
+      ctx.stroke();
+    }
+  };
 
   ctx.save();
   ctx.globalCompositeOperation = "source-over";
 
   switch (frameKind) {
     case "victoria-brass": {
-      // Rotating brass micro-gear clusters at bottom-right & lower-left corners
+      // Double-ruled brass opera frame + velvet proscenium drape + rotating brass micro-gear clusters
+      drawFrameInnerRuleAndSpandrels(
+        hexToRgba(palette.accent, 0.38),
+        hexToRgba(palette.accent, 0.62),
+        22
+      );
+      drawVelvetProsceniumDrape(
+        ctx,
+        marginX + 4,
+        topInset,
+        Math.min(260, frameW * 0.24),
+        Math.min(54, safeH * 0.12),
+        palette.accent2,
+        palette.accent,
+        t60,
+        0.55
+      );
       drawPrecisionGearTrain(
         ctx,
         safeRightX - 38,
@@ -1317,7 +1368,12 @@ function drawStyleOuterCornerCraft(
     }
 
     case "aegir-abyssal": {
-      // Sweeping sonar arc ticks tucked cleanly in upper-left sub-rail
+      // Double-ruled pressure bulkhead + abyssal botanical etching + sweeping sonar arc + animated depth scale
+      drawFrameInnerRuleAndSpandrels(
+        hexToRgba(palette.accent2, 0.26),
+        hexToRgba(palette.accent, 0.48),
+        18
+      );
       drawSonarSweepOverlay(
         ctx,
         marginX + 34,
@@ -1327,6 +1383,16 @@ function drawStyleOuterCornerCraft(
         hexToRgba(palette.ink, 0.55),
         t60,
         0.65
+      );
+      drawBotanicalEtchingVignette(
+        ctx,
+        marginX + 28,
+        safeBottomY - 72,
+        18,
+        palette.accent,
+        palette.accent2,
+        71,
+        0.42
       );
       break;
     }
@@ -1348,7 +1414,22 @@ function drawStyleOuterCornerCraft(
     }
 
     case "babel-folio": {
-      // Archival postmark & masking-tape binder corner mount (strictly below topInset, bottom-right safe bay)
+      // Double-ruled cotton folio margin + botanical etching + archival postmark & tape mount
+      drawFrameInnerRuleAndSpandrels(
+        hexToRgba(palette.ink, 0.22),
+        hexToRgba(palette.accent, 0.48),
+        16
+      );
+      drawBotanicalEtchingVignette(
+        ctx,
+        marginX + 34,
+        safeTopY + 68,
+        20,
+        palette.ink,
+        palette.accent,
+        23,
+        0.42
+      );
       drawArchivalStampAndTape(
         ctx,
         safeRightX - 118,
@@ -1365,7 +1446,17 @@ function drawStyleOuterCornerCraft(
     }
 
     case "yan-cartography": {
-      // Solar-term wheel & vermilion cloud scroll in bottom-right scroll corner
+      // Botanical pine etching + vermilion cloud scroll + rotating solar-term wheel + key-fret spandrels
+      drawBotanicalEtchingVignette(
+        ctx,
+        marginX + 32,
+        safeTopY + 68,
+        19,
+        palette.accent2,
+        palette.accent,
+        59,
+        0.46
+      );
       drawChineseCloudScroll(
         ctx,
         safeRightX - 78,
@@ -1391,24 +1482,45 @@ function drawStyleOuterCornerCraft(
     }
 
     case "siracusa-noir": {
-      // Kodak 24fps film gate micro-registration ticks (zero rectangular inner border!)
+      // Kodak 24fps film gate double-hairline registration notches + animated shutter-angle dial (zero rectangular inner border!)
       const gateY = safeBottomY - 18;
-      ctx.strokeStyle = hexToRgba(palette.accent, 0.55 + beatPulse * 0.25);
+      ctx.strokeStyle = hexToRgba(palette.accent, 0.58 + beatPulse * 0.25);
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(safeRightX - 34, gateY);
+      ctx.moveTo(safeRightX - 38, gateY);
       ctx.lineTo(safeRightX - 14, gateY);
-      ctx.moveTo(safeRightX - 14, gateY - 12);
+      ctx.moveTo(safeRightX - 14, gateY - 16);
       ctx.lineTo(safeRightX - 14, gateY);
+      ctx.moveTo(safeRightX - 30, gateY - 4);
+      ctx.lineTo(safeRightX - 18, gateY - 4);
+      ctx.moveTo(safeRightX - 18, gateY - 12);
+      ctx.lineTo(safeRightX - 18, gateY - 4);
       ctx.stroke();
-      ctx.fillStyle = hexToRgba(palette.ink, 0.45);
-      ctx.fillRect(safeRightX - 28, gateY - 6, 4, 2);
-      ctx.fillRect(safeRightX - 21, gateY - 6, 4, 2);
+      // Animated 180° shutter-angle micro-dial
+      const sCx = safeRightX - 48;
+      const sCy = gateY - 6;
+      const sAng = t60 * 1.2;
+      ctx.strokeStyle = hexToRgba(palette.ink, 0.42);
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.arc(sCx, sCy, 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = hexToRgba(palette.accent, 0.62);
+      ctx.beginPath();
+      ctx.moveTo(sCx, sCy);
+      ctx.arc(sCx, sCy, 5.5, sAng, sAng + Math.PI);
+      ctx.closePath();
+      ctx.fill();
       break;
     }
 
     case "apollo-orbital": {
-      // Orbital azimuth constellation reticle tucked near upper-left sub-rail
+      // Double-ruled orbital corner arcs + constellation reticle + animated horizon vernier
+      drawFrameInnerRuleAndSpandrels(
+        hexToRgba(palette.accent, 0.24),
+        hexToRgba(palette.accent2, 0.5),
+        20
+      );
       drawConstellationEphemeris(
         ctx,
         marginX + 38,
@@ -1424,7 +1536,23 @@ function drawStyleOuterCornerCraft(
     }
 
     case "kjerag-glacier": {
-      // Rotating dendritic snow-crystal crests at bottom-right & upper-left corners
+      // Double-ruled alpine woodcut border + swaying prayer-flag garland (clear of top-right UI) + dendritic snow crests
+      drawFrameInnerRuleAndSpandrels(
+        hexToRgba(palette.accent, 0.34),
+        hexToRgba(palette.ink, 0.45),
+        18
+      );
+      drawPrayerFlagGarland(
+        ctx,
+        marginX + 12,
+        topInset + 2,
+        Math.min(width * 0.52, width - 290),
+        topInset + 2,
+        14,
+        [palette.accent, palette.accent2, palette.ink],
+        t60,
+        0.55
+      );
       drawDendriticSnowCrystal(
         ctx,
         safeRightX - 34,
@@ -1447,7 +1575,23 @@ function drawStyleOuterCornerCraft(
     }
 
     case "sami-aurora": {
-      // Nordic carved bindrune corner seals pulsing gently with musicTime
+      // Double-ruled boreal corner frame + aurora pennant garland + pulsing Nordic bindrune seal
+      drawFrameInnerRuleAndSpandrels(
+        hexToRgba(palette.accent, 0.24),
+        hexToRgba(palette.accent2, 0.48),
+        18
+      );
+      drawPrayerFlagGarland(
+        ctx,
+        width * 0.32,
+        topInset + 2,
+        Math.min(width * 0.68, width - 280),
+        topInset + 2,
+        12,
+        [palette.accent, palette.accent2, palette.ink],
+        t60 * 0.8,
+        0.45
+      );
       const rCx = safeRightX - 30;
       const rCy = safeBottomY - 32;
       const pulse = 0.48 + 0.25 * Math.sin(t60 * 2.2);
@@ -1471,14 +1615,30 @@ function drawStyleOuterCornerCraft(
     }
 
     case "kazimierz-arena": {
-      // Stadium broadcast angled chevron corner ticks along upper-left sub-rail
+      // Double-ruled broadcast arena frame + heraldic knight crest + animated streaming chevrons
+      drawFrameInnerRuleAndSpandrels(
+        hexToRgba(palette.accent2, 0.32),
+        hexToRgba(palette.accent, 0.62),
+        16
+      );
+      drawHeraldicKnightCrest(
+        ctx,
+        marginX + 28,
+        safeTopY + 72,
+        16,
+        palette.accent,
+        palette.accent2,
+        palette.ink,
+        t60,
+        0.72
+      );
       ctx.strokeStyle = hexToRgba(palette.accent, 0.72);
       ctx.lineWidth = 1.4;
       const shift = (t60 * 24) % 12;
       ctx.beginPath();
       for (let i = 0; i < 3; i += 1) {
-        const cx = marginX + 14 + i * 10 + shift * 0.35;
-        const cy = safeTopY + 56;
+        const cx = marginX + 52 + i * 10 + shift * 0.35;
+        const cy = safeTopY + 72;
         ctx.moveTo(cx, cy - 5);
         ctx.lineTo(cx + 5, cy);
         ctx.lineTo(cx, cy + 5);
@@ -1488,12 +1648,28 @@ function drawStyleOuterCornerCraft(
     }
 
     case "endfield-industrial": {
-      // Industrial hazard vernier rail ticks along upper-left sub-rail
+      // Double-ruled girder frame + heraldic sector emblem + animated industrial vernier rail
+      drawFrameInnerRuleAndSpandrels(
+        hexToRgba(palette.accent, 0.24),
+        hexToRgba(palette.accent2, 0.52),
+        16
+      );
+      drawHeraldicKnightCrest(
+        ctx,
+        marginX + 26,
+        safeTopY + 76,
+        13,
+        palette.accent,
+        palette.accent2,
+        palette.ink,
+        t60 * 0.5,
+        0.58
+      );
       ctx.strokeStyle = hexToRgba(palette.accent, 0.58);
       ctx.lineWidth = 1.1;
       ctx.beginPath();
-      const vx = marginX + 10;
-      const vy = safeTopY + 56;
+      const vx = marginX + 46;
+      const vy = safeTopY + 72;
       ctx.moveTo(vx, vy);
       ctx.lineTo(vx + 52, vy);
       for (let i = 0; i <= 8; i += 1) {
@@ -1507,7 +1683,12 @@ function drawStyleOuterCornerCraft(
 
     case "prts-tactical":
     default: {
-      // Chamfered tactical telemetry corner calibration crosshairs
+      // Double-ruled tactical viewfinder + chamfered calibration crosshairs + animated top-center vernier
+      drawFrameInnerRuleAndSpandrels(
+        hexToRgba(palette.ink, 0.2),
+        hexToRgba(palette.accent, 0.52),
+        16
+      );
       drawRegistrationCross(
         ctx,
         marginX + 18,
@@ -1517,6 +1698,17 @@ function drawStyleOuterCornerCraft(
         hexToRgba(palette.accent2, 0.58 + beatPulse * 0.25),
         1
       );
+      const midX = width * 0.5;
+      const vShift = ((t60 * 14) % 10) - 5;
+      ctx.strokeStyle = hexToRgba(palette.accent, 0.42);
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      for (let k = -5; k <= 5; k += 1) {
+        const tx = midX + k * 10 + vShift * 0.3;
+        ctx.moveTo(tx, topInset);
+        ctx.lineTo(tx, topInset + (k % 5 === 0 ? 8 : 4));
+      }
+      ctx.stroke();
       break;
     }
   }

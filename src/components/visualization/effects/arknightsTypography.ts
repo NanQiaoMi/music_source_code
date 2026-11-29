@@ -628,6 +628,11 @@ export function computeKineticLineSegmentBounds(
   return { segments, totalWidth, fitScale, startX };
 }
 
+let activeKineticSegHero = false;
+let activeChorusWaveFn:
+  | ((ch: string, charCenterX: number, index: number, total: number) => { dy?: number } | void)
+  | undefined;
+
 function drawSeparatedKineticText(
   ctx: CanvasRenderingContext2D,
   cache: ArkTextMeasureCache,
@@ -644,29 +649,46 @@ function drawSeparatedKineticText(
     charCenterX: number,
     index: number,
     total: number
-  ) => { fillStyle?: string; dy?: number } | void
+  ) => { fillStyle?: string; dy?: number } | void,
+  isHero = false
 ): void {
   const prevShadowColor = ctx.shadowColor;
   const prevShadowBlur = ctx.shadowBlur;
   const prevShadowOx = ctx.shadowOffsetX;
   const prevShadowOy = ctx.shadowOffsetY;
+  const effectiveHero = isHero || activeKineticSegHero;
+  const effectiveTransform = perCharTransform ?? activeChorusWaveFn;
 
+  // Refined 0.65px architectural hairline outline accent under solid fill on hero keywords
+  if (effectiveHero && text.trim().length > 0 && !effectiveTransform && Math.abs(trackEm) < 0.035) {
+    ctx.save();
+    ctx.font = font;
+    ctx.textAlign = "left";
+    ctx.shadowColor = "transparent";
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = palette.isLight
+      ? hexToRgba(palette.ink, 0.24)
+      : hexToRgba(palette.accent, 0.36);
+    ctx.lineWidth = 0.65;
+    ctx.strokeText(text, x, y);
+    ctx.restore();
+  }
+
+  // Crisp +1.5px solid optical offset plate-contrast pass (strictly zero shadowBlur)
   if (palette.isLight) {
-    // Crisp paper-press subtle light bevel contrast in a single fillText pass (zero software shadowBlur)
-    ctx.shadowColor = "rgba(255, 255, 255, 0.55)";
+    ctx.shadowColor = "rgba(255, 252, 244, 0.72)";
     ctx.shadowBlur = 0;
     ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 1;
+    ctx.shadowOffsetY = 1.5;
   } else {
-    // Sharp 2px cinema separation drop shadow (zero shadowBlur to avoid per-char software blur stalls)
-    ctx.shadowColor = "rgba(0, 0, 0, 0.65)";
+    ctx.shadowColor = "rgba(0, 0, 0, 0.76)";
     ctx.shadowBlur = 0;
     ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 2;
+    ctx.shadowOffsetY = 1.5;
   }
 
   ctx.fillStyle = fillColor;
-  drawTrackedText(ctx, cache, font, text, x, y, trackEm, scaledPx, "left", perCharTransform);
+  drawTrackedText(ctx, cache, font, text, x, y, trackEm, scaledPx, "left", effectiveTransform);
   ctx.shadowColor = prevShadowColor ?? "transparent";
   ctx.shadowBlur = prevShadowBlur ?? 0;
   ctx.shadowOffsetX = prevShadowOx ?? 0;
@@ -676,8 +698,9 @@ function drawSeparatedKineticText(
 /**
  * Draw bespoke architectural framing around a settled/entering hero word (`seg.isHero && p > 0.5`).
  * Strictly uses strokes/arcs/polygons (ZERO `fillRect`, 100% light-safe) so `YAN-05` & `BBL-03`
- * invariants remain intact. Includes continuous breathing carets/brackets on dwell (`t60`) and
- * crisp mechanical bracket lock flash for cipher styles (`0, 3, 11`).
+ * invariants remain intact. Includes continuous breathing carets/brackets on dwell (`t60`),
+ * crisp mechanical bracket lock flash for cipher styles (`0, 3, 11`), and a micro superscript
+ * diamond index pip beside hero words.
  */
 function drawHeroWordArchitecturalFrame(
   ctx: CanvasRenderingContext2D,
@@ -707,6 +730,19 @@ function drawHeroWordArchitecturalFrame(
 
   ctx.save();
   ctx.globalAlpha *= alpha;
+
+  // Micro superscript 45° diamond index pip tucked cleanly in upper-right ascender pocket
+  const pipX = cursorX + segW + 4.5;
+  const pipY = y - scaledPx * 0.44;
+  const pipR = (2.4 + beatFlare * 0.7) * frameP;
+  ctx.fillStyle = style.id === 5 ? palette.accent : palette.accent;
+  ctx.beginPath();
+  ctx.moveTo(pipX, pipY - pipR);
+  ctx.lineTo(pipX + pipR, pipY);
+  ctx.lineTo(pipX, pipY + pipR);
+  ctx.lineTo(pipX - pipR, pipY);
+  ctx.closePath();
+  ctx.fill();
 
   // PRTS-01 (0) / RL-02 (1): Expanding precision telemetry brackets [ ] + crisp lock flash
   if (style.id === 0 || style.id === 1) {
@@ -975,37 +1011,253 @@ export function drawWordUnitKineticLine(
   ctx.textBaseline = "middle";
 
   let firstVisibleDrawn = false;
+  const drawBaselineCutWipe = (cx: number, sw: number, spx: number, prog: number): void => {
+    if (reducedMotion || prog <= 0.02 || prog >= 0.98 || sw <= 4) return;
+    const cutP = smoothstep(0.02, 0.92, prog);
+    const wy = options.y + spx * 0.52;
+    ctx.save();
+    ctx.strokeStyle = hexToRgba(palette.accent, (0.68 - cutP * 0.25) * departAlpha);
+    ctx.lineWidth = ARK_LINE_WIDTHS.hairline * 1.45;
+    ctx.beginPath();
+    ctx.moveTo(cx, wy);
+    ctx.lineTo(cx + sw * cutP, wy);
+    ctx.stroke();
+    ctx.restore();
+  };
 
-  for (let i = 0; i < layout.segments.length; i += 1) {
-    const seg = layout.segments[i]!;
-    const cursorX = seg.x;
-    const segW = seg.width;
-    const p = seg.progress;
-    const scaledPx = seg.scaledPx;
-    const drawFont = seg.font;
-    const segTrack = seg.segTrack;
-    const isSettled = reducedMotion || p >= 0.96;
+  try {
+    for (let i = 0; i < layout.segments.length; i += 1) {
+      const seg = layout.segments[i]!;
+      const cursorX = seg.x;
+      const segW = seg.width;
+      const p = seg.progress;
+      const scaledPx = seg.scaledPx;
+      const drawFont = seg.font;
+      const segTrack = seg.segTrack;
+      const isSettled = reducedMotion || p >= 0.96;
+      activeKineticSegHero = seg.isHero;
+      activeChorusWaveFn =
+        isSettled && node.section === "chorus" && !reducedMotion && style.id !== 2
+          ? (_ch, _cx, gi) => ({ dy: Math.sin(t60 * 2.8 - gi * 0.45) * 1.1 })
+          : undefined;
 
-    // BBL-03 (2): Black redaction bar peels right + staggered baseline reveal + double crimson rule
-    if (style.id === 2) {
-      if (p < 0.96) {
-        const barH = scaledPx * 1.08;
-        const peel = smoothstep(0.15, 0.96, p);
-        ctx.fillStyle = palette.ink;
-        ctx.fillRect(cursorX + segW * peel, options.y - barH * 0.5, segW * (1 - peel), barH);
+      // BBL-03 (2): Black redaction bar peels right + staggered baseline reveal + double crimson rule
+      if (style.id === 2) {
+        drawBaselineCutWipe(cursorX, segW, scaledPx, p);
+        if (p < 0.96) {
+          const barH = scaledPx * 1.08;
+          const peel = smoothstep(0.15, 0.96, p);
+          ctx.fillStyle = palette.ink;
+          ctx.fillRect(cursorX + segW * peel, options.y - barH * 0.5, segW * (1 - peel), barH);
+        }
+        if (p > 0.08) {
+          const fillCol = seg.isHero ? palette.accent : palette.ink;
+          if (isSettled) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(
+              cursorX,
+              options.y - options.baseFontSize,
+              segW * smoothstep(0, 0.9, p),
+              options.baseFontSize * 2
+            );
+            ctx.clip();
+            drawSeparatedKineticText(
+              ctx,
+              measureCache,
+              palette,
+              drawFont,
+              seg.text,
+              cursorX,
+              options.y,
+              segTrack,
+              scaledPx,
+              fillCol
+            );
+            ctx.restore();
+          } else {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(
+              cursorX,
+              options.y - scaledPx * 0.88,
+              segW * smoothstep(0, 0.92, p),
+              scaledPx * 1.76
+            );
+            ctx.clip();
+            drawStaggeredCharReveal(
+              ctx,
+              measureCache,
+              palette,
+              drawFont,
+              seg.text,
+              cursorX,
+              options.y,
+              segW,
+              segTrack,
+              scaledPx,
+              p,
+              fillCol,
+              reducedMotion,
+              ({ ch, gx, charP, charEase }) => {
+                ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.45, charP);
+                drawSeparatedKineticText(
+                  ctx,
+                  measureCache,
+                  palette,
+                  drawFont,
+                  ch,
+                  gx,
+                  options.y + (1 - charEase) * scaledPx * 0.34,
+                  0,
+                  scaledPx,
+                  fillCol
+                );
+              }
+            );
+            ctx.restore();
+          }
+
+          // Museum-grade double crimson underline + archival corner ticks + light-safe dwell radiance pulse
+          if (seg.isHero && p > 0.45) {
+            const ruleP = smoothstep(0.45, 0.95, p);
+            const ry = options.y + scaledPx * 0.5;
+            const dwellPulse =
+              (isSettled && !reducedMotion
+                ? 0.65 + 0.35 * (0.5 + 0.5 * Math.sin(t60 * 2.4 + i)) + beatFlare * 0.25
+                : 1) * departAlpha;
+            ctx.save();
+            ctx.strokeStyle = hexToRgba(palette.accent, clamp(dwellPulse, 0.12, 1));
+            ctx.lineWidth = 1.8 + (isSettled ? beatFlare * 0.7 : 0);
+            ctx.beginPath();
+            ctx.moveTo(cursorX, ry);
+            ctx.lineTo(cursorX + segW * ruleP, ry);
+            ctx.stroke();
+
+            ctx.strokeStyle = hexToRgba(palette.accent, 0.72 * departAlpha);
+            ctx.lineWidth = 0.7;
+            ctx.beginPath();
+            ctx.moveTo(cursorX, ry + 4.5);
+            ctx.lineTo(cursorX + segW * ruleP, ry + 4.5);
+            ctx.stroke();
+
+            const tick = 5;
+            const topY = options.y - scaledPx * 0.54;
+            const botY = options.y + scaledPx * 0.58;
+            ctx.lineWidth = 0.9;
+            ctx.beginPath();
+            ctx.moveTo(cursorX - 4, topY + tick);
+            ctx.lineTo(cursorX - 4, topY);
+            ctx.lineTo(cursorX - 4 + tick, topY);
+            ctx.moveTo(cursorX + segW + 4 - tick, botY);
+            ctx.lineTo(cursorX + segW + 4, botY);
+            ctx.lineTo(cursorX + segW + 4, botY - tick);
+            ctx.stroke();
+            ctx.restore();
+
+            if (p > 0.5) {
+              drawHeroWordArchitecturalFrame(
+                ctx,
+                style,
+                palette,
+                cursorX,
+                options.y,
+                segW,
+                scaledPx,
+                p,
+                departAlpha,
+                beatFlare,
+                t60,
+                reducedMotion
+              );
+            }
+          }
+        }
+        continue;
       }
-      if (p > 0.08) {
+
+      if (p <= 0.01) {
+        continue;
+      }
+
+      const eased = 1 - Math.pow(2, -10 * p);
+      ctx.save();
+      ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.45, p);
+
+      // Center-pivoted hero elastic spring pop (1.18 -> 1.0) & velocity skew snap (-6° -> 0°)
+      // on kinetic styles (0, 3, 4, 11), strictly clipped to segment bounds to guarantee zero overlap.
+      const kineticHeroMotion =
+        !reducedMotion &&
+        seg.isHero &&
+        p > 0.02 &&
+        p < 0.96 &&
+        (style.id === 0 || style.id === 3 || style.id === 4 || style.id === 11);
+      if (kineticHeroMotion) {
+        const springScale = clamp(
+          1 + 0.18 * Math.exp(-5.5 * p) * Math.cos(p * Math.PI * 2.5),
+          0.97,
+          1.18
+        );
+        const skewRad = -0.1047 * (1 - smoothstep(0, 0.72, p));
+        const segCx = cursorX + segW * 0.5;
+        ctx.beginPath();
+        ctx.rect(cursorX - 6, options.y - scaledPx * 0.96, segW + 12, scaledPx * 1.92);
+        ctx.clip();
+        ctx.translate(segCx, options.y);
+        if (typeof ctx.transform === "function") {
+          ctx.transform(springScale, 0, Math.tan(skewRad), springScale, 0, 0);
+        } else {
+          ctx.scale(springScale, springScale);
+        }
+        ctx.translate(-segCx, -options.y);
+      }
+
+      // PRTS-01 (0): Staggered per-character 12fps cipher decode lock + blinking terminal cursor
+      if (style.id === 0) {
         const fillCol = seg.isHero ? palette.accent : palette.ink;
-        if (isSettled) {
+        if (!isSettled) {
+          const origGraphemes = segmentLyricFilmGraphemes(seg.text);
+          const decodedStr = decodeArkStreamText(origGraphemes, p, node.seed + i * 17, stepIdx);
+          const decGraphemes = segmentLyricFilmGraphemes(decodedStr || seg.text);
           ctx.save();
           ctx.beginPath();
-          ctx.rect(
-            cursorX,
-            options.y - options.baseFontSize,
-            segW * smoothstep(0, 0.9, p),
-            options.baseFontSize * 2
-          );
+          ctx.rect(cursorX - 2, options.y - scaledPx * 0.9, segW + 4, scaledPx * 1.8);
           ctx.clip();
+          drawStaggeredCharReveal(
+            ctx,
+            measureCache,
+            palette,
+            drawFont,
+            seg.text,
+            cursorX,
+            options.y,
+            segW,
+            segTrack,
+            scaledPx,
+            p,
+            fillCol,
+            reducedMotion,
+            ({ ch, gx, gi, charP, charEase }) => {
+              const unlocked = charP >= 0.78;
+              const drawCh = unlocked ? ch : (decGraphemes[gi] ?? ch);
+              const charCol = unlocked ? fillCol : palette.accent;
+              ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.35, charP);
+              drawSeparatedKineticText(
+                ctx,
+                measureCache,
+                palette,
+                drawFont,
+                drawCh,
+                gx,
+                options.y + (1 - charEase) * 14,
+                0,
+                scaledPx,
+                charCol
+              );
+            }
+          );
+          ctx.restore();
+        } else {
           drawSeparatedKineticText(
             ctx,
             measureCache,
@@ -1018,15 +1270,581 @@ export function drawWordUnitKineticLine(
             scaledPx,
             fillCol
           );
+        }
+        if (p > 0.04 && p < 0.96 && !reducedMotion && Math.floor(t60 * 6) % 2 === 0) {
+          ctx.fillStyle = palette.accent;
+          ctx.fillRect(
+            cursorX + segW + 2,
+            options.y - scaledPx * 0.42,
+            Math.max(4, scaledPx * 0.22),
+            scaledPx * 0.84
+          );
+        }
+      }
+      // RL-02 (1): Engine 3 — Orbital Tracking Expand (+0.28em -> segTrack) + optical settle + crosshair glint
+      else if (style.id === 1) {
+        const fillCol = seg.isHero ? palette.accent : palette.ink;
+        if (!isSettled) {
+          const extraShift = (1 - eased) * scaledPx * 0.28;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(cursorX - 6, options.y - scaledPx * 0.82, segW + 12, scaledPx * 1.64);
+          ctx.clip();
+          drawStaggeredCharReveal(
+            ctx,
+            measureCache,
+            palette,
+            drawFont,
+            seg.text,
+            cursorX,
+            options.y,
+            segW,
+            segTrack,
+            scaledPx,
+            p,
+            fillCol,
+            reducedMotion,
+            ({ ch, gx, gi, total, charP, charEase }) => {
+              const orbitalDx = total > 1 ? (gi - (total - 1) * 0.5) * extraShift * 0.45 : 0;
+              ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.55, charP);
+              drawSeparatedKineticText(
+                ctx,
+                measureCache,
+                palette,
+                drawFont,
+                ch,
+                gx + orbitalDx,
+                options.y + (1 - charEase) * scaledPx * 0.32,
+                0,
+                scaledPx,
+                fillCol
+              );
+            }
+          );
           ctx.restore();
         } else {
+          drawSeparatedKineticText(
+            ctx,
+            measureCache,
+            palette,
+            drawFont,
+            seg.text,
+            cursorX,
+            options.y,
+            segTrack,
+            scaledPx,
+            fillCol
+          );
+        }
+        if ((seg.isHero || (p > 0.22 && p < 0.92)) && !reducedMotion) {
+          const glintAlpha = (seg.isHero ? 0.72 + beatFlare * 0.28 : (1 - p) * 0.9) * departAlpha;
+          drawRegistrationCross(
+            ctx,
+            cursorX + segW * (seg.isHero ? 1.0 : eased),
+            options.y - (seg.isHero ? scaledPx * 0.45 : 0),
+            9 + (seg.isHero ? beatFlare * 3 : 0),
+            2.5,
+            hexToRgba(palette.accent, glintAlpha),
+            1.2
+          );
+        }
+      }
+      // EF-04 (3): Brutalist electric-volt (#FFE600) staggered drop-stamp + hard snap lock
+      else if (style.id === 3) {
+        const hardSnap = smoothstep(0, 0.52, p);
+        const slapX = reducedMotion ? 0 : (1 - hardSnap) * 16;
+        const slapY = reducedMotion ? 0 : (1 - hardSnap) * -8;
+        const slotPad = layout.segments.length > 1 ? 6 : 24;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cursorX - slotPad, options.y - scaledPx, segW + slotPad * 2, scaledPx * 2);
+        ctx.clip();
+        if (seg.isHero) {
+          const boxH = scaledPx * 1.1;
+          ctx.fillStyle = "#FFE600";
+          ctx.fillRect(
+            cursorX - 4 + slapX * 0.35,
+            options.y - boxH * 0.5 + slapY * 0.35,
+            segW + 8,
+            boxH
+          );
+        }
+        if (!isSettled) {
+          const fillCol = seg.isHero ? "#15171A" : palette.ink;
+          drawStaggeredCharReveal(
+            ctx,
+            measureCache,
+            palette,
+            drawFont,
+            seg.text,
+            cursorX,
+            options.y,
+            segW,
+            segTrack,
+            scaledPx,
+            p,
+            fillCol,
+            reducedMotion,
+            ({ ch, gx, charP, charEase }) => {
+              const cSlapX = (1 - charEase) * 10;
+              const cSlapY = (1 - charEase) * -14;
+              ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.35, charP);
+              if (!seg.isHero && charP < 0.78) {
+                ctx.fillStyle = hexToRgba("#FFE600", 0.58 * (1 - charEase));
+                drawTrackedText(
+                  ctx,
+                  measureCache,
+                  drawFont,
+                  ch,
+                  gx + cSlapX + 3,
+                  options.y + cSlapY + 3,
+                  0,
+                  scaledPx,
+                  "left"
+                );
+              }
+              if (seg.isHero) {
+                ctx.fillStyle = "#15171A";
+                drawTrackedText(
+                  ctx,
+                  measureCache,
+                  drawFont,
+                  ch,
+                  gx + cSlapX,
+                  options.y + cSlapY,
+                  0,
+                  scaledPx,
+                  "left"
+                );
+              } else {
+                drawSeparatedKineticText(
+                  ctx,
+                  measureCache,
+                  palette,
+                  drawFont,
+                  ch,
+                  gx + cSlapX,
+                  options.y + cSlapY,
+                  0,
+                  scaledPx,
+                  palette.ink
+                );
+              }
+            }
+          );
+        } else if (seg.isHero) {
+          ctx.fillStyle = "#15171A";
+          drawTrackedText(
+            ctx,
+            measureCache,
+            drawFont,
+            seg.text,
+            cursorX,
+            options.y,
+            segTrack,
+            scaledPx,
+            "left"
+          );
+        } else {
+          drawSeparatedKineticText(
+            ctx,
+            measureCache,
+            palette,
+            drawFont,
+            seg.text,
+            cursorX,
+            options.y,
+            segTrack,
+            scaledPx,
+            palette.ink
+          );
+        }
+        ctx.restore();
+      }
+      // SRC-04 (4): Engine 5 — Split-Shear Cinema Cut (±5px -> 0px slice lock) + crimson razor cut
+      else if (style.id === 4) {
+        const fillCol = seg.isHero ? palette.accent : palette.ink;
+        const slotPad = layout.segments.length > 1 ? 6 : 24;
+        const shearPx = reducedMotion ? 0 : (1 - eased) * 5;
+        const halfH = scaledPx * 0.78;
+
+        if (!isSettled) {
+          // Upper slice (+5px -> 0px)
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(cursorX - slotPad, options.y - halfH, segW + slotPad * 2, halfH);
+          ctx.clip();
+          drawStaggeredCharReveal(
+            ctx,
+            measureCache,
+            palette,
+            drawFont,
+            seg.text,
+            cursorX + shearPx,
+            options.y,
+            segW,
+            segTrack,
+            scaledPx,
+            p,
+            fillCol,
+            reducedMotion,
+            ({ ch, gx, charP }) => {
+              ctx.globalAlpha = baseGlobalAlpha * smoothstep(0.08, 0.62, charP);
+              drawSeparatedKineticText(
+                ctx,
+                measureCache,
+                palette,
+                drawFont,
+                ch,
+                gx,
+                options.y,
+                0,
+                scaledPx,
+                fillCol
+              );
+            }
+          );
+          ctx.restore();
+
+          // Lower slice (-5px -> 0px)
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(cursorX - slotPad, options.y, segW + slotPad * 2, halfH);
+          ctx.clip();
+          drawStaggeredCharReveal(
+            ctx,
+            measureCache,
+            palette,
+            drawFont,
+            seg.text,
+            cursorX - shearPx,
+            options.y,
+            segW,
+            segTrack,
+            scaledPx,
+            p,
+            fillCol,
+            reducedMotion,
+            ({ ch, gx, charP }) => {
+              ctx.globalAlpha = baseGlobalAlpha * smoothstep(0.08, 0.62, charP);
+              drawSeparatedKineticText(
+                ctx,
+                measureCache,
+                palette,
+                drawFont,
+                ch,
+                gx,
+                options.y,
+                0,
+                scaledPx,
+                fillCol
+              );
+            }
+          );
+          ctx.restore();
+        } else {
+          drawSeparatedKineticText(
+            ctx,
+            measureCache,
+            palette,
+            drawFont,
+            seg.text,
+            cursorX,
+            options.y,
+            segTrack,
+            scaledPx,
+            fillCol
+          );
+        }
+
+        if (p < 0.88 && !reducedMotion) {
+          ctx.strokeStyle = hexToRgba(palette.accent, 0.82 * (1 - p * 0.85));
+          ctx.lineWidth = ARK_LINE_WIDTHS.rule;
+          ctx.beginPath();
+          ctx.moveTo(cursorX - 6, options.y);
+          ctx.lineTo(cursorX + segW + 6, options.y);
+          ctx.stroke();
+        }
+        if (!firstVisibleDrawn && seg.text.trim().length > 0) {
+          firstVisibleDrawn = true;
+          ctx.fillStyle = palette.accent;
+          ctx.fillRect(cursorX - 8, options.y - scaledPx * 0.45, 2.5, scaledPx * 0.9);
+        }
+      }
+      // YAN-05 (5): Engine 4 — Brush-Stroke Vertical Wipe + vermilion brush arc & seal pulse (strictly 1 fillRect!)
+      else if (style.id === 5) {
+        const bloomAlpha = smoothstep(0, 0.68, p);
+        ctx.globalAlpha = baseGlobalAlpha * bloomAlpha;
+
+        if (seg.isHero && p > 0.35) {
+          const boxH = scaledPx * 1.12;
+          ctx.fillStyle = palette.accent;
+          ctx.fillRect(cursorX - 4, options.y - boxH * 0.5, segW + 8, boxH);
+          // Subtle breathing outer cinnabar seal stroke pulse (stroke only, ZERO extra fillRect!)
+          if (!reducedMotion) {
+            const sealBreath = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(t60 * 2.4 + i));
+            ctx.strokeStyle = hexToRgba(palette.accent, sealBreath * departAlpha);
+            ctx.lineWidth = 1.1;
+            ctx.strokeRect(cursorX - 6.5, options.y - boxH * 0.5 - 2.5, segW + 13, boxH + 5);
+          }
+        }
+
+        const fillCol = seg.isHero ? "#FAF9F6" : palette.ink;
+        if (!isSettled) {
+          // Top-to-bottom calligraphy brush-stroke vertical clip wipe
+          const wipeH = scaledPx * 1.68 * eased;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(cursorX - 8, options.y - scaledPx * 0.84, segW + 16, wipeH);
+          ctx.clip();
+          drawStaggeredCharReveal(
+            ctx,
+            measureCache,
+            palette,
+            drawFont,
+            seg.text,
+            cursorX,
+            options.y,
+            segW,
+            segTrack,
+            scaledPx,
+            p,
+            fillCol,
+            reducedMotion,
+            ({ ch, gx, slotW, charP, charEase }) => {
+              const cScale = lerp(1.14, 1.0, charEase);
+              const cCx = gx + slotW * 0.5;
+              if (cScale > 1.01) {
+                ctx.save();
+                ctx.translate(cCx, options.y);
+                ctx.scale(cScale, cScale);
+                ctx.translate(-cCx, -options.y);
+                ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.6, charP) * 0.24;
+                ctx.fillStyle = fillCol;
+                drawTrackedText(
+                  ctx,
+                  measureCache,
+                  drawFont,
+                  ch,
+                  gx,
+                  options.y,
+                  0,
+                  scaledPx,
+                  "left"
+                );
+                ctx.restore();
+              }
+              ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.65, charP);
+              drawSeparatedKineticText(
+                ctx,
+                measureCache,
+                palette,
+                drawFont,
+                ch,
+                gx,
+                options.y,
+                0,
+                scaledPx,
+                fillCol
+              );
+            }
+          );
+          ctx.restore();
+
+          // Vermilion brush arc sweeping beneath ink stroke
+          ctx.strokeStyle = hexToRgba(palette.accent, 0.68 * (1 - p * 0.45));
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(cursorX, options.y + scaledPx * 0.58);
+          ctx.quadraticCurveTo(
+            cursorX + segW * 0.5 * eased,
+            options.y + scaledPx * 0.68,
+            cursorX + segW * eased,
+            options.y + scaledPx * 0.54
+          );
+          ctx.stroke();
+        } else {
+          drawSeparatedKineticText(
+            ctx,
+            measureCache,
+            palette,
+            drawFont,
+            seg.text,
+            cursorX,
+            options.y,
+            segTrack,
+            scaledPx,
+            fillCol
+          );
+        }
+      }
+      // LTR-06 (6): Center-outward radiant gold + hollow-stroke-to-solid flash + cobalt rubric rule
+      else if (style.id === 6) {
+        const segCx = cursorX + segW * 0.5;
+        const fillCol = seg.isHero ? palette.accent : palette.ink;
+        if (!isSettled) {
+          const graphemes = segmentLyricFilmGraphemes(seg.text);
+          const trackPx = Math.abs(segTrack) > 0.015 ? segTrack * scaledPx : 0;
+          const gWidths = graphemes.map((g) => measureCached(ctx, measureCache, drawFont, g));
+          const rawSum =
+            gWidths.reduce((s, w) => s + w, 0) + Math.max(0, graphemes.length - 1) * trackPx;
+          const slotScale = rawSum > 0 ? segW / rawSum : 1;
+          const midIdx = (graphemes.length - 1) * 0.5;
+          let gx = cursorX;
+          for (let gi = 0; gi < graphemes.length; gi += 1) {
+            const ch = graphemes[gi] ?? "";
+            const slotW = (gWidths[gi] ?? scaledPx * 0.55) * slotScale;
+            const radialNorm =
+              graphemes.length > 1 ? Math.abs(gi - midIdx) / Math.max(1, midIdx) : 0;
+            const charDelay = radialNorm * 0.42;
+            const charP = clamp((p - charDelay) / 0.58, 0, 1);
+            const charEase = 1 - Math.pow(2, -10 * charP);
+            if (ch && charP > 0.01) {
+              if (charP < 0.72 || seg.isHero) {
+                ctx.save();
+                ctx.font = drawFont;
+                ctx.textAlign = "left";
+                ctx.strokeStyle = hexToRgba(
+                  palette.accent,
+                  seg.isHero ? 0.62 : 0.85 * (1 - charP * 0.5)
+                );
+                ctx.lineWidth = seg.isHero ? 2.4 : 1.2;
+                ctx.strokeText(ch, gx, options.y + (1 - charEase) * -8);
+                ctx.restore();
+              }
+              if (charP > 0.22) {
+                ctx.globalAlpha = baseGlobalAlpha * smoothstep(0.22, 0.78, charP);
+                drawSeparatedKineticText(
+                  ctx,
+                  measureCache,
+                  palette,
+                  drawFont,
+                  ch,
+                  gx,
+                  options.y + (1 - charEase) * -8,
+                  0,
+                  scaledPx,
+                  fillCol
+                );
+              }
+            }
+            gx += slotW + trackPx * slotScale;
+          }
+        } else {
+          if (seg.isHero) {
+            ctx.font = drawFont;
+            ctx.textAlign = "left";
+            ctx.strokeStyle = hexToRgba(palette.accent, 0.34);
+            ctx.lineWidth = 4.2;
+            ctx.strokeText(seg.text, cursorX, options.y);
+            ctx.strokeStyle = palette.accent;
+            ctx.lineWidth = 1.4;
+            ctx.strokeText(seg.text, cursorX, options.y);
+          }
+          drawSeparatedKineticText(
+            ctx,
+            measureCache,
+            palette,
+            drawFont,
+            seg.text,
+            cursorX,
+            options.y,
+            segTrack,
+            scaledPx,
+            fillCol
+          );
+        }
+
+        if (seg.isHero) {
+          const ruleHalf = segW * 0.5 * eased;
+          const dwellGlow =
+            isSettled && !reducedMotion
+              ? 0.72 + 0.28 * (0.5 + 0.5 * Math.sin(t60 * 2.3 + i)) + beatFlare * 0.25
+              : 1;
+          ctx.strokeStyle = hexToRgba(palette.accent2, clamp(dwellGlow, 0.6, 1));
+          ctx.lineWidth = ARK_LINE_WIDTHS.rule * (1.4 + (isSettled ? beatFlare * 0.5 : 0));
+          ctx.beginPath();
+          ctx.moveTo(segCx - ruleHalf, options.y + scaledPx * 0.62);
+          ctx.lineTo(segCx + ruleHalf, options.y + scaledPx * 0.62);
+          ctx.stroke();
+        }
+      }
+      // KJR-08 (8): Staggered frost-facet rise reveal + alpine cyan hero seal frame (light-safe)
+      else if (style.id === 8) {
+        const fillCol = seg.isHero ? palette.accent : palette.ink;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cursorX - 6, options.y - scaledPx * 0.85, segW + 12, scaledPx * 1.7);
+        ctx.clip();
+        if (!isSettled) {
+          drawStaggeredCharReveal(
+            ctx,
+            measureCache,
+            palette,
+            drawFont,
+            seg.text,
+            cursorX,
+            options.y,
+            segW,
+            segTrack,
+            scaledPx,
+            p,
+            fillCol,
+            reducedMotion,
+            ({ ch, gx, charP, charEase }) => {
+              ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.5, charP);
+              drawSeparatedKineticText(
+                ctx,
+                measureCache,
+                palette,
+                drawFont,
+                ch,
+                gx,
+                options.y + (1 - charEase) * scaledPx * 0.52,
+                0,
+                scaledPx,
+                fillCol
+              );
+            }
+          );
+        } else {
+          drawSeparatedKineticText(
+            ctx,
+            measureCache,
+            palette,
+            drawFont,
+            seg.text,
+            cursorX,
+            options.y,
+            segTrack,
+            scaledPx,
+            fillCol
+          );
+        }
+        ctx.restore();
+
+        if (seg.isHero && p > 0.4) {
+          const boxH = scaledPx * 1.1;
+          const dwellPulse =
+            isSettled && !reducedMotion
+              ? 0.72 + 0.28 * (0.5 + 0.5 * Math.sin(t60 * 2.2 + i)) + beatFlare * 0.22
+              : 1;
+          ctx.strokeStyle = hexToRgba(palette.accent2, clamp(dwellPulse, 0.6, 1));
+          ctx.lineWidth = 1.4 + (isSettled ? beatFlare * 0.5 : 0);
+          ctx.strokeRect(cursorX - 4, options.y - boxH * 0.5, segW + 8, boxH);
+        }
+      }
+      // VIC-09 (9): Gilded velvet curtain wipe + hollow-stroke-to-solid flash + brass filigree underline
+      else if (style.id === 9) {
+        const fillCol = seg.isHero ? palette.accent : palette.ink;
+        if (!isSettled) {
           ctx.save();
           ctx.beginPath();
           ctx.rect(
-            cursorX,
-            options.y - scaledPx * 0.88,
-            segW * smoothstep(0, 0.92, p),
-            scaledPx * 1.76
+            cursorX - 6,
+            options.y - scaledPx,
+            (segW + 12) * Math.max(0.2, eased),
+            scaledPx * 2
           );
           ctx.clip();
           drawStaggeredCharReveal(
@@ -1044,769 +1862,98 @@ export function drawWordUnitKineticLine(
             fillCol,
             reducedMotion,
             ({ ch, gx, charP, charEase }) => {
-              ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.45, charP);
-              drawSeparatedKineticText(
-                ctx,
-                measureCache,
-                palette,
-                drawFont,
-                ch,
-                gx,
-                options.y + (1 - charEase) * scaledPx * 0.34,
-                0,
-                scaledPx,
-                fillCol
-              );
+              const dy = (1 - charEase) * 8;
+              if (charP < 0.68) {
+                ctx.save();
+                ctx.font = drawFont;
+                ctx.textAlign = "left";
+                ctx.strokeStyle = hexToRgba(palette.accent, 0.85);
+                ctx.lineWidth = 1.25;
+                ctx.strokeText(ch, gx, options.y + dy);
+                ctx.restore();
+              }
+              if (charP > 0.24) {
+                ctx.globalAlpha = baseGlobalAlpha * smoothstep(0.24, 0.75, charP);
+                drawSeparatedKineticText(
+                  ctx,
+                  measureCache,
+                  palette,
+                  drawFont,
+                  ch,
+                  gx,
+                  options.y + dy,
+                  0,
+                  scaledPx,
+                  fillCol
+                );
+              }
             }
           );
           ctx.restore();
+        } else {
+          drawSeparatedKineticText(
+            ctx,
+            measureCache,
+            palette,
+            drawFont,
+            seg.text,
+            cursorX,
+            options.y,
+            segTrack,
+            scaledPx,
+            fillCol
+          );
         }
 
-        // Museum-grade double crimson underline + archival corner ticks + light-safe dwell radiance pulse
-        if (seg.isHero && p > 0.45) {
-          const ruleP = smoothstep(0.45, 0.95, p);
-          const ry = options.y + scaledPx * 0.5;
-          const dwellPulse =
-            (isSettled && !reducedMotion
-              ? 0.65 + 0.35 * (0.5 + 0.5 * Math.sin(t60 * 2.4 + i)) + beatFlare * 0.25
-              : 1) * departAlpha;
-          ctx.save();
-          ctx.strokeStyle = hexToRgba(palette.accent, clamp(dwellPulse, 0.12, 1));
-          ctx.lineWidth = 1.8 + (isSettled ? beatFlare * 0.7 : 0);
+        if (seg.isHero) {
+          const ry = options.y + scaledPx * 0.54;
+          ctx.strokeStyle = palette.accent;
+          ctx.lineWidth = 1.6 + (isSettled ? beatFlare * 0.6 : 0);
           ctx.beginPath();
           ctx.moveTo(cursorX, ry);
-          ctx.lineTo(cursorX + segW * ruleP, ry);
+          ctx.lineTo(cursorX + segW * eased, ry);
           ctx.stroke();
-
-          ctx.strokeStyle = hexToRgba(palette.accent, 0.72 * departAlpha);
-          ctx.lineWidth = 0.7;
+          ctx.fillStyle = palette.accent2;
           ctx.beginPath();
-          ctx.moveTo(cursorX, ry + 4.5);
-          ctx.lineTo(cursorX + segW * ruleP, ry + 4.5);
-          ctx.stroke();
-
-          const tick = 5;
-          const topY = options.y - scaledPx * 0.54;
-          const botY = options.y + scaledPx * 0.58;
-          ctx.lineWidth = 0.9;
+          ctx.arc(cursorX + segW * eased, ry, 2.4 + beatFlare * 1.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      // SAM-10 (10): Engine 4 — Brush-Stroke Vertical Wipe + aurora brush arc & seal pulse
+      else if (style.id === 10) {
+        const waveX = lerp(cursorX - 28, cursorX + segW + 28, eased);
+        const baseColor = seg.isHero ? palette.accent : palette.ink;
+        if (!isSettled) {
+          const wipeH = scaledPx * 1.68 * eased;
+          ctx.save();
           ctx.beginPath();
-          ctx.moveTo(cursorX - 4, topY + tick);
-          ctx.lineTo(cursorX - 4, topY);
-          ctx.lineTo(cursorX - 4 + tick, topY);
-          ctx.moveTo(cursorX + segW + 4 - tick, botY);
-          ctx.lineTo(cursorX + segW + 4, botY);
-          ctx.lineTo(cursorX + segW + 4, botY - tick);
-          ctx.stroke();
-          ctx.restore();
-
-          if (p > 0.5) {
-            drawHeroWordArchitecturalFrame(
-              ctx,
-              style,
-              palette,
-              cursorX,
-              options.y,
-              segW,
-              scaledPx,
-              p,
-              departAlpha,
-              beatFlare,
-              t60,
-              reducedMotion
-            );
-          }
-        }
-      }
-      continue;
-    }
-
-    if (p <= 0.01) {
-      continue;
-    }
-
-    const eased = 1 - Math.pow(2, -10 * p);
-    ctx.save();
-    ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.45, p);
-
-    // Center-pivoted hero elastic spring pop (1.18 -> 1.0) & velocity skew snap (-6° -> 0°)
-    // on kinetic styles (0, 3, 4, 11), strictly clipped to segment bounds to guarantee zero overlap.
-    const kineticHeroMotion =
-      !reducedMotion &&
-      seg.isHero &&
-      p > 0.02 &&
-      p < 0.96 &&
-      (style.id === 0 || style.id === 3 || style.id === 4 || style.id === 11);
-    if (kineticHeroMotion) {
-      const springScale = clamp(
-        1 + 0.18 * Math.exp(-5.5 * p) * Math.cos(p * Math.PI * 2.5),
-        0.97,
-        1.18
-      );
-      const skewRad = -0.1047 * (1 - smoothstep(0, 0.72, p));
-      const segCx = cursorX + segW * 0.5;
-      ctx.beginPath();
-      ctx.rect(cursorX - 6, options.y - scaledPx * 0.96, segW + 12, scaledPx * 1.92);
-      ctx.clip();
-      ctx.translate(segCx, options.y);
-      if (typeof ctx.transform === "function") {
-        ctx.transform(springScale, 0, Math.tan(skewRad), springScale, 0, 0);
-      } else {
-        ctx.scale(springScale, springScale);
-      }
-      ctx.translate(-segCx, -options.y);
-    }
-
-    // PRTS-01 (0): Staggered per-character 12fps cipher decode lock + blinking terminal cursor
-    if (style.id === 0) {
-      const fillCol = seg.isHero ? palette.accent : palette.ink;
-      if (!isSettled) {
-        const origGraphemes = segmentLyricFilmGraphemes(seg.text);
-        const decodedStr = decodeArkStreamText(origGraphemes, p, node.seed + i * 17, stepIdx);
-        const decGraphemes = segmentLyricFilmGraphemes(decodedStr || seg.text);
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(cursorX - 2, options.y - scaledPx * 0.9, segW + 4, scaledPx * 1.8);
-        ctx.clip();
-        drawStaggeredCharReveal(
-          ctx,
-          measureCache,
-          palette,
-          drawFont,
-          seg.text,
-          cursorX,
-          options.y,
-          segW,
-          segTrack,
-          scaledPx,
-          p,
-          fillCol,
-          reducedMotion,
-          ({ ch, gx, gi, charP, charEase }) => {
-            const unlocked = charP >= 0.78;
-            const drawCh = unlocked ? ch : (decGraphemes[gi] ?? ch);
-            const charCol = unlocked ? fillCol : palette.accent;
-            ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.35, charP);
-            drawSeparatedKineticText(
-              ctx,
-              measureCache,
-              palette,
-              drawFont,
-              drawCh,
-              gx,
-              options.y + (1 - charEase) * 14,
-              0,
-              scaledPx,
-              charCol
-            );
-          }
-        );
-        ctx.restore();
-      } else {
-        drawSeparatedKineticText(
-          ctx,
-          measureCache,
-          palette,
-          drawFont,
-          seg.text,
-          cursorX,
-          options.y,
-          segTrack,
-          scaledPx,
-          fillCol
-        );
-      }
-      if (p > 0.04 && p < 0.96 && !reducedMotion && Math.floor(t60 * 6) % 2 === 0) {
-        ctx.fillStyle = palette.accent;
-        ctx.fillRect(
-          cursorX + segW + 2,
-          options.y - scaledPx * 0.42,
-          Math.max(4, scaledPx * 0.22),
-          scaledPx * 0.84
-        );
-      }
-    }
-    // RL-02 (1): Engine 3 — Orbital Tracking Expand (+0.28em -> segTrack) + optical settle + crosshair glint
-    else if (style.id === 1) {
-      const fillCol = seg.isHero ? palette.accent : palette.ink;
-      if (!isSettled) {
-        const extraShift = (1 - eased) * scaledPx * 0.28;
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(cursorX - 6, options.y - scaledPx * 0.82, segW + 12, scaledPx * 1.64);
-        ctx.clip();
-        drawStaggeredCharReveal(
-          ctx,
-          measureCache,
-          palette,
-          drawFont,
-          seg.text,
-          cursorX,
-          options.y,
-          segW,
-          segTrack,
-          scaledPx,
-          p,
-          fillCol,
-          reducedMotion,
-          ({ ch, gx, gi, total, charP, charEase }) => {
-            const orbitalDx = total > 1 ? (gi - (total - 1) * 0.5) * extraShift * 0.45 : 0;
-            ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.55, charP);
-            drawSeparatedKineticText(
-              ctx,
-              measureCache,
-              palette,
-              drawFont,
-              ch,
-              gx + orbitalDx,
-              options.y + (1 - charEase) * scaledPx * 0.32,
-              0,
-              scaledPx,
-              fillCol
-            );
-          }
-        );
-        ctx.restore();
-      } else {
-        drawSeparatedKineticText(
-          ctx,
-          measureCache,
-          palette,
-          drawFont,
-          seg.text,
-          cursorX,
-          options.y,
-          segTrack,
-          scaledPx,
-          fillCol
-        );
-      }
-      if ((seg.isHero || (p > 0.22 && p < 0.92)) && !reducedMotion) {
-        const glintAlpha = (seg.isHero ? 0.72 + beatFlare * 0.28 : (1 - p) * 0.9) * departAlpha;
-        drawRegistrationCross(
-          ctx,
-          cursorX + segW * (seg.isHero ? 1.0 : eased),
-          options.y - (seg.isHero ? scaledPx * 0.45 : 0),
-          9 + (seg.isHero ? beatFlare * 3 : 0),
-          2.5,
-          hexToRgba(palette.accent, glintAlpha),
-          1.2
-        );
-      }
-    }
-    // EF-04 (3): Brutalist electric-volt (#FFE600) staggered drop-stamp + hard snap lock
-    else if (style.id === 3) {
-      const hardSnap = smoothstep(0, 0.52, p);
-      const slapX = reducedMotion ? 0 : (1 - hardSnap) * 16;
-      const slapY = reducedMotion ? 0 : (1 - hardSnap) * -8;
-      const slotPad = layout.segments.length > 1 ? 6 : 24;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(cursorX - slotPad, options.y - scaledPx, segW + slotPad * 2, scaledPx * 2);
-      ctx.clip();
-      if (seg.isHero) {
-        const boxH = scaledPx * 1.1;
-        ctx.fillStyle = "#FFE600";
-        ctx.fillRect(
-          cursorX - 4 + slapX * 0.35,
-          options.y - boxH * 0.5 + slapY * 0.35,
-          segW + 8,
-          boxH
-        );
-      }
-      if (!isSettled) {
-        const fillCol = seg.isHero ? "#15171A" : palette.ink;
-        drawStaggeredCharReveal(
-          ctx,
-          measureCache,
-          palette,
-          drawFont,
-          seg.text,
-          cursorX,
-          options.y,
-          segW,
-          segTrack,
-          scaledPx,
-          p,
-          fillCol,
-          reducedMotion,
-          ({ ch, gx, charP, charEase }) => {
-            const cSlapX = (1 - charEase) * 10;
-            const cSlapY = (1 - charEase) * -14;
-            ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.35, charP);
-            if (!seg.isHero && charP < 0.78) {
-              ctx.fillStyle = hexToRgba("#FFE600", 0.58 * (1 - charEase));
-              drawTrackedText(
-                ctx,
-                measureCache,
-                drawFont,
-                ch,
-                gx + cSlapX + 3,
-                options.y + cSlapY + 3,
-                0,
-                scaledPx,
-                "left"
-              );
-            }
-            if (seg.isHero) {
-              ctx.fillStyle = "#15171A";
-              drawTrackedText(
-                ctx,
-                measureCache,
-                drawFont,
-                ch,
-                gx + cSlapX,
-                options.y + cSlapY,
-                0,
-                scaledPx,
-                "left"
-              );
-            } else {
-              drawSeparatedKineticText(
-                ctx,
-                measureCache,
-                palette,
-                drawFont,
-                ch,
-                gx + cSlapX,
-                options.y + cSlapY,
-                0,
-                scaledPx,
-                palette.ink
-              );
-            }
-          }
-        );
-      } else if (seg.isHero) {
-        ctx.fillStyle = "#15171A";
-        drawTrackedText(
-          ctx,
-          measureCache,
-          drawFont,
-          seg.text,
-          cursorX,
-          options.y,
-          segTrack,
-          scaledPx,
-          "left"
-        );
-      } else {
-        drawSeparatedKineticText(
-          ctx,
-          measureCache,
-          palette,
-          drawFont,
-          seg.text,
-          cursorX,
-          options.y,
-          segTrack,
-          scaledPx,
-          palette.ink
-        );
-      }
-      ctx.restore();
-    }
-    // SRC-04 (4): Engine 5 — Split-Shear Cinema Cut (±5px -> 0px slice lock) + crimson razor cut
-    else if (style.id === 4) {
-      const fillCol = seg.isHero ? palette.accent : palette.ink;
-      const slotPad = layout.segments.length > 1 ? 6 : 24;
-      const shearPx = reducedMotion ? 0 : (1 - eased) * 5;
-      const halfH = scaledPx * 0.78;
-
-      if (!isSettled) {
-        // Upper slice (+5px -> 0px)
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(cursorX - slotPad, options.y - halfH, segW + slotPad * 2, halfH);
-        ctx.clip();
-        drawStaggeredCharReveal(
-          ctx,
-          measureCache,
-          palette,
-          drawFont,
-          seg.text,
-          cursorX + shearPx,
-          options.y,
-          segW,
-          segTrack,
-          scaledPx,
-          p,
-          fillCol,
-          reducedMotion,
-          ({ ch, gx, charP }) => {
-            ctx.globalAlpha = baseGlobalAlpha * smoothstep(0.08, 0.62, charP);
-            drawSeparatedKineticText(
-              ctx,
-              measureCache,
-              palette,
-              drawFont,
-              ch,
-              gx,
-              options.y,
-              0,
-              scaledPx,
-              fillCol
-            );
-          }
-        );
-        ctx.restore();
-
-        // Lower slice (-5px -> 0px)
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(cursorX - slotPad, options.y, segW + slotPad * 2, halfH);
-        ctx.clip();
-        drawStaggeredCharReveal(
-          ctx,
-          measureCache,
-          palette,
-          drawFont,
-          seg.text,
-          cursorX - shearPx,
-          options.y,
-          segW,
-          segTrack,
-          scaledPx,
-          p,
-          fillCol,
-          reducedMotion,
-          ({ ch, gx, charP }) => {
-            ctx.globalAlpha = baseGlobalAlpha * smoothstep(0.08, 0.62, charP);
-            drawSeparatedKineticText(
-              ctx,
-              measureCache,
-              palette,
-              drawFont,
-              ch,
-              gx,
-              options.y,
-              0,
-              scaledPx,
-              fillCol
-            );
-          }
-        );
-        ctx.restore();
-      } else {
-        drawSeparatedKineticText(
-          ctx,
-          measureCache,
-          palette,
-          drawFont,
-          seg.text,
-          cursorX,
-          options.y,
-          segTrack,
-          scaledPx,
-          fillCol
-        );
-      }
-
-      if (p < 0.88 && !reducedMotion) {
-        ctx.strokeStyle = hexToRgba(palette.accent, 0.82 * (1 - p * 0.85));
-        ctx.lineWidth = ARK_LINE_WIDTHS.rule;
-        ctx.beginPath();
-        ctx.moveTo(cursorX - 6, options.y);
-        ctx.lineTo(cursorX + segW + 6, options.y);
-        ctx.stroke();
-      }
-      if (!firstVisibleDrawn && seg.text.trim().length > 0) {
-        firstVisibleDrawn = true;
-        ctx.fillStyle = palette.accent;
-        ctx.fillRect(cursorX - 8, options.y - scaledPx * 0.45, 2.5, scaledPx * 0.9);
-      }
-    }
-    // YAN-05 (5): Engine 4 — Brush-Stroke Vertical Wipe + vermilion brush arc & seal pulse (strictly 1 fillRect!)
-    else if (style.id === 5) {
-      const bloomAlpha = smoothstep(0, 0.68, p);
-      ctx.globalAlpha = baseGlobalAlpha * bloomAlpha;
-
-      if (seg.isHero && p > 0.35) {
-        const boxH = scaledPx * 1.12;
-        ctx.fillStyle = palette.accent;
-        ctx.fillRect(cursorX - 4, options.y - boxH * 0.5, segW + 8, boxH);
-        // Subtle breathing outer cinnabar seal stroke pulse (stroke only, ZERO extra fillRect!)
-        if (!reducedMotion) {
-          const sealBreath = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(t60 * 2.4 + i));
-          ctx.strokeStyle = hexToRgba(palette.accent, sealBreath * departAlpha);
-          ctx.lineWidth = 1.1;
-          ctx.strokeRect(cursorX - 6.5, options.y - boxH * 0.5 - 2.5, segW + 13, boxH + 5);
-        }
-      }
-
-      const fillCol = seg.isHero ? "#FAF9F6" : palette.ink;
-      if (!isSettled) {
-        // Top-to-bottom calligraphy brush-stroke vertical clip wipe
-        const wipeH = scaledPx * 1.68 * eased;
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(cursorX - 8, options.y - scaledPx * 0.84, segW + 16, wipeH);
-        ctx.clip();
-        drawStaggeredCharReveal(
-          ctx,
-          measureCache,
-          palette,
-          drawFont,
-          seg.text,
-          cursorX,
-          options.y,
-          segW,
-          segTrack,
-          scaledPx,
-          p,
-          fillCol,
-          reducedMotion,
-          ({ ch, gx, slotW, charP, charEase }) => {
-            const cScale = lerp(1.14, 1.0, charEase);
-            const cCx = gx + slotW * 0.5;
-            if (cScale > 1.01) {
-              ctx.save();
-              ctx.translate(cCx, options.y);
-              ctx.scale(cScale, cScale);
-              ctx.translate(-cCx, -options.y);
-              ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.6, charP) * 0.24;
-              ctx.fillStyle = fillCol;
-              drawTrackedText(ctx, measureCache, drawFont, ch, gx, options.y, 0, scaledPx, "left");
-              ctx.restore();
-            }
-            ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.65, charP);
-            drawSeparatedKineticText(
-              ctx,
-              measureCache,
-              palette,
-              drawFont,
-              ch,
-              gx,
-              options.y,
-              0,
-              scaledPx,
-              fillCol
-            );
-          }
-        );
-        ctx.restore();
-
-        // Vermilion brush arc sweeping beneath ink stroke
-        ctx.strokeStyle = hexToRgba(palette.accent, 0.68 * (1 - p * 0.45));
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(cursorX, options.y + scaledPx * 0.58);
-        ctx.quadraticCurveTo(
-          cursorX + segW * 0.5 * eased,
-          options.y + scaledPx * 0.68,
-          cursorX + segW * eased,
-          options.y + scaledPx * 0.54
-        );
-        ctx.stroke();
-      } else {
-        drawSeparatedKineticText(
-          ctx,
-          measureCache,
-          palette,
-          drawFont,
-          seg.text,
-          cursorX,
-          options.y,
-          segTrack,
-          scaledPx,
-          fillCol
-        );
-      }
-    }
-    // LTR-06 (6): Center-outward radiant gold + hollow-stroke-to-solid flash + cobalt rubric rule
-    else if (style.id === 6) {
-      const segCx = cursorX + segW * 0.5;
-      const fillCol = seg.isHero ? palette.accent : palette.ink;
-      if (!isSettled) {
-        const graphemes = segmentLyricFilmGraphemes(seg.text);
-        const trackPx = Math.abs(segTrack) > 0.015 ? segTrack * scaledPx : 0;
-        const gWidths = graphemes.map((g) => measureCached(ctx, measureCache, drawFont, g));
-        const rawSum =
-          gWidths.reduce((s, w) => s + w, 0) + Math.max(0, graphemes.length - 1) * trackPx;
-        const slotScale = rawSum > 0 ? segW / rawSum : 1;
-        const midIdx = (graphemes.length - 1) * 0.5;
-        let gx = cursorX;
-        for (let gi = 0; gi < graphemes.length; gi += 1) {
-          const ch = graphemes[gi] ?? "";
-          const slotW = (gWidths[gi] ?? scaledPx * 0.55) * slotScale;
-          const radialNorm = graphemes.length > 1 ? Math.abs(gi - midIdx) / Math.max(1, midIdx) : 0;
-          const charDelay = radialNorm * 0.42;
-          const charP = clamp((p - charDelay) / 0.58, 0, 1);
-          const charEase = 1 - Math.pow(2, -10 * charP);
-          if (ch && charP > 0.01) {
-            if (charP < 0.72 || seg.isHero) {
-              ctx.save();
-              ctx.font = drawFont;
-              ctx.textAlign = "left";
-              ctx.strokeStyle = hexToRgba(
-                palette.accent,
-                seg.isHero ? 0.62 : 0.85 * (1 - charP * 0.5)
-              );
-              ctx.lineWidth = seg.isHero ? 2.4 : 1.2;
-              ctx.strokeText(ch, gx, options.y + (1 - charEase) * -8);
-              ctx.restore();
-            }
-            if (charP > 0.22) {
-              ctx.globalAlpha = baseGlobalAlpha * smoothstep(0.22, 0.78, charP);
-              drawSeparatedKineticText(
-                ctx,
-                measureCache,
-                palette,
-                drawFont,
-                ch,
-                gx,
-                options.y + (1 - charEase) * -8,
-                0,
-                scaledPx,
-                fillCol
-              );
-            }
-          }
-          gx += slotW + trackPx * slotScale;
-        }
-      } else {
-        if (seg.isHero) {
-          ctx.font = drawFont;
-          ctx.textAlign = "left";
-          ctx.strokeStyle = hexToRgba(palette.accent, 0.34);
-          ctx.lineWidth = 4.2;
-          ctx.strokeText(seg.text, cursorX, options.y);
-          ctx.strokeStyle = palette.accent;
-          ctx.lineWidth = 1.4;
-          ctx.strokeText(seg.text, cursorX, options.y);
-        }
-        drawSeparatedKineticText(
-          ctx,
-          measureCache,
-          palette,
-          drawFont,
-          seg.text,
-          cursorX,
-          options.y,
-          segTrack,
-          scaledPx,
-          fillCol
-        );
-      }
-
-      if (seg.isHero) {
-        const ruleHalf = segW * 0.5 * eased;
-        const dwellGlow =
-          isSettled && !reducedMotion
-            ? 0.72 + 0.28 * (0.5 + 0.5 * Math.sin(t60 * 2.3 + i)) + beatFlare * 0.25
-            : 1;
-        ctx.strokeStyle = hexToRgba(palette.accent2, clamp(dwellGlow, 0.6, 1));
-        ctx.lineWidth = ARK_LINE_WIDTHS.rule * (1.4 + (isSettled ? beatFlare * 0.5 : 0));
-        ctx.beginPath();
-        ctx.moveTo(segCx - ruleHalf, options.y + scaledPx * 0.62);
-        ctx.lineTo(segCx + ruleHalf, options.y + scaledPx * 0.62);
-        ctx.stroke();
-      }
-    }
-    // KJR-08 (8): Staggered frost-facet rise reveal + alpine cyan hero seal frame (light-safe)
-    else if (style.id === 8) {
-      const fillCol = seg.isHero ? palette.accent : palette.ink;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(cursorX - 6, options.y - scaledPx * 0.85, segW + 12, scaledPx * 1.7);
-      ctx.clip();
-      if (!isSettled) {
-        drawStaggeredCharReveal(
-          ctx,
-          measureCache,
-          palette,
-          drawFont,
-          seg.text,
-          cursorX,
-          options.y,
-          segW,
-          segTrack,
-          scaledPx,
-          p,
-          fillCol,
-          reducedMotion,
-          ({ ch, gx, charP, charEase }) => {
-            ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.5, charP);
-            drawSeparatedKineticText(
-              ctx,
-              measureCache,
-              palette,
-              drawFont,
-              ch,
-              gx,
-              options.y + (1 - charEase) * scaledPx * 0.52,
-              0,
-              scaledPx,
-              fillCol
-            );
-          }
-        );
-      } else {
-        drawSeparatedKineticText(
-          ctx,
-          measureCache,
-          palette,
-          drawFont,
-          seg.text,
-          cursorX,
-          options.y,
-          segTrack,
-          scaledPx,
-          fillCol
-        );
-      }
-      ctx.restore();
-
-      if (seg.isHero && p > 0.4) {
-        const boxH = scaledPx * 1.1;
-        const dwellPulse =
-          isSettled && !reducedMotion
-            ? 0.72 + 0.28 * (0.5 + 0.5 * Math.sin(t60 * 2.2 + i)) + beatFlare * 0.22
-            : 1;
-        ctx.strokeStyle = hexToRgba(palette.accent2, clamp(dwellPulse, 0.6, 1));
-        ctx.lineWidth = 1.4 + (isSettled ? beatFlare * 0.5 : 0);
-        ctx.strokeRect(cursorX - 4, options.y - boxH * 0.5, segW + 8, boxH);
-      }
-    }
-    // VIC-09 (9): Gilded velvet curtain wipe + hollow-stroke-to-solid flash + brass filigree underline
-    else if (style.id === 9) {
-      const fillCol = seg.isHero ? palette.accent : palette.ink;
-      if (!isSettled) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(
-          cursorX - 6,
-          options.y - scaledPx,
-          (segW + 12) * Math.max(0.2, eased),
-          scaledPx * 2
-        );
-        ctx.clip();
-        drawStaggeredCharReveal(
-          ctx,
-          measureCache,
-          palette,
-          drawFont,
-          seg.text,
-          cursorX,
-          options.y,
-          segW,
-          segTrack,
-          scaledPx,
-          p,
-          fillCol,
-          reducedMotion,
-          ({ ch, gx, charP, charEase }) => {
-            const dy = (1 - charEase) * 8;
-            if (charP < 0.68) {
-              ctx.save();
-              ctx.font = drawFont;
-              ctx.textAlign = "left";
-              ctx.strokeStyle = hexToRgba(palette.accent, 0.85);
-              ctx.lineWidth = 1.25;
-              ctx.strokeText(ch, gx, options.y + dy);
-              ctx.restore();
-            }
-            if (charP > 0.24) {
-              ctx.globalAlpha = baseGlobalAlpha * smoothstep(0.24, 0.75, charP);
+          ctx.rect(cursorX - 6, options.y - scaledPx * 0.84, segW + 12, wipeH);
+          ctx.clip();
+          drawStaggeredCharReveal(
+            ctx,
+            measureCache,
+            palette,
+            drawFont,
+            seg.text,
+            cursorX,
+            options.y,
+            segW,
+            segTrack,
+            scaledPx,
+            p,
+            baseColor,
+            reducedMotion,
+            ({ ch, gx, slotW, gi, charP, charEase }) => {
+              const charCx = gx + slotW * 0.5;
+              const dist = Math.abs(charCx - waveX);
+              const col =
+                dist < 44 || charP < 0.75
+                  ? gi % 2 === 0
+                    ? palette.accent
+                    : palette.accent2
+                  : baseColor;
+              const dy = (1 - charEase) * 10 + Math.sin(charCx * 0.06 + t60 * 3) * 4 * (1 - charP);
+              ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.55, charP);
               drawSeparatedKineticText(
                 ctx,
                 measureCache,
@@ -1817,342 +1964,274 @@ export function drawWordUnitKineticLine(
                 options.y + dy,
                 0,
                 scaledPx,
-                fillCol
+                col
               );
             }
-          }
-        );
-        ctx.restore();
-      } else {
-        drawSeparatedKineticText(
-          ctx,
-          measureCache,
-          palette,
-          drawFont,
-          seg.text,
-          cursorX,
-          options.y,
-          segTrack,
-          scaledPx,
-          fillCol
-        );
+          );
+          ctx.restore();
+          ctx.strokeStyle = hexToRgba(palette.accent, 0.65 * (1 - p * 0.4));
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(cursorX, options.y + scaledPx * 0.58);
+          ctx.quadraticCurveTo(
+            cursorX + segW * 0.5 * eased,
+            options.y + scaledPx * 0.68,
+            cursorX + segW * eased,
+            options.y + scaledPx * 0.54
+          );
+          ctx.stroke();
+        } else {
+          drawSeparatedKineticText(
+            ctx,
+            measureCache,
+            palette,
+            drawFont,
+            seg.text,
+            cursorX,
+            options.y,
+            segTrack,
+            scaledPx,
+            baseColor
+          );
+        }
       }
-
-      if (seg.isHero) {
-        const ry = options.y + scaledPx * 0.54;
-        ctx.strokeStyle = palette.accent;
-        ctx.lineWidth = 1.6 + (isSettled ? beatFlare * 0.6 : 0);
-        ctx.beginPath();
-        ctx.moveTo(cursorX, ry);
-        ctx.lineTo(cursorX + segW * eased, ry);
-        ctx.stroke();
-        ctx.fillStyle = palette.accent2;
-        ctx.beginPath();
-        ctx.arc(cursorX + segW * eased, ry, 2.4 + beatFlare * 1.1, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    // SAM-10 (10): Engine 4 — Brush-Stroke Vertical Wipe + aurora brush arc & seal pulse
-    else if (style.id === 10) {
-      const waveX = lerp(cursorX - 28, cursorX + segW + 28, eased);
-      const baseColor = seg.isHero ? palette.accent : palette.ink;
-      if (!isSettled) {
-        const wipeH = scaledPx * 1.68 * eased;
+      // KZM-11 (11): Engine 2 — Cipher-Lock Mechanical Slam + neon velocity bar on hero
+      else if (style.id === 11) {
+        const slotPad = layout.segments.length > 1 ? 6 : 24;
+        const fillCol = seg.isHero ? palette.accent : palette.ink;
         ctx.save();
         ctx.beginPath();
-        ctx.rect(cursorX - 6, options.y - scaledPx * 0.84, segW + 12, wipeH);
+        ctx.rect(cursorX - slotPad, options.y - scaledPx, segW + slotPad * 2, scaledPx * 2);
         ctx.clip();
-        drawStaggeredCharReveal(
-          ctx,
-          measureCache,
-          palette,
-          drawFont,
-          seg.text,
-          cursorX,
-          options.y,
-          segW,
-          segTrack,
-          scaledPx,
-          p,
-          baseColor,
-          reducedMotion,
-          ({ ch, gx, slotW, gi, charP, charEase }) => {
-            const charCx = gx + slotW * 0.5;
-            const dist = Math.abs(charCx - waveX);
-            const col =
-              dist < 44 || charP < 0.75
-                ? gi % 2 === 0
-                  ? palette.accent
-                  : palette.accent2
-                : baseColor;
-            const dy = (1 - charEase) * 10 + Math.sin(charCx * 0.06 + t60 * 3) * 4 * (1 - charP);
-            ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.55, charP);
-            drawSeparatedKineticText(
-              ctx,
-              measureCache,
-              palette,
-              drawFont,
-              ch,
-              gx,
-              options.y + dy,
-              0,
-              scaledPx,
-              col
-            );
-          }
-        );
-        ctx.restore();
-        ctx.strokeStyle = hexToRgba(palette.accent, 0.65 * (1 - p * 0.4));
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(cursorX, options.y + scaledPx * 0.58);
-        ctx.quadraticCurveTo(
-          cursorX + segW * 0.5 * eased,
-          options.y + scaledPx * 0.68,
-          cursorX + segW * eased,
-          options.y + scaledPx * 0.54
-        );
-        ctx.stroke();
-      } else {
-        drawSeparatedKineticText(
-          ctx,
-          measureCache,
-          palette,
-          drawFont,
-          seg.text,
-          cursorX,
-          options.y,
-          segTrack,
-          scaledPx,
-          baseColor
-        );
-      }
-    }
-    // KZM-11 (11): Engine 2 — Cipher-Lock Mechanical Slam + neon velocity bar on hero
-    else if (style.id === 11) {
-      const slotPad = layout.segments.length > 1 ? 6 : 24;
-      const fillCol = seg.isHero ? palette.accent : palette.ink;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(cursorX - slotPad, options.y - scaledPx, segW + slotPad * 2, scaledPx * 2);
-      ctx.clip();
-      if (seg.isHero && p > 0.25) {
-        const dashX = reducedMotion ? 0 : (1 - smoothstep(0, 0.5, p)) * -22;
-        ctx.fillStyle = hexToRgba(palette.accent2, 0.3);
-        ctx.fillRect(cursorX - 6 + dashX, options.y - scaledPx * 0.48, segW + 12, scaledPx * 0.96);
-        ctx.fillStyle = palette.accent;
-        ctx.fillRect(cursorX - 6 + dashX, options.y + scaledPx * 0.46, (segW + 12) * eased, 3);
-      }
-      if (!isSettled) {
-        drawStaggeredCharReveal(
-          ctx,
-          measureCache,
-          palette,
-          drawFont,
-          seg.text,
-          cursorX,
-          options.y,
-          segW,
-          segTrack,
-          scaledPx,
-          p,
-          fillCol,
-          reducedMotion,
-          ({ ch, gx, charP, charEase }) => {
-            const dx = (1 - charEase) * -22;
-            ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.4, charP);
-            if (charP < 0.72) {
+        if (seg.isHero && p > 0.25) {
+          const dashX = reducedMotion ? 0 : (1 - smoothstep(0, 0.5, p)) * -22;
+          ctx.fillStyle = hexToRgba(palette.accent2, 0.3);
+          ctx.fillRect(
+            cursorX - 6 + dashX,
+            options.y - scaledPx * 0.48,
+            segW + 12,
+            scaledPx * 0.96
+          );
+          ctx.fillStyle = palette.accent;
+          ctx.fillRect(cursorX - 6 + dashX, options.y + scaledPx * 0.46, (segW + 12) * eased, 3);
+        }
+        if (!isSettled) {
+          drawStaggeredCharReveal(
+            ctx,
+            measureCache,
+            palette,
+            drawFont,
+            seg.text,
+            cursorX,
+            options.y,
+            segW,
+            segTrack,
+            scaledPx,
+            p,
+            fillCol,
+            reducedMotion,
+            ({ ch, gx, charP, charEase }) => {
+              const dx = (1 - charEase) * -22;
+              ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.4, charP);
+              if (charP < 0.72) {
+                drawSeparatedKineticText(
+                  ctx,
+                  measureCache,
+                  palette,
+                  drawFont,
+                  ch,
+                  gx + dx - 4,
+                  options.y,
+                  0,
+                  scaledPx,
+                  palette.accent2
+                );
+              }
               drawSeparatedKineticText(
                 ctx,
                 measureCache,
                 palette,
                 drawFont,
                 ch,
-                gx + dx - 4,
+                gx + dx,
                 options.y,
                 0,
                 scaledPx,
-                palette.accent2
+                fillCol
               );
             }
-            drawSeparatedKineticText(
-              ctx,
-              measureCache,
-              palette,
-              drawFont,
-              ch,
-              gx + dx,
-              options.y,
-              0,
-              scaledPx,
-              fillCol
-            );
-          }
-        );
-      } else {
-        drawSeparatedKineticText(
-          ctx,
-          measureCache,
-          palette,
-          drawFont,
-          seg.text,
-          cursorX,
-          options.y,
-          segTrack,
-          scaledPx,
-          fillCol
-        );
+          );
+        } else {
+          drawSeparatedKineticText(
+            ctx,
+            measureCache,
+            palette,
+            drawFont,
+            seg.text,
+            cursorX,
+            options.y,
+            segTrack,
+            scaledPx,
+            fillCol
+          );
+        }
+        ctx.restore();
       }
-      ctx.restore();
-    }
-    // AEG-07 (7): Engine 3 — Orbital Tracking Expand (+0.28em -> segTrack) + sonar wavefront settle
-    else {
-      const waveX = lerp(cursorX - 24, cursorX + segW + 24, eased);
-      const baseColor = seg.isHero ? palette.accent : palette.ink;
-      if (!isSettled) {
-        const extraShift = (1 - eased) * scaledPx * 0.28;
-        ctx.save();
+      // AEG-07 (7): Engine 3 — Orbital Tracking Expand (+0.28em -> segTrack) + sonar wavefront settle
+      else {
+        const waveX = lerp(cursorX - 24, cursorX + segW + 24, eased);
+        const baseColor = seg.isHero ? palette.accent : palette.ink;
+        if (!isSettled) {
+          const extraShift = (1 - eased) * scaledPx * 0.28;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(cursorX - 6, options.y - scaledPx * 0.84, segW + 12, scaledPx * 1.68);
+          ctx.clip();
+          drawStaggeredCharReveal(
+            ctx,
+            measureCache,
+            palette,
+            drawFont,
+            seg.text,
+            cursorX,
+            options.y,
+            segW,
+            segTrack,
+            scaledPx,
+            p,
+            baseColor,
+            reducedMotion,
+            ({ ch, gx, slotW, gi, total, charP, charEase }) => {
+              const charCx = gx + slotW * 0.5;
+              const dist = charCx - waveX;
+              const orbitalDx = total > 1 ? (gi - (total - 1) * 0.5) * extraShift * 0.45 : 0;
+              let col = baseColor;
+              let dy = (1 - charEase) * 6;
+              if (Math.abs(dist) <= 34 || charP < 0.75) {
+                col = palette.accent;
+                dy += Math.sin(dist * 0.09) * 3.2 * (1 - charP);
+              } else if (dist > 34) {
+                col = hexToRgba(palette.muted, 0.45);
+              }
+              ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.45, charP);
+              drawSeparatedKineticText(
+                ctx,
+                measureCache,
+                palette,
+                drawFont,
+                ch,
+                gx + orbitalDx,
+                options.y + dy,
+                0,
+                scaledPx,
+                col
+              );
+            }
+          );
+          ctx.restore();
+        } else {
+          drawSeparatedKineticText(
+            ctx,
+            measureCache,
+            palette,
+            drawFont,
+            seg.text,
+            cursorX,
+            options.y,
+            segTrack,
+            scaledPx,
+            baseColor
+          );
+        }
+        if (p > 0.05 && p < 0.94 && !reducedMotion) {
+          ctx.strokeStyle = hexToRgba(palette.accent, 0.72 * (1 - p * 0.6));
+          ctx.lineWidth = ARK_LINE_WIDTHS.rule;
+          ctx.beginPath();
+          ctx.moveTo(waveX, options.y - scaledPx * 0.56);
+          ctx.lineTo(waveX, options.y + scaledPx * 0.56);
+          ctx.stroke();
+        }
+      }
+
+      // Active singing vocal frontier indicator (`0.05 < p < 0.96`), stroke/arc only (zero extra fillRect!)
+      if (p > 0.05 && p < 0.96 && !reducedMotion && seg.text.trim().length > 0) {
+        const frontierX = cursorX + segW * clamp(p, 0, 1);
+        const railY = options.y + scaledPx * 0.58;
+        ctx.strokeStyle = hexToRgba(palette.accent, 0.76 * departAlpha);
+        ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.rect(cursorX - 6, options.y - scaledPx * 0.84, segW + 12, scaledPx * 1.68);
-        ctx.clip();
-        drawStaggeredCharReveal(
+        ctx.moveTo(cursorX, railY);
+        ctx.lineTo(frontierX, railY);
+        ctx.stroke();
+        ctx.fillStyle = hexToRgba(palette.accent, departAlpha);
+        ctx.beginPath();
+        ctx.arc(frontierX, railY, 2.2 + beatFlare * 1.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Living dwell animations once settled (`p >= 0.96`): light-safe clipped hero sheen + dwell rule
+      if (isSettled && !reducedMotion && seg.isHero && segW > 6 && departAlpha > 0.02) {
+        const cycle = (t60 * 0.34 + (node.seed + i * 19) * 0.11) % 1;
+        if (cycle < 0.38) {
+          const sweepP = cycle / 0.38;
+          const sheenX = lerp(cursorX - 24, cursorX + segW + 24, sweepP);
+          const sheenW = Math.max(14, Math.min(34, segW * 0.24));
+          const boxH = scaledPx * 1.14;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(cursorX - 4, options.y - boxH * 0.5, segW + 8, boxH);
+          ctx.clip();
+          ctx.fillStyle = palette.isLight
+            ? hexToRgba(palette.accent, 0.12 * departAlpha)
+            : `rgba(255, 255, 255, ${(0.19 * departAlpha).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.moveTo(sheenX, options.y - boxH * 0.5);
+          ctx.lineTo(sheenX + sheenW, options.y - boxH * 0.5);
+          ctx.lineTo(sheenX + sheenW - 14, options.y + boxH * 0.5);
+          ctx.lineTo(sheenX - 14, options.y + boxH * 0.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        // Continuous subtle dwell progress underline rule (zero fillRect, strictly stroke)
+        const ry = options.y + scaledPx * 0.54;
+        const dwellAlpha =
+          (0.24 + 0.22 * (0.5 + 0.5 * Math.sin(t60 * 2.1 + i)) + beatFlare * 0.38) * departAlpha;
+        ctx.strokeStyle = hexToRgba(palette.accent, clamp(dwellAlpha, 0.05, 0.92));
+        ctx.lineWidth = 0.9 + beatFlare * 0.8;
+        ctx.beginPath();
+        ctx.moveTo(cursorX, ry);
+        ctx.lineTo(cursorX + segW, ry);
+        ctx.stroke();
+      }
+
+      // Animated baseline cutting-hairline wipe synced to word reveal
+      drawBaselineCutWipe(cursorX, segW, scaledPx, p);
+
+      ctx.restore();
+      ctx.globalAlpha = baseGlobalAlpha;
+
+      // Bespoke hero word architectural framing (unclipped, zero fillRect, feathered on departure)
+      if (seg.isHero && p > 0.5) {
+        drawHeroWordArchitecturalFrame(
           ctx,
-          measureCache,
+          style,
           palette,
-          drawFont,
-          seg.text,
           cursorX,
           options.y,
           segW,
-          segTrack,
           scaledPx,
           p,
-          baseColor,
-          reducedMotion,
-          ({ ch, gx, slotW, gi, total, charP, charEase }) => {
-            const charCx = gx + slotW * 0.5;
-            const dist = charCx - waveX;
-            const orbitalDx = total > 1 ? (gi - (total - 1) * 0.5) * extraShift * 0.45 : 0;
-            let col = baseColor;
-            let dy = (1 - charEase) * 6;
-            if (Math.abs(dist) <= 34 || charP < 0.75) {
-              col = palette.accent;
-              dy += Math.sin(dist * 0.09) * 3.2 * (1 - charP);
-            } else if (dist > 34) {
-              col = hexToRgba(palette.muted, 0.45);
-            }
-            ctx.globalAlpha = baseGlobalAlpha * smoothstep(0, 0.45, charP);
-            drawSeparatedKineticText(
-              ctx,
-              measureCache,
-              palette,
-              drawFont,
-              ch,
-              gx + orbitalDx,
-              options.y + dy,
-              0,
-              scaledPx,
-              col
-            );
-          }
-        );
-        ctx.restore();
-      } else {
-        drawSeparatedKineticText(
-          ctx,
-          measureCache,
-          palette,
-          drawFont,
-          seg.text,
-          cursorX,
-          options.y,
-          segTrack,
-          scaledPx,
-          baseColor
+          departAlpha,
+          beatFlare,
+          t60,
+          reducedMotion
         );
       }
-      if (p > 0.05 && p < 0.94 && !reducedMotion) {
-        ctx.strokeStyle = hexToRgba(palette.accent, 0.72 * (1 - p * 0.6));
-        ctx.lineWidth = ARK_LINE_WIDTHS.rule;
-        ctx.beginPath();
-        ctx.moveTo(waveX, options.y - scaledPx * 0.56);
-        ctx.lineTo(waveX, options.y + scaledPx * 0.56);
-        ctx.stroke();
-      }
     }
-
-    // Active singing vocal frontier indicator (`0.05 < p < 0.96`), stroke/arc only (zero extra fillRect!)
-    if (p > 0.05 && p < 0.96 && !reducedMotion && seg.text.trim().length > 0) {
-      const frontierX = cursorX + segW * clamp(p, 0, 1);
-      const railY = options.y + scaledPx * 0.58;
-      ctx.strokeStyle = hexToRgba(palette.accent, 0.76 * departAlpha);
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(cursorX, railY);
-      ctx.lineTo(frontierX, railY);
-      ctx.stroke();
-      ctx.fillStyle = hexToRgba(palette.accent, departAlpha);
-      ctx.beginPath();
-      ctx.arc(frontierX, railY, 2.2 + beatFlare * 1.1, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Living dwell animations once settled (`p >= 0.96`): light-safe clipped hero sheen + dwell rule
-    if (isSettled && !reducedMotion && seg.isHero && segW > 6 && departAlpha > 0.02) {
-      const cycle = (t60 * 0.34 + (node.seed + i * 19) * 0.11) % 1;
-      if (cycle < 0.38) {
-        const sweepP = cycle / 0.38;
-        const sheenX = lerp(cursorX - 24, cursorX + segW + 24, sweepP);
-        const sheenW = Math.max(14, Math.min(34, segW * 0.24));
-        const boxH = scaledPx * 1.14;
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(cursorX - 4, options.y - boxH * 0.5, segW + 8, boxH);
-        ctx.clip();
-        ctx.fillStyle = palette.isLight
-          ? hexToRgba(palette.accent, 0.12 * departAlpha)
-          : `rgba(255, 255, 255, ${(0.19 * departAlpha).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.moveTo(sheenX, options.y - boxH * 0.5);
-        ctx.lineTo(sheenX + sheenW, options.y - boxH * 0.5);
-        ctx.lineTo(sheenX + sheenW - 14, options.y + boxH * 0.5);
-        ctx.lineTo(sheenX - 14, options.y + boxH * 0.5);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      }
-      // Continuous subtle dwell progress underline rule (zero fillRect, strictly stroke)
-      const ry = options.y + scaledPx * 0.54;
-      const dwellAlpha =
-        (0.24 + 0.22 * (0.5 + 0.5 * Math.sin(t60 * 2.1 + i)) + beatFlare * 0.38) * departAlpha;
-      ctx.strokeStyle = hexToRgba(palette.accent, clamp(dwellAlpha, 0.05, 0.92));
-      ctx.lineWidth = 0.9 + beatFlare * 0.8;
-      ctx.beginPath();
-      ctx.moveTo(cursorX, ry);
-      ctx.lineTo(cursorX + segW, ry);
-      ctx.stroke();
-    }
-
-    ctx.restore();
-    ctx.globalAlpha = baseGlobalAlpha;
-
-    // Bespoke hero word architectural framing (unclipped, zero fillRect, feathered on departure)
-    if (seg.isHero && p > 0.5) {
-      drawHeroWordArchitecturalFrame(
-        ctx,
-        style,
-        palette,
-        cursorX,
-        options.y,
-        segW,
-        scaledPx,
-        p,
-        departAlpha,
-        beatFlare,
-        t60,
-        reducedMotion
-      );
-    }
+  } finally {
+    activeKineticSegHero = false;
+    activeChorusWaveFn = undefined;
   }
 
   ctx.globalAlpha = baseGlobalAlpha;

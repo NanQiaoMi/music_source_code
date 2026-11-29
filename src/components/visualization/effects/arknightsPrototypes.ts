@@ -24,6 +24,7 @@ import {
   drawAnimatedCalloutLeader,
   drawAnimatedCornerLockBrackets,
   drawArchivalStampAndTape,
+  drawBotanicalEtchingVignette,
   drawChamferRect,
   drawChineseCloudScroll,
   drawColorCalibrationStrip,
@@ -37,15 +38,18 @@ import {
   drawDotMatrix,
   drawGothicRoseTracery,
   drawHazardStripeBand,
+  drawHeraldicKnightCrest,
   drawLissajousScope,
   drawMicroTelemetryCluster,
   drawOrbitalDialWidget,
   drawOriginiumRhombus,
+  drawPrayerFlagGarland,
   drawPrecisionGearTrain,
   drawRegistrationCross,
   drawRulerScale,
   drawSonarSweepOverlay,
   drawStyleOrnamentDivider,
+  drawVelvetProsceniumDrape,
   drawWaxSealStamp,
   fillHalftoneBlock,
 } from "./arknightsGraphics";
@@ -617,10 +621,30 @@ function drawStyleNativeMarginOrnament(
         seed,
         0.55
       );
+      drawBotanicalEtchingVignette(
+        ctx,
+        cx,
+        cy,
+        radius * 0.9,
+        palette.ink,
+        palette.accent,
+        seed,
+        0.34
+      );
       break;
     case 3:
-    case 9:
       drawPrecisionGearTrain(ctx, cx, cy, radius * 0.72, palette.muted, palette.accent, t60, 0.45);
+      drawHeraldicKnightCrest(
+        ctx,
+        cx,
+        cy,
+        radius * 0.82,
+        palette.accent,
+        palette.accent2,
+        palette.ink,
+        t60,
+        0.36
+      );
       break;
     case 5:
       drawChineseCloudScroll(
@@ -631,6 +655,16 @@ function drawStyleNativeMarginOrnament(
         palette.accent2,
         0.5,
         false
+      );
+      drawBotanicalEtchingVignette(
+        ctx,
+        cx,
+        cy,
+        radius * 0.84,
+        palette.ink,
+        palette.accent,
+        seed + 3,
+        0.32
       );
       break;
     case 6:
@@ -649,10 +683,60 @@ function drawStyleNativeMarginOrnament(
     case 7:
     case 0:
       drawSonarSweepOverlay(ctx, cx, cy, radius, palette.accent, palette.ink, t60, 0.42);
+      if (style.id === 7) {
+        drawBotanicalEtchingVignette(
+          ctx,
+          cx,
+          cy,
+          radius * 0.85,
+          palette.accent2,
+          palette.accent,
+          seed + 7,
+          0.26
+        );
+      }
       break;
     case 8:
     case 10:
       drawDendriticSnowCrystal(ctx, cx, cy, radius * 0.85, palette.accent, t60 * 0.25, 0.52);
+      drawPrayerFlagGarland(
+        ctx,
+        cx - radius * 1.1,
+        cy - radius * 0.6,
+        cx + radius * 1.1,
+        cy - radius * 0.6,
+        radius * 0.34,
+        [palette.accent, palette.accent2, palette.ink],
+        t60,
+        0.48
+      );
+      break;
+    case 9:
+      drawPrecisionGearTrain(ctx, cx, cy, radius * 0.72, palette.muted, palette.accent, t60, 0.45);
+      drawVelvetProsceniumDrape(
+        ctx,
+        cx - radius,
+        cy - radius,
+        radius * 2,
+        radius * 0.65,
+        palette.surface,
+        palette.accent,
+        t60,
+        0.46
+      );
+      break;
+    case 11:
+      drawHeraldicKnightCrest(
+        ctx,
+        cx,
+        cy,
+        radius * 0.9,
+        palette.accent,
+        palette.accent2,
+        palette.ink,
+        t60,
+        0.52
+      );
       break;
     default:
       break;

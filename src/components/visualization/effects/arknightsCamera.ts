@@ -420,6 +420,9 @@ export function evaluateArknightsCamera(
     : 1 - smoothstep(target.tEnd - taperOutSec, target.tEnd, musicTime);
   const overshootMul = clamp(camProfile.overshootMul, 0, 1.5);
 
+  const settleTension = clamp(camProfile.easeTension, 0.45, 1.0);
+  const tensionNorm = (settleTension - 0.45) / 0.55;
+
   if (
     !reduced &&
     !target.isShortLine &&
@@ -428,9 +431,8 @@ export function evaluateArknightsCamera(
     rawElapsed > transDur * 0.62 &&
     exitTaper > 0.0001
   ) {
-    const settleTension = clamp(camProfile.easeTension, 0.45, 1.0);
-    const maxSettleWindow = lerp(0.54, 0.42, (settleTension - 0.45) / 0.55);
-    const dampingRate = lerp(2.8, 3.4, (settleTension - 0.45) / 0.55);
+    const maxSettleWindow = lerp(0.54, 0.42, tensionNorm);
+    const dampingRate = lerp(2.85, 3.45, tensionNorm);
     const settleElapsed = rawElapsed - transDur * 0.62;
     const settleWindow = Math.min(
       maxSettleWindow,
@@ -445,31 +447,32 @@ export function evaluateArknightsCamera(
       const travelMag = Math.hypot(dxTravel, dyTravel);
       if (travelMag > 40) {
         const overshootPx =
-          Math.min(36, travelMag * 0.022) * clamp(energy, 0.5, 1.35) * overshootMul * env;
+          Math.min(32, travelMag * 0.02) * clamp(energy, 0.5, 1.35) * overshootMul * env;
         x += (dxTravel / travelMag) * overshootPx;
         y += (dyTravel / travelMag) * overshootPx;
       }
-      logZoom += 0.018 * clamp(energy, 0.5, 1.35) * overshootMul * env;
+      logZoom += 0.016 * clamp(energy, 0.5, 1.35) * overshootMul * env;
     }
   }
 
-  // Anti-stiffness Dwell micro-drift scaled by style cameraProfile.driftMul with smooth C¹ exit taper
-  // before node.tEnd so every node transition leaves from exact zero drift (zero snap/teleport on boundary!)
+  // Anti-stiffness Dwell micro-drift scaled by style cameraProfile.driftMul & easeTension cadence
+  // with smooth C¹ exit taper before node.tEnd so every node transition leaves from exact zero drift!
   const dwellElapsed = Math.max(0, rawElapsed - transDur * 0.72);
   const enterTaper = smoothstep(0, 0.42, dwellElapsed);
   const dwellEnvelope = enterTaper * exitTaper;
   const driftMul = clamp(camProfile.driftMul, 0, 1.5);
 
   if (dwellEnvelope > 0.0001 && driftMul > 0.0001 && !reduced) {
-    const phase = musicTime * 0.7 + target.index * 1.37;
+    const hoverSpeed = lerp(0.52, 0.78, tensionNorm);
+    const phase = musicTime * hoverSpeed + target.index * 1.37;
     const clampedEnergy = clamp(energy, 0.4, 1.4);
-    const driftAmp = 14 * clampedEnergy * dwellEnvelope * driftMul;
-    x += Math.sin(phase) * driftAmp + Math.cos(phase * 0.47) * driftAmp * 0.45;
-    y += Math.cos(phase * 0.83) * driftAmp * 0.65;
+    const driftAmp = lerp(11.5, 14.5, tensionNorm) * clampedEnergy * dwellEnvelope * driftMul;
+    x += Math.sin(phase) * driftAmp + Math.cos(phase * 0.47) * driftAmp * 0.42;
+    y += Math.cos(phase * 0.83) * driftAmp * 0.62;
     // Gentle cinematic slow creep-in during dwell (tapers cleanly back before next whip)
     const dwellFrac = clamp(dwellElapsed / Math.max(0.5, nodeSpan), 0, 1);
-    logZoom += dwellFrac * 0.045 * dwellEnvelope * clampedEnergy * driftMul;
-    rotation += Math.sin(phase * 0.6) * 0.008 * dwellEnvelope * clampedEnergy * driftMul;
+    logZoom += dwellFrac * 0.042 * dwellEnvelope * clampedEnergy * driftMul;
+    rotation += Math.sin(phase * 0.6) * 0.007 * dwellEnvelope * clampedEnergy * driftMul;
   }
 
   // Smooth sub-bass micro-zoom breathing (<= 0.6% scaled by cameraProfile.overshootMul & cameraEnergy,

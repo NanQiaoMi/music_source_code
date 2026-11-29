@@ -1,5 +1,5 @@
 /**
- * Arknights / Hypergryph V4 CORS-Safe Stylized Cover Art Engine (512px + 8 Medium Craft Filters).
+ * Arknights / Hypergryph V11 CORS-Safe Stylized Cover Art Engine (512px + 12 Fine-Art Mezzotint Grades).
  *
  * Security & Canvas-Taint Guarantees:
  * - Prefers local base64 `useLyricsCoverStore.loadCover(songId)?.imageData`, falling back to `song.cover`
@@ -9,15 +9,20 @@
  *   If CORS / SecurityError occurs, the URL is marked `tainted` and NEVER drawn onto the main
  *   canvas — guaranteeing Post-FX `drawImage(ctx.canvas)` and MediaRecorder never throw!
  * - Stylized plates are pre-baked ONCE on load at <= 512x512 (LRU capped at 18 entries) with zero
- *   per-frame pixel loops, applying 8 genuinely distinct print/optical processes:
- *     0 PRTS: 4x4 Bayer ordered dithering + tactical scanlines
- *     1 RL:   3x3 Sobel edge-extraction cyanotype blueprint
- *     2 BBL:  Stronger 2-color misregistered Risograph (+6,+3 crimson + charcoal) + cotton-paper fiber modulation
- *     3 EF:   4-level industrial screen-print posterize + diagonal #FFE600 volt halftone micro-mesh
- *     4 SRC:  Antialiased 45° halftone dot screen + warm/crimson halation highlight channel
- *     5 YAN:  3-step Xuan ink/celadon/cinnabar wash + polar-noise organic feathered edge
- *     6 LTR:  Deterministic Voronoi stained-glass tessellation (56 cells) + 2.5px lead came + glass bevel
- *     7 AEG:  Dual ±45° copperplate cross-hatching + glowing bioluminescent cyan Sobel edge extraction
+ *   per-frame pixel loops, applying 12 cinema-grade photographic duotone / fine-art mezzotint grades
+ *   that preserve 32%–48% smooth album-cover photography under each style's signature medium texture:
+ *     0 PRTS: Tactical photogravure duotone + delicate cyan/amber Sobel contours + micro-scanline sheen
+ *     1 RL:   Astronomical cyanotype mezzotint + luminous Sobel blueprint highlights
+ *     2 BBL:  Warm cotton-rag archival photogravure + whisper-fine crimson registration highlight
+ *     3 EF:   Talos-II industrial silkscreen photogravure + crisp volt contour highlights
+ *     4 SRC:  Silver-gelatin 35mm cinema noir grade + selective crimson & warm specular halation
+ *     5 YAN:  Xuan-paper ink/celadon/cinnabar wash + polar-noise organic feathered alpha edge
+ *     6 LTR:  Illuminated gold-leaf mezzotint & alabaster fresco wash (untouched benchmark)
+ *     7 AEG:  Abyssal copperplate intaglio + fine ±45° burin micro-etch + bioluminescent cyan edges
+ *     8 KJR:  Glacial fine-art woodcut mezzotint + Prussian frost midtones + selective crimson lift
+ *     9 VIC:  Burgundy velvet & burnished brass mezzotint + royal crimson Sobel edge lustre
+ *    10 SAM:  Pine-night boreal aurora mezzotint + shifting emerald/amethyst veil + birch micro-grain
+ *    11 KZM:  Kazimierz cinema broadcast grade + volt highlight lift + electric magenta Sobel fringe
  */
 
 import type { ArkAudioFrame } from "./arknightsAudio";
@@ -44,7 +49,34 @@ interface CoverSourceEntry {
   image: HTMLImageElement | null;
 }
 
-const BAYER_4X4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5] as const;
+function sampleSobelEdge(
+  lumBuf: Float32Array,
+  w: number,
+  h: number,
+  x: number,
+  y: number,
+  gain: number
+): number {
+  const xm = Math.max(0, x - 1);
+  const xp = Math.min(w - 1, x + 1);
+  const ym = Math.max(0, y - 1);
+  const yp = Math.min(h - 1, y + 1);
+  const gx =
+    -lumBuf[ym * w + xm]! +
+    lumBuf[ym * w + xp]! -
+    2 * lumBuf[y * w + xm]! +
+    2 * lumBuf[y * w + xp]! -
+    lumBuf[yp * w + xm]! +
+    lumBuf[yp * w + xp]!;
+  const gy =
+    -lumBuf[ym * w + xm]! -
+    2 * lumBuf[ym * w + x]! -
+    lumBuf[ym * w + xp]! +
+    lumBuf[yp * w + xm]! +
+    2 * lumBuf[yp * w + x]! +
+    lumBuf[yp * w + xp]!;
+  return clamp(Math.hypot(gx, gy) * gain, 0, 1);
+}
 
 export function resolveCoverSourceUrl(
   storedImageData: string | null | undefined,
@@ -136,140 +168,193 @@ function bakeStylizedPlateCanvas(
 
           switch (style.id) {
             case 0: {
-              // PRTS-01: 4x4 Bayer ordered dithering + subtle horizontal tactical scanline
-              const threshold = (BAYER_4X4[(y & 3) * 4 + (x & 3)]! + 0.5) / 16;
-              const scan = y % 3 === 0 ? 0.86 : 1.0;
-              const q = lum * scan > threshold ? 1 : 0;
-              const hi = q === 1 && lum > 0.72;
-              if (hi) {
-                tr = accR * 0.65 + inkR * 0.35;
-                tg = accG * 0.65 + inkG * 0.35;
-                tb = accB * 0.65 + inkB * 0.35;
-              } else if (q === 1) {
-                tr = acc2R * 0.45 + inkR * 0.55;
-                tg = acc2G * 0.45 + inkG * 0.55;
-                tb = acc2B * 0.45 + inkB * 0.55;
+              // PRTS-01: Tactical Photogravure Duotone (smooth obsidian-steel-titanium + delicate cyan/amber Sobel + micro-scanline)
+              const edge = sampleSobelEdge(lumBuf, w, h, x, y, 1.18);
+              const grain = (hash2D(x * 19 + 7, y * 37 + 13) - 0.5) * 0.028;
+              const scan = y % 3 === 0 ? 0.96 : 1.0;
+              const qLum = clamp(lum * scan + grain, 0, 1);
+
+              const midR = Math.round(bgR * 0.32 + acc2R * 0.36 + inkR * 0.32);
+              const midG = Math.round(bgG * 0.32 + acc2G * 0.36 + inkG * 0.32);
+              const midB = Math.round(bgB * 0.32 + acc2B * 0.36 + inkB * 0.32);
+
+              let fR: number;
+              let fG: number;
+              let fB: number;
+              if (qLum > 0.62) {
+                const t = smoothstep(0.62, 0.96, qLum);
+                fR = midR * (1 - t) + inkR * t;
+                fG = midG * (1 - t) + inkG * t;
+                fB = midB * (1 - t) + inkB * t;
               } else {
-                tr = bgR;
-                tg = bgG;
-                tb = bgB;
+                const t = smoothstep(0.06, 0.62, qLum);
+                fR = bgR * (1 - t) + midR * t;
+                fG = bgG * (1 - t) + midG * t;
+                fB = bgB * (1 - t) + midB * t;
               }
+
+              // Preserve 38% smooth photographic clarity + subtle tactical Sobel edge key
+              const edgeMix = edge * 0.32;
+              const eR = qLum > 0.58 ? accR : acc2R;
+              const eG = qLum > 0.58 ? accG : acc2G;
+              const eB = qLum > 0.58 ? accB : acc2B;
+              tr = fR * 0.62 + origR * 0.38 + (eR - fR) * edgeMix;
+              tg = fG * 0.62 + origG * 0.38 + (eG - fG) * edgeMix;
+              tb = fB * 0.62 + origB * 0.38 + (eB - fB) * edgeMix;
               break;
             }
 
             case 1: {
-              // RL-02: 3x3 Sobel edge-extraction Cyanotype Blueprint
-              const xm = Math.max(0, x - 1);
-              const xp = Math.min(w - 1, x + 1);
-              const ym = Math.max(0, y - 1);
-              const yp = Math.min(h - 1, y + 1);
-              const gx =
-                -lumBuf[ym * w + xm]! +
-                lumBuf[ym * w + xp]! -
-                2 * lumBuf[y * w + xm]! +
-                2 * lumBuf[y * w + xp]! -
-                lumBuf[yp * w + xm]! +
-                lumBuf[yp * w + xp]!;
-              const gy =
-                -lumBuf[ym * w + xm]! -
-                2 * lumBuf[ym * w + x]! -
-                lumBuf[ym * w + xp]! +
-                lumBuf[yp * w + xm]! +
-                2 * lumBuf[yp * w + x]! +
-                lumBuf[yp * w + xp]!;
-              const edge = clamp(Math.hypot(gx, gy) * 1.45, 0, 1);
-              const baseFill = lum * 0.22;
-              tr = bgR + (accR - bgR) * edge + (inkR - bgR) * (edge * 0.35 + baseFill);
-              tg = bgG + (accG - bgG) * edge + (inkG - bgG) * (edge * 0.35 + baseFill);
-              tb = bgB + (accB - bgB) * edge + (inkB - bgB) * (edge * 0.35 + baseFill);
+              // RL-02: Astronomical Cyanotype Mezzotint (rich Prussian indigo -> blueprint cerulean -> starlight ivory)
+              const edge = sampleSobelEdge(lumBuf, w, h, x, y, 1.28);
+              const grain = (hash2D(x * 23 + 11, y * 41 + 5) - 0.5) * 0.03;
+              const qLum = clamp(lum + grain, 0, 1);
+
+              const midR = Math.round(bgR * 0.28 + accR * 0.52 + inkR * 0.2);
+              const midG = Math.round(bgG * 0.28 + accG * 0.52 + inkG * 0.2);
+              const midB = Math.round(bgB * 0.28 + accB * 0.52 + inkB * 0.2);
+
+              let fR: number;
+              let fG: number;
+              let fB: number;
+              if (qLum > 0.64) {
+                const t = smoothstep(0.64, 0.96, qLum);
+                fR = midR * (1 - t) + inkR * t;
+                fG = midG * (1 - t) + inkG * t;
+                fB = midB * (1 - t) + inkB * t;
+              } else {
+                const t = smoothstep(0.05, 0.64, qLum);
+                fR = bgR * (1 - t) + midR * t;
+                fG = bgG * (1 - t) + midG * t;
+                fB = bgB * (1 - t) + midB * t;
+              }
+
+              // Preserve 36% photographic depth + luminous Sobel cyanotype drafting highlights
+              const edgeMix = edge * 0.42;
+              const hiR = accR * 0.65 + inkR * 0.35;
+              const hiG = accG * 0.65 + inkG * 0.35;
+              const hiB = accB * 0.65 + inkB * 0.35;
+              tr = fR * 0.64 + origR * 0.36 + (hiR - fR) * edgeMix;
+              tg = fG * 0.64 + origG * 0.36 + (hiG - fG) * edgeMix;
+              tb = fB * 0.64 + origB * 0.36 + (hiB - fB) * edgeMix;
               break;
             }
 
             case 2: {
-              // BBL-03: Stronger 2-Color Risograph Misregistration (+6, +3) + cotton-paper fiber modulation
-              const sx = Math.max(0, x - 6);
-              const sy = Math.max(0, y - 3);
-              const shiftedLum = lumBuf[sy * w + sx]!;
-              // Deterministic two-angle cotton-rag fiber modulation
+              // BBL-03: Warm Cotton-Rag Archival Photogravure + whisper-fine crimson micro-registration
+              const edge = sampleSobelEdge(lumBuf, w, h, x, y, 1.05);
+              const sx = Math.max(0, x - 2);
+              const sy = Math.max(0, y - 1);
+              const shiftEdge = clamp(Math.abs(lum - lumBuf[sy * w + sx]!) * 2.2, 0, 1);
               const fiber =
-                (Math.sin(x * 0.31 + y * 0.17) * 0.45 +
-                  Math.cos(x * 0.13 - y * 0.41) * 0.35 +
-                  (hash2D(x >> 1, y >> 1) - 0.5) * 0.6) *
-                0.065;
-              const modLum = clamp(lum + fiber, 0, 1);
-              const modShifted = clamp(shiftedLum + fiber * 0.8, 0, 1);
-              const inkPass = clamp((0.68 - modLum) * 1.9, 0, 1);
-              const redPass = clamp(1 - Math.abs(modShifted - 0.5) / 0.26, 0, 1) * 0.76;
-              const paperTone = 1 + fiber * 0.75;
-              const pR = bgR * paperTone;
-              const pG = bgG * paperTone;
-              const pB = bgB * paperTone;
-              tr = pR * (1 - inkPass * 0.9) + inkR * (inkPass * 0.9);
-              tg = pG * (1 - inkPass * 0.9) + inkG * (inkPass * 0.9);
-              tb = pB * (1 - inkPass * 0.9) + inkB * (inkPass * 0.9);
-              tr = tr * (1 - redPass) + accR * redPass;
-              tg = tg * (1 - redPass) + accG * redPass;
-              tb = tb * (1 - redPass) + accB * redPass;
+                (Math.sin(x * 0.27 + y * 0.15) * 0.4 +
+                  Math.cos(x * 0.11 - y * 0.37) * 0.3 +
+                  (hash2D(x * 17 + 3, y * 31 + 9) - 0.5) * 0.7) *
+                0.028;
+              const qLum = clamp(lum + fiber, 0, 1);
+
+              const midR = Math.round(bgR * 0.56 + inkR * 0.36 + accR * 0.08);
+              const midG = Math.round(bgG * 0.56 + inkG * 0.36 + accG * 0.08);
+              const midB = Math.round(bgB * 0.56 + inkB * 0.36 + accB * 0.08);
+
+              let fR: number;
+              let fG: number;
+              let fB: number;
+              if (qLum > 0.62) {
+                const t = smoothstep(0.62, 0.96, qLum);
+                fR = midR * (1 - t) + bgR * t;
+                fG = midG * (1 - t) + bgG * t;
+                fB = midB * (1 - t) + bgB * t;
+              } else {
+                const t = smoothstep(0.06, 0.62, qLum);
+                fR = inkR * (1 - t) + midR * t;
+                fG = inkG * (1 - t) + midG * t;
+                fB = inkB * (1 - t) + midB * t;
+              }
+
+              // Preserve 38% smooth natural photography beneath archival cotton-rag wash
+              const redDominance = clamp((origR - Math.max(origG, origB) - 18) / 72, 0, 1);
+              const crimsonLift = clamp(
+                shiftEdge * 0.24 + edge * 0.14 + redDominance * 0.26,
+                0,
+                0.42
+              );
+              const baseR = fR * 0.62 + origR * 0.38;
+              const baseG = fG * 0.62 + origG * 0.38;
+              const baseB = fB * 0.62 + origB * 0.38;
+              tr = baseR * (1 - crimsonLift) + accR * crimsonLift;
+              tg = baseG * (1 - crimsonLift) + accG * crimsonLift;
+              tb = baseB * (1 - crimsonLift) + accB * crimsonLift;
               break;
             }
 
             case 3: {
-              // EF-04: 4-Level Industrial Screen-Print Posterize + diagonal #FFE600 volt halftone micro-mesh
-              const level = Math.floor(clamp(lum, 0, 0.999) * 4) / 3;
-              if (level >= 0.95) {
-                tr = accR;
-                tg = accG;
-                tb = accB;
-              } else if (level >= 0.6) {
-                tr = inkR * 0.88 + acc2R * 0.12;
-                tg = inkG * 0.88 + acc2G * 0.12;
-                tb = inkB * 0.88 + acc2B * 0.12;
-              } else if (level >= 0.3) {
-                tr = acc2R * 0.44 + bgR * 0.56;
-                tg = acc2G * 0.44 + bgG * 0.56;
-                tb = acc2B * 0.44 + bgB * 0.56;
+              // EF-04: Talos-II Industrial Silkscreen Photogravure + crisp volt contour sheen
+              const edge = sampleSobelEdge(lumBuf, w, h, x, y, 1.24);
+              const grain = (hash2D(x * 29 + 3, y * 43 + 7) - 0.5) * 0.026;
+              const qLum = clamp(lum + grain, 0, 1);
+
+              const midR = Math.round(bgR * 0.42 + acc2R * 0.28 + inkR * 0.3);
+              const midG = Math.round(bgG * 0.42 + acc2G * 0.28 + inkG * 0.3);
+              const midB = Math.round(bgB * 0.42 + acc2B * 0.28 + inkB * 0.3);
+
+              let fR: number;
+              let fG: number;
+              let fB: number;
+              if (qLum > 0.66) {
+                const t = smoothstep(0.66, 0.96, qLum);
+                fR = midR * (1 - t) + inkR * t;
+                fG = midG * (1 - t) + inkG * t;
+                fB = midB * (1 - t) + inkB * t;
               } else {
-                tr = bgR;
-                tg = bgG;
-                tb = bgB;
+                const t = smoothstep(0.06, 0.66, qLum);
+                fR = bgR * (1 - t) + midR * t;
+                fG = bgG * (1 - t) + midG * t;
+                fB = bgB * (1 - t) + midB * t;
               }
-              // Diagonal #FFE600 volt halftone micro-mesh across midtones/upper-shadows
-              if (lum > 0.22 && lum < 0.94) {
-                const u = (x + y) * 0.7071;
-                const v = (y - x) * 0.7071;
-                const cell = 5;
-                const cu = (((u % cell) + cell) % cell) / cell - 0.5;
-                const cv = (((v % cell) + cell) % cell) / cell - 0.5;
-                const dist = Math.hypot(cu, cv) * 1.42;
-                const voltDot = smoothstep(
-                  dist - 0.1,
-                  dist + 0.1,
-                  clamp((lum - 0.22) * 0.85, 0, 0.72)
-                );
-                if (voltDot > 0.02) {
-                  const mix = voltDot * (level >= 0.6 ? 0.78 : 0.42);
-                  tr = tr * (1 - mix) + 255 * mix;
-                  tg = tg * (1 - mix) + 230 * mix;
-                  tb = tb * (1 - mix) + 0 * mix;
-                }
-              }
+
+              // Preserve 40% photographic clarity + delicate volt contour accent on high-contrast ridges
+              const voltGlow = clamp(edge * 0.34 + smoothstep(0.76, 0.98, qLum) * 0.22, 0, 0.48);
+              const baseR = fR * 0.6 + origR * 0.4;
+              const baseG = fG * 0.6 + origG * 0.4;
+              const baseB = fB * 0.6 + origB * 0.4;
+              tr = baseR * (1 - voltGlow) + accR * voltGlow;
+              tg = baseG * (1 - voltGlow) + accG * voltGlow;
+              tb = baseB * (1 - voltGlow) + accB * voltGlow;
               break;
             }
 
             case 4: {
-              // SRC-04: Antialiased 45° halftone dot screen + warm/crimson halation highlight channel
-              const u = (x + y) * 0.7071;
-              const v = (y - x) * 0.7071;
-              const cell = 6;
-              const cu = (((u % cell) + cell) % cell) / cell - 0.5;
-              const cv = (((v % cell) + cell) % cell) / cell - 0.5;
-              const dist = Math.hypot(cu, cv) * 1.42;
-              const dotMix = smoothstep(dist - 0.14, dist + 0.14, lum);
-              tr = bgR + (inkR - bgR) * dotMix;
-              tg = bgG + (inkG - bgG) * dotMix;
-              tb = bgB + (inkB - bgB) * dotMix;
+              // SRC-04: Silver-Gelatin 35mm Cinema Noir Print + selective crimson & silky warm specular halation
+              const grain = (hash2D(x * 31 + 13, y * 47 + 19) - 0.5) * 0.032;
+              const qLum = clamp(Math.pow(clamp(lum, 0, 1), 1.06) + grain, 0, 1);
 
-              // Subtle crimson/warm halation highlight channel (checks neighborhood specular + red dominance)
+              // Smooth velvety silver-gelatin ramp (obsidian -> smoky silver -> luminous platinum)
+              const silverR = Math.round(bgR * 0.38 + inkR * 0.62);
+              const silverG = Math.round(bgG * 0.38 + inkG * 0.62);
+              const silverB = Math.round(bgB * 0.38 + inkB * 0.62);
+
+              let fR: number;
+              let fG: number;
+              let fB: number;
+              if (qLum > 0.56) {
+                const t = smoothstep(0.56, 0.96, qLum);
+                fR = silverR * (1 - t) + inkR * t;
+                fG = silverG * (1 - t) + inkG * t;
+                fB = silverB * (1 - t) + inkB * t;
+              } else {
+                const t = smoothstep(0.05, 0.56, qLum);
+                fR = bgR * (1 - t) + silverR * t;
+                fG = bgG * (1 - t) + silverG * t;
+                fB = bgB * (1 - t) + silverB * t;
+              }
+
+              // Preserve 34% natural photographic warmth beneath velvety 35mm monochrome
+              tr = fR * 0.66 + origR * 0.34;
+              tg = fG * 0.66 + origG * 0.34;
+              tb = fB * 0.66 + origB * 0.34;
+
+              // Selective crimson lift + smooth warm 35mm halation bloom on bright specular highlights
               const xm = Math.max(0, x - 2);
               const xp = Math.min(w - 1, x + 2);
               const ym = Math.max(0, y - 2);
@@ -283,18 +368,17 @@ function bakeStylizedPlateCanvas(
                 0.2;
               const redDominance = origR - Math.max(origG, origB);
               const crimsonSelect =
-                clamp((redDominance - 26) / 64, 0, 1) * smoothstep(0.18, 0.42, lum);
-              const warmHalation = smoothstep(0.68, 0.96, haloLum) * 0.34;
+                clamp((redDominance - 22) / 68, 0, 1) * smoothstep(0.14, 0.42, lum) * 0.52;
+              const warmHalation = smoothstep(0.7, 0.97, haloLum) * 0.24;
               if (crimsonSelect > 0.01) {
-                const cMix = crimsonSelect * (0.45 + 0.55 * dotMix);
-                tr = tr * (1 - cMix) + accR * cMix;
-                tg = tg * (1 - cMix) + accG * cMix;
-                tb = tb * (1 - cMix) + accB * cMix;
+                tr = tr * (1 - crimsonSelect) + accR * crimsonSelect;
+                tg = tg * (1 - crimsonSelect) + accG * crimsonSelect;
+                tb = tb * (1 - crimsonSelect) + accB * crimsonSelect;
               }
               if (warmHalation > 0.01) {
-                const hR = accR * 0.58 + acc2R * 0.42;
-                const hG = accG * 0.58 + acc2G * 0.42;
-                const hB = accB * 0.58 + acc2B * 0.42;
+                const hR = accR * 0.52 + acc2R * 0.48;
+                const hG = accG * 0.52 + acc2G * 0.48;
+                const hB = accB * 0.52 + acc2B * 0.48;
                 tr = tr * (1 - warmHalation) + hR * warmHalation;
                 tg = tg * (1 - warmHalation) + hG * warmHalation;
                 tb = tb * (1 - warmHalation) + hB * warmHalation;
@@ -303,14 +387,36 @@ function bakeStylizedPlateCanvas(
             }
 
             case 5: {
-              // YAN-05: 3-tone ink/celadon/cinnabar wash + polar-noise organic Xuan ink feathered alpha edge
-              const c = clamp((lum - 0.5) * 1.38 + 0.5, 0, 1);
-              const mid = Math.sin(c * Math.PI) * 0.62;
-              tr = bgR + (inkR - bgR) * c + (acc2R - bgR) * mid;
-              tg = bgG + (inkG - bgG) * c + (acc2G - bgG) * mid;
-              tb = bgB + (inkB - bgB) * c + (acc2B - bgB) * mid;
-              if (origR - origB > 34 && c > 0.3) {
-                const cinMix = clamp((origR - origB - 34) / 80, 0.25, 0.7);
+              // YAN-05: Xuan-Paper Celadon & Cinnabar Ink Wash + polar-noise organic feathered alpha edge
+              const edge = sampleSobelEdge(lumBuf, w, h, x, y, 0.95);
+              const paperGrain = (hash2D(x * 17 + 11, y * 31 + 7) - 0.5) * 0.03;
+              const qLum = clamp(lum + paperGrain, 0, 1);
+
+              const celadonR = Math.round(acc2R * 0.62 + inkR * 0.38);
+              const celadonG = Math.round(acc2G * 0.62 + inkG * 0.38);
+              const celadonB = Math.round(acc2B * 0.62 + inkB * 0.38);
+
+              let fR: number;
+              let fG: number;
+              let fB: number;
+              if (qLum > 0.62) {
+                const t = smoothstep(0.62, 0.96, qLum);
+                fR = celadonR * (1 - t) + inkR * t;
+                fG = celadonG * (1 - t) + inkG * t;
+                fB = celadonB * (1 - t) + inkB * t;
+              } else {
+                const t = smoothstep(0.06, 0.62, qLum);
+                fR = bgR * (1 - t) + celadonR * t;
+                fG = bgG * (1 - t) + celadonG * t;
+                fB = bgB * (1 - t) + celadonB * t;
+              }
+
+              // Preserve 38% smooth photographic richness beneath Xuan ink/celadon wash
+              tr = fR * 0.62 + origR * 0.38 + (acc2R - fR) * edge * 0.22;
+              tg = fG * 0.62 + origG * 0.38 + (acc2G - fG) * edge * 0.22;
+              tb = fB * 0.62 + origB * 0.38 + (acc2B - fB) * edge * 0.22;
+              if (origR - origB > 28 && qLum > 0.26) {
+                const cinMix = clamp((origR - origB - 28) / 86, 0.16, 0.48);
                 tr = tr * (1 - cinMix) + accR * cinMix;
                 tg = tg * (1 - cinMix) + accG * cinMix;
                 tb = tb * (1 - cinMix) + accB * cinMix;
@@ -391,164 +497,202 @@ function bakeStylizedPlateCanvas(
             }
 
             case 7: {
-              // AEG-07: Dual ±45° copperplate cross-hatching + glowing bioluminescent cyan Sobel edges
-              const xm = Math.max(0, x - 1);
-              const xp = Math.min(w - 1, x + 1);
-              const ym = Math.max(0, y - 1);
-              const yp = Math.min(h - 1, y + 1);
-              const gx =
-                -lumBuf[ym * w + xm]! +
-                lumBuf[ym * w + xp]! -
-                2 * lumBuf[y * w + xm]! +
-                2 * lumBuf[y * w + xp]! -
-                lumBuf[yp * w + xm]! +
-                lumBuf[yp * w + xp]!;
-              const gy =
-                -lumBuf[ym * w + xm]! -
-                2 * lumBuf[ym * w + x]! -
-                lumBuf[ym * w + xp]! +
-                lumBuf[yp * w + xm]! +
-                2 * lumBuf[yp * w + x]! +
-                lumBuf[yp * w + xp]!;
-              const edge = clamp(Math.hypot(gx, gy) * 1.5, 0, 1);
-
-              // Dual ±45° copperplate burin cross-hatching in midtones & shadows
+              // AEG-07: Deep-Sea Copperplate Intaglio + whisper-fine ±45° burin micro-etch + bioluminescent cyan edges
+              const edge = sampleSobelEdge(lumBuf, w, h, x, y, 1.32);
               const w1 = (x + y) * 0.7071;
               const w2 = (x - y) * 0.7071;
-              const period = 4.6;
+              const period = 4.5;
               const d1 = Math.abs((((w1 % period) + period) % period) / period - 0.5) * 2;
               const d2 = Math.abs((((w2 % period) + period) % period) / period - 0.5) * 2;
-              const primaryHatch =
-                lum < 0.74 ? (1 - smoothstep(0.18, 0.42, d1)) * clamp((0.76 - lum) * 1.4, 0, 1) : 0;
-              const crossHatch =
-                lum < 0.44 ? (1 - smoothstep(0.16, 0.38, d2)) * clamp((0.48 - lum) * 1.7, 0, 1) : 0;
-              const hatchInk = clamp(Math.max(primaryHatch, crossHatch * 0.92), 0, 1);
+              const fineBurin =
+                ((1 - smoothstep(0.24, 0.48, d1)) * 0.55 +
+                  (lum < 0.45 ? (1 - smoothstep(0.22, 0.44, d2)) * 0.45 : 0)) *
+                0.08;
+              const qLum = clamp(
+                lum - fineBurin * 0.5 + (hash2D(x * 19 + 3, y * 37 + 17) - 0.5) * 0.024,
+                0,
+                1
+              );
 
-              const baseMix = lum * 0.28;
-              tr = bgR + (inkR - bgR) * baseMix + (inkR - bgR) * hatchInk * 0.52;
-              tg = bgG + (inkG - bgG) * baseMix + (inkG - bgG) * hatchInk * 0.52;
-              tb = bgB + (inkB - bgB) * baseMix + (inkB - bgB) * hatchInk * 0.52;
+              const midR = Math.round(bgR * 0.34 + acc2R * 0.42 + inkR * 0.24);
+              const midG = Math.round(bgG * 0.34 + acc2G * 0.42 + inkG * 0.24);
+              const midB = Math.round(bgB * 0.34 + acc2B * 0.42 + inkB * 0.24);
 
-              // Bioluminescent cyan Sobel edge extraction + subtle halo glow
-              const glowEdge = Math.pow(edge, 0.78);
-              tr = tr * (1 - glowEdge * 0.9) + accR * (glowEdge * 0.95);
-              tg = tg * (1 - glowEdge * 0.9) + accG * (glowEdge * 0.95);
-              tb = tb * (1 - glowEdge * 0.9) + accB * (glowEdge * 0.95);
+              let fR: number;
+              let fG: number;
+              let fB: number;
+              if (qLum > 0.62) {
+                const t = smoothstep(0.62, 0.96, qLum);
+                fR = midR * (1 - t) + inkR * t;
+                fG = midG * (1 - t) + inkG * t;
+                fB = midB * (1 - t) + inkB * t;
+              } else {
+                const t = smoothstep(0.05, 0.62, qLum);
+                fR = bgR * (1 - t) + midR * t;
+                fG = bgG * (1 - t) + midG * t;
+                fB = bgB * (1 - t) + midB * t;
+              }
+
+              // Preserve 36% photographic depth + luminous bioluminescent cyan Sobel sheen
+              const glowEdge = Math.pow(edge, 0.85) * 0.44;
+              const baseR = fR * 0.64 + origR * 0.36;
+              const baseG = fG * 0.64 + origG * 0.36;
+              const baseB = fB * 0.64 + origB * 0.36;
+              tr = baseR * (1 - glowEdge) + accR * glowEdge;
+              tg = baseG * (1 - glowEdge) + accG * glowEdge;
+              tb = baseB * (1 - glowEdge) + accB * glowEdge;
               break;
             }
 
             case 8: {
-              // KJR-08: Glacier Woodcut Relief (light-safe Prussian ink gouge + icy glacier midtone + crimson peak accent)
-              const gouge = Math.sin((x * 0.24 + y * 0.95) * 0.65);
-              const woodcutDark = lum < 0.36 || (lum < 0.54 && gouge > 0.25);
-              const snowLit = lum > 0.76;
-              const redDominance = origR - Math.max(origG, origB);
-              if (redDominance > 36 && lum > 0.28) {
-                tr = acc2R;
-                tg = acc2G;
-                tb = acc2B;
-              } else if (snowLit) {
-                tr = bgR;
-                tg = bgG;
-                tb = bgB;
-              } else if (woodcutDark) {
-                tr = inkR;
-                tg = inkG;
-                tb = inkB;
+              // KJR-08: Glacial Fine-Art Woodcut Mezzotint (light-safe frost highlights, Prussian shadows, selective crimson)
+              const edge = sampleSobelEdge(lumBuf, w, h, x, y, 1.08);
+              const frostGrain =
+                (Math.sin((x * 0.22 + y * 0.88) * 0.52) * 0.45 +
+                  (hash2D(x * 23 + 7, y * 41 + 13) - 0.5) * 0.85) *
+                0.024;
+              const qLum = clamp(lum + frostGrain, 0, 1);
+
+              const glacierR = Math.round(accR * 0.58 + bgR * 0.42);
+              const glacierG = Math.round(accG * 0.58 + bgG * 0.42);
+              const glacierB = Math.round(accB * 0.58 + bgB * 0.42);
+
+              let fR: number;
+              let fG: number;
+              let fB: number;
+              if (qLum > 0.64) {
+                const t = smoothstep(0.64, 0.96, qLum);
+                fR = glacierR * (1 - t) + bgR * t;
+                fG = glacierG * (1 - t) + bgG * t;
+                fB = glacierB * (1 - t) + bgB * t;
               } else {
-                const iceMix = smoothstep(0.36, 0.76, lum);
-                tr = accR * (1 - iceMix * 0.45) + bgR * (iceMix * 0.45);
-                tg = accG * (1 - iceMix * 0.45) + bgG * (iceMix * 0.45);
-                tb = accB * (1 - iceMix * 0.45) + bgB * (iceMix * 0.45);
+                const t = smoothstep(0.06, 0.64, qLum);
+                fR = inkR * (1 - t) + glacierR * t;
+                fG = inkG * (1 - t) + glacierG * t;
+                fB = inkB * (1 - t) + glacierB * t;
               }
+
+              // Preserve 40% crisp photographic detail + subtle Prussian ridge etching & selective Karlan crimson
+              const baseR = fR * 0.6 + origR * 0.4 + (inkR - fR) * edge * 0.24;
+              const baseG = fG * 0.6 + origG * 0.4 + (inkG - fG) * edge * 0.24;
+              const baseB = fB * 0.6 + origB * 0.4 + (inkB - fB) * edge * 0.24;
+              const redDominance = clamp((origR - Math.max(origG, origB) - 24) / 72, 0, 1) * 0.42;
+              tr = baseR * (1 - redDominance) + acc2R * redDominance;
+              tg = baseG * (1 - redDominance) + acc2G * redDominance;
+              tb = baseB * (1 - redDominance) + acc2B * redDominance;
               break;
             }
 
             case 9: {
-              // VIC-09: Brass & Velvet Mezzotint (burgundy velvet shadows, brass stipple midtones, royal crimson Sobel)
-              const xm = Math.max(0, x - 1);
-              const xp = Math.min(w - 1, x + 1);
-              const ym = Math.max(0, y - 1);
-              const yp = Math.min(h - 1, y + 1);
-              const gx = lumBuf[y * w + xp]! - lumBuf[y * w + xm]!;
-              const gy = lumBuf[yp * w + x]! - lumBuf[ym * w + x]!;
-              const edge = clamp(Math.hypot(gx, gy) * 1.4, 0, 1);
-              const stipple = hash2D(x * 13 + 7, y * 29 + 3) * 0.14;
-              const qLum = clamp(lum + stipple - 0.07, 0, 1);
-              if (qLum > 0.74) {
-                tr = inkR * 0.72 + accR * 0.28;
-                tg = inkG * 0.72 + accG * 0.28;
-                tb = inkB * 0.72 + accB * 0.28;
-              } else if (qLum > 0.38) {
-                const t = smoothstep(0.38, 0.74, qLum);
-                tr = bgR * (1 - t) + accR * t;
-                tg = bgG * (1 - t) + accG * t;
-                tb = bgB * (1 - t) + accB * t;
+              // VIC-09: Burgundy Velvet & Burnished Brass Mezzotint + royal crimson Sobel lustre
+              const edge = sampleSobelEdge(lumBuf, w, h, x, y, 1.15);
+              const stipple = (hash2D(x * 13 + 7, y * 29 + 3) - 0.5) * 0.03;
+              const qLum = clamp(lum + stipple, 0, 1);
+
+              const brassR = Math.round(accR * 0.72 + inkR * 0.28);
+              const brassG = Math.round(accG * 0.72 + inkG * 0.28);
+              const brassB = Math.round(accB * 0.72 + inkB * 0.28);
+
+              let fR: number;
+              let fG: number;
+              let fB: number;
+              if (qLum > 0.66) {
+                const t = smoothstep(0.66, 0.96, qLum);
+                fR = brassR * (1 - t) + inkR * t;
+                fG = brassG * (1 - t) + inkG * t;
+                fB = brassB * (1 - t) + inkB * t;
               } else {
-                tr = bgR;
-                tg = bgG;
-                tb = bgB;
+                const t = smoothstep(0.06, 0.66, qLum);
+                fR = bgR * (1 - t) + brassR * t;
+                fG = bgG * (1 - t) + brassG * t;
+                fB = bgB * (1 - t) + brassB * t;
               }
-              if (edge > 0.12) {
-                const eMix = clamp(edge * 0.72, 0, 0.85);
-                tr = tr * (1 - eMix) + acc2R * eMix;
-                tg = tg * (1 - eMix) + acc2G * eMix;
-                tb = tb * (1 - eMix) + acc2B * eMix;
-              }
+
+              // Preserve 38% natural cover tone + subtle crimson/brass edge lustre
+              const eMix = edge * 0.34;
+              const baseR = fR * 0.62 + origR * 0.38;
+              const baseG = fG * 0.62 + origG * 0.38;
+              const baseB = fB * 0.62 + origB * 0.38;
+              tr = baseR * (1 - eMix) + acc2R * eMix;
+              tg = baseG * (1 - eMix) + acc2G * eMix;
+              tb = baseB * (1 - eMix) + acc2B * eMix;
               break;
             }
 
             case 10: {
-              // SAM-10: Aurora Woodcut Print (pine-night gouge strokes + emerald/amethyst boreal luminance bands)
-              const bark = Math.sin(x * 0.82 + Math.sin(y * 0.08) * 2.2);
-              const auroraWave = 0.5 + 0.5 * Math.sin((x + y * 0.5) * 0.028);
-              const bR = accR * (1 - auroraWave) + acc2R * auroraWave;
-              const bG = accG * (1 - auroraWave) + acc2G * auroraWave;
-              const bB = accB * (1 - auroraWave) + acc2B * auroraWave;
-              if (lum > 0.78) {
-                tr = inkR;
-                tg = inkG;
-                tb = inkB;
-              } else if (lum > 0.34 || bark > 0.55) {
-                const aMix = smoothstep(0.28, 0.78, lum) * 0.88;
-                tr = bgR + (bR - bgR) * aMix;
-                tg = bgG + (bG - bgG) * aMix;
-                tb = bgB + (bB - bgB) * aMix;
+              // SAM-10: Boreal Aurora Mezzotint (pine-night shadow -> emerald/amethyst veil -> moonlight highlight)
+              const edge = sampleSobelEdge(lumBuf, w, h, x, y, 1.1);
+              const birchGrain =
+                (Math.sin(x * 0.72 + Math.sin(y * 0.07) * 1.8) * 0.4 +
+                  (hash2D(x * 29 + 5, y * 17 + 11) - 0.5) * 0.85) *
+                0.025;
+              const qLum = clamp(lum + birchGrain, 0, 1);
+              const auroraWave = 0.5 + 0.5 * Math.sin((x + y * 0.55) * 0.024);
+              const veilR = accR * (1 - auroraWave) + acc2R * auroraWave;
+              const veilG = accG * (1 - auroraWave) + acc2G * auroraWave;
+              const veilB = accB * (1 - auroraWave) + acc2B * auroraWave;
+
+              let fR: number;
+              let fG: number;
+              let fB: number;
+              if (qLum > 0.66) {
+                const t = smoothstep(0.66, 0.96, qLum);
+                fR = veilR * (1 - t) + inkR * t;
+                fG = veilG * (1 - t) + inkG * t;
+                fB = veilB * (1 - t) + inkB * t;
               } else {
-                tr = bgR;
-                tg = bgG;
-                tb = bgB;
+                const t = smoothstep(0.06, 0.66, qLum);
+                fR = bgR * (1 - t) + veilR * t;
+                fG = bgG * (1 - t) + veilG * t;
+                fB = bgB * (1 - t) + veilB * t;
               }
+
+              // Preserve 38% smooth photographic color richness beneath aurora veil
+              const frostEdge = edge * 0.28;
+              const baseR = fR * 0.62 + origR * 0.38;
+              const baseG = fG * 0.62 + origG * 0.38;
+              const baseB = fB * 0.62 + origB * 0.38;
+              tr = baseR * (1 - frostEdge) + veilR * frostEdge;
+              tg = baseG * (1 - frostEdge) + veilG * frostEdge;
+              tb = baseB * (1 - frostEdge) + veilB * frostEdge;
               break;
             }
 
             case 11:
             default: {
-              // KZM-11: Kazimierz Neon Broadcast (high-contrast duotone + #FFB800 volt highlight + #FF2A7A edge fringe)
-              const sx = Math.max(0, x - 4);
-              const edgeShift = clamp(Math.abs(lum - lumBuf[y * w + sx]!) * 2.4, 0, 1);
-              const scanGate = y % 3 === 0 ? 0.84 : 1.0;
-              const lGate = lum * scanGate;
-              if (lGate > 0.76) {
-                tr = accR;
-                tg = accG;
-                tb = accB;
-              } else if (lGate > 0.45) {
-                const t = smoothstep(0.45, 0.76, lGate);
-                tr = bgR + (inkR - bgR) * t * 0.85;
-                tg = bgG + (inkG - bgG) * t * 0.85;
-                tb = bgB + (inkB - bgB) * t * 0.85;
+              // KZM-11: Kazimierz Cinema Broadcast Grade (vibrant editorial contrast + gold lift + magenta Sobel fringe)
+              const edge = sampleSobelEdge(lumBuf, w, h, x, y, 1.24);
+              const grain = (hash2D(x * 19 + 17, y * 37 + 5) - 0.5) * 0.024;
+              const scanGate = y % 3 === 0 ? 0.96 : 1.0;
+              const qLum = clamp(lum * scanGate + grain, 0, 1);
+
+              const midR = Math.round(bgR * 0.35 + inkR * 0.5 + accR * 0.15);
+              const midG = Math.round(bgG * 0.35 + inkG * 0.5 + accG * 0.15);
+              const midB = Math.round(bgB * 0.35 + inkB * 0.5 + accB * 0.15);
+
+              let fR: number;
+              let fG: number;
+              let fB: number;
+              if (qLum > 0.68) {
+                const t = smoothstep(0.68, 0.96, qLum);
+                fR = midR * (1 - t) + (accR * 0.62 + inkR * 0.38) * t;
+                fG = midG * (1 - t) + (accG * 0.62 + inkG * 0.38) * t;
+                fB = midB * (1 - t) + (accB * 0.62 + inkB * 0.38) * t;
               } else {
-                tr = bgR;
-                tg = bgG;
-                tb = bgB;
+                const t = smoothstep(0.05, 0.68, qLum);
+                fR = bgR * (1 - t) + midR * t;
+                fG = bgG * (1 - t) + midG * t;
+                fB = bgB * (1 - t) + midB * t;
               }
-              if (edgeShift > 0.16) {
-                const fMix = clamp(edgeShift * 0.85, 0, 0.9);
-                tr = tr * (1 - fMix) + acc2R * fMix;
-                tg = tg * (1 - fMix) + acc2G * fMix;
-                tb = tb * (1 - fMix) + acc2B * fMix;
-              }
+
+              // Preserve 44% vibrant album cover photography + crisp electric magenta edge fringe
+              const fMix = edge * 0.36;
+              const baseR = fR * 0.56 + origR * 0.44;
+              const baseG = fG * 0.56 + origG * 0.44;
+              const baseB = fB * 0.56 + origB * 0.44;
+              tr = baseR * (1 - fMix) + acc2R * fMix;
+              tg = baseG * (1 - fMix) + acc2G * fMix;
+              tb = baseB * (1 - fMix) + acc2B * fMix;
               break;
             }
           }

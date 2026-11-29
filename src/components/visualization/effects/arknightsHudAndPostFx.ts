@@ -410,6 +410,18 @@ export function applyArknightsPostFx(
       ctx.moveTo(width - gatePad - gateArm, height - gatePad);
       ctx.lineTo(width - gatePad, height - gatePad);
       ctx.lineTo(width - gatePad, height - gatePad - gateArm);
+      // Inner micro-registration ticks (zero blur, zero allocation)
+      const innerPad = gatePad + 4;
+      const innerArm = 5;
+      ctx.moveTo(innerPad, innerPad + innerArm);
+      ctx.lineTo(innerPad, innerPad);
+      ctx.lineTo(innerPad + innerArm, innerPad);
+      ctx.moveTo(innerPad, height - innerPad - innerArm);
+      ctx.lineTo(innerPad, height - innerPad);
+      ctx.lineTo(innerPad + innerArm, height - innerPad);
+      ctx.moveTo(width - innerPad - innerArm, height - innerPad);
+      ctx.lineTo(width - innerPad, height - innerPad);
+      ctx.lineTo(width - innerPad, height - innerPad - innerArm);
       ctx.stroke();
     }
 
