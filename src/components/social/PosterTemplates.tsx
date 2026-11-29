@@ -233,7 +233,7 @@ export const PosterPreview = ({
                   textTransform: "uppercase",
                 }}
               >
-                mimimusic
+                Canto
               </span>
             </div>
             {config.showWaveform && (
@@ -1176,7 +1176,7 @@ export const PosterPreview = ({
                 textTransform: "uppercase",
               }}
             >
-              mimimusic
+              Canto
             </span>
             {config.showWaveform && (
               <div style={{ display: "flex", gap: 3, alignItems: "flex-end", marginLeft: 8 }}>

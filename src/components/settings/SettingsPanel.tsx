@@ -70,9 +70,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       footer={
         <div className="flex flex-col items-center gap-0.5 opacity-40 py-2">
           <div className="flex items-center gap-1.5">
-            <span className="text-white font-semibold tracking-tight text-[11px]">
-              MIMI Music Player
-            </span>
+            <span className="text-white font-semibold tracking-tight text-[11px]">Canto</span>
             <span className="w-1 h-1 rounded-full bg-white/40" />
             <span className="text-white/80 font-mono text-[10px]">v0.2 Pro</span>
           </div>

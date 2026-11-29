@@ -305,7 +305,7 @@ export const HealthStorageTab: React.FC = () => {
         </div>
 
         <p className="text-xs text-white/50 leading-relaxed">
-          MIMI 现已启用 LocalStorage（轻量状态/界面视图/断点记忆）与
+          Canto 现已启用 LocalStorage（轻量状态/界面视图/断点记忆）与
           IndexedDB（全量队列/离线缓存/AI会话）双层持久化体系。在此可进行状态完整性诊断、全量配置备份导出或在遇到脏数据时执行一键安全重置。
         </p>
 
@@ -351,7 +351,7 @@ export const HealthStorageTab: React.FC = () => {
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement("a");
                 a.href = url;
-                a.download = `mimimusic-backup-${Date.now()}.json`;
+                a.download = `canto-backup-${Date.now()}.json`;
                 a.click();
                 URL.revokeObjectURL(url);
                 setFeedback("📦 成功导出全量应用配置与状态备份！");

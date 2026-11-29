@@ -184,7 +184,7 @@ export function RecordingPreviewModal({
       const file = new File([shareBlob], shareName, { type: shareMime });
       await navigator.share({
         title: shareName,
-        text: `MIMI 音乐播放器可视化高清录制：${defaultTitle} - ${artist}`,
+        text: `Canto 可视化高清录制：${defaultTitle} - ${artist}`,
         files: [file],
       });
     } catch {

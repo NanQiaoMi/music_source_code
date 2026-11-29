@@ -4,8 +4,8 @@ import { GlobalClientComponents } from "@/components/layout/GlobalClientComponen
 import { PanelErrorBoundary } from "@/components/shared/PanelErrorBoundary";
 
 export const metadata: Metadata = {
-  title: "MIMI Music Player",
-  description: "沉浸式音乐播放器",
+  title: "Canto",
+  description: "Canto · 声光沉浸式音乐播放器",
   icons: {
     icon: "/logo.svg",
   },

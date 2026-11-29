@@ -86,7 +86,7 @@
   },
   "build": {
     "appId": "com.vibe.musicplayer",
-    "productName": "MIMI Music Player",
+    "productName": "Canto",
     "directories": {
       "output": "dist-electron"
     },

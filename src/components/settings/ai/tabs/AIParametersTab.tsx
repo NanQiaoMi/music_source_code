@@ -188,7 +188,7 @@ export const AIParametersTab: React.FC<AIParametersTabProps> = ({ config, onUpda
             rows={4}
             value={systemPrompt}
             onChange={(e) => onUpdate({ systemPrompt: e.target.value })}
-            placeholder="自定义该模型在 MIMI 播放器中的分析风格、语言习惯与角色设定（留空则采用默认助手设定）..."
+            placeholder="自定义该模型在 Canto 中的分析风格、语言习惯与角色设定（留空则采用默认助手设定）..."
             className="w-full p-3 rounded-xl bg-white/[0.04] border border-white/[0.08] text-[12px] leading-relaxed text-white placeholder-white/25 outline-none focus:border-purple-500/60 focus:bg-white/[0.06] transition-all resize-none"
           />
         </div>

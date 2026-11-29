@@ -118,7 +118,7 @@ export default function FabricCanvas({
         canvas.add(lyricsText);
 
         // 5. Brand text
-        const brandText = new fabric.IText("MIMI MUSIC", {
+        const brandText = new fabric.IText("CANTO", {
           left: 30,
           top: 30,
           fontFamily: "sans-serif",

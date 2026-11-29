@@ -1,4 +1,14 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, protocol, net, shell } = require("electron");
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Tray,
+  Menu,
+  nativeImage,
+  protocol,
+  net,
+  shell,
+} = require("electron");
 const path = require("path");
 const fs = require("fs");
 const http = require("node:http");
@@ -83,7 +93,11 @@ async function waitForBackend(baseUrl, timeoutMs = 30000) {
 
 async function startBackend() {
   if (!app.isPackaged) {
-    backendState = { status: "external", baseUrl: `http://${DEFAULT_BACKEND_HOST}:8000`, error: null };
+    backendState = {
+      status: "external",
+      baseUrl: `http://${DEFAULT_BACKEND_HOST}:8000`,
+      error: null,
+    };
     console.log("开发模式：跳过内置后端启动，请运行 npm run backend");
     return true;
   }
@@ -285,7 +299,7 @@ function createTray() {
     { label: "退出", click: () => app.quit() },
   ]);
 
-  tray.setToolTip("Vibe Music Player");
+  tray.setToolTip("Canto");
   tray.setContextMenu(contextMenu);
   tray.on("double-click", () => {
     mainWindow?.show();
@@ -302,7 +316,9 @@ ipcMain.handle("toggle-desktop-lyrics", () => {
   return true;
 });
 
-ipcMain.handle("is-desktop-lyrics-open", () => Boolean(desktopLyricsWindow && !desktopLyricsWindow.isDestroyed()));
+ipcMain.handle("is-desktop-lyrics-open", () =>
+  Boolean(desktopLyricsWindow && !desktopLyricsWindow.isDestroyed())
+);
 ipcMain.handle("get-backend-status", () => backendState);
 ipcMain.handle("update-lyrics", (event, lyrics) => {
   if (desktopLyricsWindow && !desktopLyricsWindow.isDestroyed()) {

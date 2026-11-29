@@ -1495,7 +1495,7 @@ export function drawAnimeHandwrittenMV(ctx: EffectContext): void {
 
       const mainLyricText = formatJapaneseAnimeLyric(currentLine.text);
       const timestampText = formatLyricTimestamp(effectiveMusicTime);
-      const songInfoText = `${currentSong?.title ?? "MIMI PLAYER"} · ${currentSong?.artist ?? "Anime MV"}`;
+      const songInfoText = `${currentSong?.title ?? "CANTO"} · ${currentSong?.artist ?? "Anime MV"}`;
 
       // 1. 顶部毫秒级时间戳微注 (如 01:42.80)
       c.save();
@@ -1558,7 +1558,7 @@ export function drawAnimeHandwrittenMV(ctx: EffectContext): void {
     }
   } else {
     // 待机或纯间奏：展示手书水彩唱片铭牌与全景呼吸光晕
-    const title = currentSong?.title || "MIMI PLAYER";
+    const title = currentSong?.title || "CANTO";
     const artist = currentSong?.artist || "Anime Handwritten MV";
 
     const titleSize = Math.max(30, Math.min(width * 0.05, 56));

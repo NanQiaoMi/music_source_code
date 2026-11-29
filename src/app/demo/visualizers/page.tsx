@@ -34,7 +34,7 @@ const MOCK_LYRICS = [
 const DEMO_LAB_SONG = {
   id: "lab-song-01",
   title: "动漫手书 MV // 新海诚暮色",
-  artist: "MIMI Cinematic Studio",
+  artist: "Canto Cinematic Studio",
   album: "Cinematic Odyssey Vol.1",
   cover: "/default-cover.svg",
   audioUrl: "",
@@ -224,12 +224,12 @@ export default function VisualizersLabPage() {
             className="flex items-center gap-2 text-xs font-medium text-white/70 hover:text-white transition-colors bg-white/5 hover:bg-white/10 px-3 py-1.5 rounded-full border border-white/10"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            返回 MIMI 播放器
+            返回 Canto
           </Link>
           <div className="h-4 w-px bg-white/15" />
           <h1 className="text-sm font-semibold tracking-tight text-white flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-cyan-400" />
-            <span>MIMI 动效实验室 (Visualizers & Dock Lab)</span>
+            <span>Canto 动效实验室 (Visualizers & Dock Lab)</span>
           </h1>
         </div>
 

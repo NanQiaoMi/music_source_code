@@ -211,7 +211,7 @@ export function describeCameraError(error: unknown): GestureErrorState {
         code: "unsupported",
         message: "当前环境不支持手势摄像头",
         recoverable: false,
-        hint: "请使用支持摄像头访问的浏览器，或在 MIMI 桌面客户端中使用。",
+        hint: "请使用支持摄像头访问的浏览器，或在 Canto 桌面客户端中使用。",
       };
     case "SecurityError":
       return {

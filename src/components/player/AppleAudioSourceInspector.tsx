@@ -472,7 +472,7 @@ export const AppleAudioSourceInspector: React.FC<AppleAudioSourceInspectorProps>
 
         {/* 底部 Apple Pill 按钮 */}
         <div className="px-6 py-4 border-t border-black/5 dark:border-white/10 bg-white/60 dark:bg-[#252528]/60 backdrop-blur-xl flex items-center justify-between">
-          <span className="text-xs text-[#858585]">MIMI Music Player · Next-Gen Audio Engine</span>
+          <span className="text-xs text-[#858585]">Canto · Next-Gen Audio Engine</span>
           <button
             type="button"
             onClick={onClose}

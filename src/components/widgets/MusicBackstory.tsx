@@ -256,7 +256,7 @@ export const MusicBackstory: React.FC = () => {
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-3 h-3 text-purple-500" />
                     <span className="text-[8px] font-black tracking-widest uppercase text-white">
-                      Mimi 智能协议
+                      Canto 智能协议
                     </span>
                   </div>
                   <span className="text-[8px] font-medium tracking-widest uppercase text-white">

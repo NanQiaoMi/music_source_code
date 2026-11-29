@@ -44,5 +44,20 @@
         ]
       }
     ]
-  }
+  },
+  "overrides": [
+    {
+      "files": ["electron/**/*.js"],
+      "env": {
+        "node": true,
+        "es2022": true
+      },
+      "globals": {
+        "Response": "readonly"
+      },
+      "rules": {
+        "@typescript-eslint/no-require-imports": "off"
+      }
+    }
+  ]
 }

@@ -580,7 +580,7 @@ export function analyzeKiroAudio(effectCtx: EffectContext, bpm = 120): KiroAudio
   );
 
   let songTitle = "KIRO MOTION";
-  let songArtist = "MIMI STUDIO";
+  let songArtist = "CANTO STUDIO";
   let duration = 180;
   let isPlaying = false;
   try {

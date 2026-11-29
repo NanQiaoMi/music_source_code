@@ -121,7 +121,7 @@ function renderWatermarkBadge(
 
   ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif`;
 
-  const infoText = `Hi-Res Lossless · ${song.title} - ${song.artist}${effectName ? ` [${effectName}]` : ""} · MIMI Vibe`;
+  const infoText = `Hi-Res Lossless · ${song.title} - ${song.artist}${effectName ? ` [${effectName}]` : ""} · Canto`;
   const textWidth = ctx.measureText(infoText).width;
   const badgeWidth = textWidth + paddingX * 2 + iconRadius * 2 + 10 * scale;
   const badgeHeight = fontSize + paddingY * 2;
