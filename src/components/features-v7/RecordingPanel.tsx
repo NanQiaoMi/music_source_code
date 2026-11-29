@@ -77,6 +77,23 @@ export function RecordingPanel({ isOpen, onClose, canvasRef, effectName }: Recor
   const hasBuiltInCanvasLyrics =
     effectName === "泰拉无限画布" || effectName === "温光浮字" || effectName === "全息恋人 MV";
 
+  const autoSyncedBuiltInLyricsRef = useRef(false);
+  useEffect(() => {
+    if (!isOpen) {
+      autoSyncedBuiltInLyricsRef.current = false;
+      return;
+    }
+    if (
+      !autoSyncedBuiltInLyricsRef.current &&
+      status === "idle" &&
+      hasBuiltInCanvasLyrics &&
+      includeLyrics
+    ) {
+      autoSyncedBuiltInLyricsRef.current = true;
+      setIncludeLyrics(false);
+    }
+  }, [isOpen, status, hasBuiltInCanvasLyrics, includeLyrics, setIncludeLyrics]);
+
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioDestinationRef = useRef<MediaStreamAudioDestinationNode | null>(null);
   const compositeControllerRef = useRef<OffscreenCompositeController | null>(null);
