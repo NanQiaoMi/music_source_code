@@ -34,23 +34,27 @@ import {
   drawAnimatedCornerLockBrackets,
   drawArchivalStampAndTape,
   drawBeatImpactAccent,
+  drawBotanicalEtchingVignette,
   drawChineseCloudScroll,
   drawConstellationEphemeris,
   drawDataMatrix2D,
   drawDendriticSnowCrystal,
   drawDiagonalHatchBand,
   drawGothicRoseTracery,
+  drawHeraldicKnightCrest,
   drawLissajousScope,
   drawLiveStatusBeacon,
   drawMicroEqualizer,
   drawMicroTelemetryCluster,
   drawOrbitalDialWidget,
+  drawPrayerFlagGarland,
   drawPrecisionGearTrain,
   drawScrollingTickerBand,
   drawSonarSweepOverlay,
   drawStyleOrnamentDivider,
   drawStyledTrace,
   drawTraditionalPatternBand,
+  drawVelvetProsceniumDrape,
   drawWaxSealStamp,
   fillMaterialTextureOverlay,
   proj3D,
@@ -3966,5 +3970,161 @@ describe("V10 Cinema MV Detail Overhaul — 8 Ornamental Primitives, 5 Kinetic E
     expect(recorded.setTransformCalls).toHaveLength(0);
     expect(recorded.compositeOps).not.toContain("screen");
     expect(recorded.compositeOps).not.toContain("lighter");
+  });
+});
+
+describe("V11 Full-12-Style Cinema Masterwork Overhaul", () => {
+  it("eliminates faux-bold CJK stacks (Noto Sans/Serif SC first), preserves LTR-06 palette, and keeps zero SimSun", () => {
+    expect(ARK_FONTS.CJK_TECH.startsWith('"Noto Sans SC"')).toBe(true);
+    expect(ARK_FONTS.CJK_TECH).toContain("ZCOOL QingKe HuangYou");
+    expect(ARK_FONTS.CJK_ELEGANT.startsWith('"Noto Serif SC"')).toBe(true);
+    expect(ARK_FONTS.CJK_ELEGANT).toContain("ZCOOL XiaoWei");
+    expect(ARK_FONTS.LATIN_EDITORIAL.startsWith('"Playfair Display"')).toBe(true);
+    for (const stack of Object.values(ARK_FONTS)) {
+      expect(stack).not.toContain("SimSun");
+    }
+
+    expect(resolveArkArtStyle(6)).toMatchObject({
+      code: "LTR-06",
+      isLight: true,
+      bg: "#F6F1E7",
+      surface: "#EDE5D6",
+      accent: "#B57C18",
+      accent2: "#3B5578",
+      danger: "#943A40",
+    });
+  });
+
+  it("renders all 4 V11 primitives across 0..11 with zero shadowBlur, zero per-particle gradients, zero setTransform & Polarity Fuse", () => {
+    for (let styleId = 0; styleId < 12; styleId += 1) {
+      const style = resolveArkArtStyle(styleId);
+      const rec = createRecordedMockCtx(1280, 720);
+      let maxShadowBlur = 0;
+      let radialGradCalls = 0;
+      const trackedCtx = new Proxy(rec.ctx, {
+        get(target, prop, receiver) {
+          if (prop === "createRadialGradient") {
+            return (...args: unknown[]) => {
+              radialGradCalls += 1;
+              return (target.createRadialGradient as (...a: unknown[]) => CanvasGradient)(...args);
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+        set(target, prop, value, receiver) {
+          if (prop === "shadowBlur" && typeof value === "number" && value > maxShadowBlur) {
+            maxShadowBlur = value;
+          }
+          return Reflect.set(target, prop, value, receiver);
+        },
+      });
+
+      expect(() =>
+        drawVelvetProsceniumDrape(
+          trackedCtx,
+          60,
+          80,
+          320,
+          180,
+          style.surface,
+          style.accent,
+          14.5,
+          0.85
+        )
+      ).not.toThrow();
+      expect(() =>
+        drawPrayerFlagGarland(
+          trackedCtx,
+          80,
+          120,
+          520,
+          140,
+          28,
+          [style.accent, style.accent2, style.ink],
+          14.5,
+          0.8
+        )
+      ).not.toThrow();
+      expect(() =>
+        drawHeraldicKnightCrest(
+          trackedCtx,
+          760,
+          240,
+          44,
+          style.accent,
+          style.accent2,
+          style.ink,
+          14.5,
+          0.85
+        )
+      ).not.toThrow();
+      expect(() =>
+        drawBotanicalEtchingVignette(
+          trackedCtx,
+          960,
+          360,
+          56,
+          style.ink,
+          style.accent,
+          50 + styleId,
+          0.75
+        )
+      ).not.toThrow();
+
+      expect(maxShadowBlur).toBe(0);
+      expect(radialGradCalls).toBe(0);
+      expect(rec.setTransformCalls).toHaveLength(0);
+      if (styleId === 2 || styleId === 6 || styleId === 8) {
+        expect(style.isLight).toBe(true);
+        expect(rec.compositeOps).not.toContain("screen");
+        expect(rec.compositeOps).not.toContain("lighter");
+      }
+    }
+  });
+
+  it("renders all 12 styles end-to-end with V11 kinetic wave, 11 upgraded frames & flagships, zero shadowBlur, zero setTransform, UI clearance & Polarity Fuse", () => {
+    for (let styleId = 0; styleId < 12; styleId += 1) {
+      const style = resolveArkArtStyle(styleId);
+      const { effectCtx, recorded } = createEffectCtx({
+        time: 4800 + styleId * 210,
+        params: {
+          styleMode: styleId + 1,
+          hudDetail: 1.0,
+          motionFx: 1.4,
+          letterbox: 1.0,
+          coverArtPlate: 1,
+          blueprintDensity: 1.2,
+          grainTexture: 1.0,
+        },
+      });
+      let maxShadowBlur = 0;
+      effectCtx.ctx = new Proxy(effectCtx.ctx, {
+        set(target, prop, value, receiver) {
+          if (prop === "shadowBlur" && typeof value === "number" && value > maxShadowBlur) {
+            maxShadowBlur = value;
+          }
+          return Reflect.set(target, prop, value, receiver);
+        },
+      });
+
+      expect(() => drawArknightsKineticCanvas(effectCtx)).not.toThrow();
+      expect(maxShadowBlur).toBe(0);
+      expect(recorded.setTransformCalls).toHaveLength(0);
+      for (const text of recorded.fillTexts) {
+        for (const enumName of ALL_ARK_PROTOTYPES) {
+          expect(text).not.toContain(enumName);
+        }
+      }
+      if (styleId === 2 || styleId === 6 || styleId === 8) {
+        expect(recorded.compositeOps).not.toContain("screen");
+        expect(recorded.compositeOps).not.toContain("lighter");
+      }
+
+      const lbRec = createRecordedMockCtx(1280, 720);
+      drawCinemaLetterbox(lbRec.ctx, 1280, 720, style, 1.0, style);
+      for (const call of lbRec.fillTextCalls) {
+        expect(call.x > 1280 - 260 && call.y < 78).toBe(false);
+      }
+    }
   });
 });

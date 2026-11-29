@@ -3782,3 +3782,467 @@ export function drawAmbientDriftMotes(
 
   ctx.restore();
 }
+
+// ---------------------------------------------------------------------------
+// V11 Signature Architectural & Illustrated Craft Primitives (Zero shadowBlur, Light-Safe)
+// ---------------------------------------------------------------------------
+
+/**
+ * Victorian royal velvet opera proscenium drape with scalloped pelmet swags,
+ * vertical velvet pleat folds, braided gold tie-back cords & swaying tassels.
+ */
+export function drawVelvetProsceniumDrape(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  primaryColor: string,
+  accentColor: string,
+  t60: number,
+  alpha = 1
+): void {
+  if (w <= 4 || h <= 4 || alpha <= 0.005) return;
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha *= alpha;
+
+  const sway = Math.sin(t60 * 0.85) * Math.min(8, w * 0.018);
+  const drapeW = w * 0.28;
+  const waistY = y + h * 0.56;
+  const pelmetH = Math.min(h * 0.16, Math.max(14, w * 0.065));
+
+  // Left & right swept velvet curtains with layered pleat folds
+  for (const side of [-1, 1] as const) {
+    const edgeX = side === -1 ? x : x + w;
+    const innerTopX = edgeX - side * drapeW * 1.18;
+    const waistX = edgeX - side * (drapeW * 0.42 + sway * side * 0.5);
+    const hemInnerX = edgeX - side * (drapeW * 0.78 - sway * side * 0.4);
+
+    // Base velvet body
+    ctx.fillStyle = hexToRgba(primaryColor, 0.34);
+    ctx.beginPath();
+    ctx.moveTo(edgeX, y);
+    ctx.lineTo(innerTopX, y);
+    ctx.bezierCurveTo(
+      innerTopX + side * drapeW * 0.18,
+      y + h * 0.24,
+      waistX - side * drapeW * 0.08,
+      waistY - h * 0.12,
+      waistX,
+      waistY
+    );
+    ctx.quadraticCurveTo(waistX - side * drapeW * 0.22, y + h * 0.78, hemInnerX, y + h);
+    ctx.lineTo(edgeX, y + h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Vertical sculpted velvet pleat ribs
+    ctx.strokeStyle = hexToRgba(primaryColor, 0.42);
+    ctx.lineWidth = 1.2;
+    for (let f = 1; f <= 3; f += 1) {
+      const frac = f / 4;
+      const topFx = edgeX - side * drapeW * (1.08 - frac * 0.78);
+      const midFx = edgeX - side * drapeW * (0.4 - frac * 0.26) + sway * 0.35;
+      const botFx = edgeX - side * drapeW * (0.7 - frac * 0.48) - sway * 0.25;
+      ctx.beginPath();
+      ctx.moveTo(topFx, y + pelmetH * 0.45);
+      ctx.quadraticCurveTo(midFx, waistY, botFx, y + h);
+      ctx.stroke();
+    }
+
+    // Gold inner edge piping trim
+    ctx.strokeStyle = hexToRgba(accentColor, 0.68);
+    ctx.lineWidth = 1.45;
+    ctx.beginPath();
+    ctx.moveTo(innerTopX, y);
+    ctx.bezierCurveTo(
+      innerTopX + side * drapeW * 0.18,
+      y + h * 0.24,
+      waistX - side * drapeW * 0.08,
+      waistY - h * 0.12,
+      waistX,
+      waistY
+    );
+    ctx.quadraticCurveTo(waistX - side * drapeW * 0.22, y + h * 0.78, hemInnerX, y + h);
+    ctx.stroke();
+
+    // Braided gold tie-back sash & pendant tassel at curtain waist
+    const tieOuterX = edgeX;
+    ctx.strokeStyle = hexToRgba(accentColor, 0.85);
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(tieOuterX, waistY - h * 0.03);
+    ctx.quadraticCurveTo((tieOuterX + waistX) * 0.5, waistY + h * 0.045, waistX, waistY);
+    ctx.stroke();
+
+    const tasselLen = Math.min(22, Math.max(8, h * 0.075));
+    const tasselSwing = sway * 0.65;
+    ctx.fillStyle = hexToRgba(accentColor, 0.85);
+    ctx.beginPath();
+    ctx.arc(waistX, waistY + 2, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(waistX, waistY + 4);
+    ctx.lineTo(waistX - 3.2 + tasselSwing, waistY + 4 + tasselLen);
+    ctx.lineTo(waistX + 3.2 + tasselSwing, waistY + 4 + tasselLen);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Scalloped upper proscenium pelmet / valance swags with gold bullion fringe
+  const swagCount = 4;
+  const swagW = w / swagCount;
+  ctx.fillStyle = hexToRgba(primaryColor, 0.44);
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + w, y);
+  for (let s = swagCount - 1; s >= 0; s -= 1) {
+    const sx1 = x + (s + 1) * swagW;
+    const sx0 = x + s * swagW;
+    const smx = (sx0 + sx1) * 0.5;
+    ctx.quadraticCurveTo(smx, y + pelmetH * 1.45, sx0, y + pelmetH * 0.52);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = hexToRgba(accentColor, 0.72);
+  ctx.lineWidth = 1.35;
+  ctx.beginPath();
+  for (let s = 0; s < swagCount; s += 1) {
+    const sx0 = x + s * swagW;
+    const sx1 = sx0 + swagW;
+    const smx = (sx0 + sx1) * 0.5;
+    if (s === 0) ctx.moveTo(sx0, y + pelmetH * 0.52);
+    ctx.quadraticCurveTo(smx, y + pelmetH * 1.45, sx1, y + pelmetH * 0.52);
+  }
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/**
+ * Kjerag Karlan catenary prayer-flag garland stretching from `(x1, y1)` to `(x2, y2)`
+ * with sagging rope, evenly hung triangular/rectangular pennants & alpine wind flutter.
+ */
+export function drawPrayerFlagGarland(
+  ctx: CanvasRenderingContext2D,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  sag: number,
+  colors: readonly string[],
+  t60: number,
+  alpha = 1
+): void {
+  if (alpha <= 0.005) return;
+  const dist = Math.hypot(x2 - x1, y2 - y1);
+  if (dist < 16) return;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha *= alpha;
+
+  const palette = colors.length > 0 ? colors : ["#2A5F8A", "#B84A39", "#4A647A"];
+  const mx = (x1 + x2) * 0.5;
+  const my = (y1 + y2) * 0.5 + sag + Math.sin(t60 * 1.25) * Math.min(8, Math.abs(sag) * 0.14 + 3);
+
+  // Prayer rope chord
+  ctx.strokeStyle = hexToRgba(palette[0]!, 0.68);
+  ctx.lineWidth = Math.max(1.1, Math.min(2.2, dist * 0.0022));
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.quadraticCurveTo(mx, my, x2, y2);
+  ctx.stroke();
+
+  // Evenly suspended swaying pennants along the quadratic catenary
+  const count = Math.max(5, Math.min(18, Math.round(dist / 36)));
+  const flagW = Math.max(6, Math.min(24, (dist / (count + 1)) * 0.62));
+  const flagH = flagW * 1.38;
+
+  for (let i = 1; i <= count; i += 1) {
+    const t = i / (count + 1);
+    const inv = 1 - t;
+    const fx = inv * inv * x1 + 2 * inv * t * mx + t * t * x2;
+    const fy = inv * inv * y1 + 2 * inv * t * my + t * t * y2;
+    const dtx = 2 * inv * (mx - x1) + 2 * t * (x2 - mx);
+    const dty = 2 * inv * (my - y1) + 2 * t * (y2 - my);
+    const ropeAng = Math.atan2(dty, dtx);
+    const flutter = Math.sin(t60 * 2.4 + i * 0.95) * 0.14;
+    const col = palette[(i - 1) % palette.length]!;
+
+    ctx.save();
+    ctx.translate(fx, fy);
+    ctx.rotate(ropeAng * 0.45 + flutter);
+
+    ctx.fillStyle = hexToRgba(col, 0.78);
+    ctx.beginPath();
+    if (i % 3 === 0) {
+      // Pointed Karlan swallowtail pennant
+      ctx.moveTo(-flagW * 0.5, 0);
+      ctx.lineTo(flagW * 0.5, 0);
+      ctx.lineTo(flagW * 0.45, flagH);
+      ctx.lineTo(0, flagH * 0.76);
+      ctx.lineTo(-flagW * 0.45, flagH);
+    } else {
+      // Classic rectangular woodblock prayer flag
+      ctx.moveTo(-flagW * 0.5, 0);
+      ctx.lineTo(flagW * 0.5, 0);
+      ctx.lineTo(flagW * 0.44, flagH);
+      ctx.lineTo(-flagW * 0.44, flagH);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle inner hairline woodblock glyph bar
+    ctx.strokeStyle = hexToRgba("#FFFFFF", 0.46);
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(-flagW * 0.24, flagH * 0.34);
+    ctx.lineTo(flagW * 0.24, flagH * 0.34);
+    ctx.moveTo(-flagW * 0.16, flagH * 0.56);
+    ctx.lineTo(flagW * 0.16, flagH * 0.56);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Kazimierz Knight-Arena heraldic escutcheon crest with crossed jousting lances,
+ * nested kinetic chevrons, 3-point crown finial & subtle telemetry ticks.
+ */
+export function drawHeraldicKnightCrest(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  accentColor: string,
+  accent2Color: string,
+  inkColor: string,
+  t60: number,
+  alpha = 1
+): void {
+  if (radius <= 6 || alpha <= 0.005) return;
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha *= alpha;
+  ctx.translate(cx, cy);
+
+  const w = radius * 0.84;
+  const topY = -radius * 0.78;
+  const shoulderY = -radius * 0.22;
+  const tipY = radius * 0.96;
+
+  // Crossed ceremonial jousting lances behind escutcheon
+  ctx.strokeStyle = hexToRgba(inkColor, 0.48);
+  ctx.lineWidth = Math.max(1.2, radius * 0.028);
+  ctx.beginPath();
+  ctx.moveTo(-radius * 1.12, radius * 0.82);
+  ctx.lineTo(radius * 1.12, -radius * 0.92);
+  ctx.moveTo(radius * 1.12, radius * 0.82);
+  ctx.lineTo(-radius * 1.12, -radius * 0.92);
+  ctx.stroke();
+
+  // Lance pennant tips
+  ctx.fillStyle = hexToRgba(accent2Color, 0.72);
+  for (const side of [-1, 1] as const) {
+    ctx.beginPath();
+    ctx.moveTo(side * radius * 1.12, -radius * 0.92);
+    ctx.lineTo(side * radius * 0.92, -radius * 0.86);
+    ctx.lineTo(side * radius * 1.02, -radius * 0.68);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Outer heraldic shield escutcheon silhouette
+  ctx.fillStyle = hexToRgba(inkColor, 0.08);
+  ctx.strokeStyle = hexToRgba(accentColor, 0.88);
+  ctx.lineWidth = Math.max(1.5, radius * 0.036);
+  ctx.beginPath();
+  ctx.moveTo(0, topY - radius * 0.1);
+  ctx.lineTo(w, topY + radius * 0.08);
+  ctx.lineTo(w * 0.96, shoulderY);
+  ctx.quadraticCurveTo(w * 0.84, radius * 0.56, 0, tipY);
+  ctx.quadraticCurveTo(-w * 0.84, radius * 0.56, -w * 0.96, shoulderY);
+  ctx.lineTo(-w, topY + radius * 0.08);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Inner double-bevel escutcheon rule
+  const inset = 0.82;
+  ctx.strokeStyle = hexToRgba(accent2Color, 0.55);
+  ctx.lineWidth = Math.max(0.9, radius * 0.018);
+  ctx.beginPath();
+  ctx.moveTo(0, (topY - radius * 0.1) * inset);
+  ctx.lineTo(w * inset, (topY + radius * 0.08) * inset);
+  ctx.lineTo(w * 0.96 * inset, shoulderY * inset);
+  ctx.quadraticCurveTo(w * 0.84 * inset, radius * 0.56 * inset, 0, tipY * inset);
+  ctx.quadraticCurveTo(
+    -w * 0.84 * inset,
+    radius * 0.56 * inset,
+    -w * 0.96 * inset,
+    shoulderY * inset
+  );
+  ctx.lineTo(-w * inset, (topY + radius * 0.08) * inset);
+  ctx.closePath();
+  ctx.stroke();
+
+  // Triple nested neon knight chevrons inside shield
+  const pulse = 0.72 + 0.28 * Math.sin(t60 * 3.2);
+  for (let c = 0; c < 3; c += 1) {
+    const cyOff = -radius * 0.24 + c * radius * 0.34;
+    const span = w * (0.64 - c * 0.08);
+    ctx.strokeStyle = hexToRgba(c === 1 ? accent2Color : accentColor, c === 1 ? 0.9 * pulse : 0.86);
+    ctx.lineWidth = Math.max(1.5, radius * (0.046 - c * 0.008));
+    ctx.beginPath();
+    ctx.moveTo(-span, cyOff + radius * 0.24);
+    ctx.lineTo(0, cyOff - radius * 0.16);
+    ctx.lineTo(span, cyOff + radius * 0.24);
+    ctx.stroke();
+  }
+
+  // 3-spike heraldic crown finial above shield
+  const crownBaseY = topY - radius * 0.18;
+  ctx.strokeStyle = hexToRgba(accentColor, 0.82);
+  ctx.lineWidth = Math.max(1.1, radius * 0.024);
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.42, crownBaseY);
+  ctx.lineTo(-w * 0.48, crownBaseY - radius * 0.22);
+  ctx.lineTo(-w * 0.18, crownBaseY - radius * 0.09);
+  ctx.lineTo(0, crownBaseY - radius * 0.32);
+  ctx.lineTo(w * 0.18, crownBaseY - radius * 0.09);
+  ctx.lineTo(w * 0.48, crownBaseY - radius * 0.22);
+  ctx.lineTo(w * 0.42, crownBaseY);
+  ctx.closePath();
+  ctx.stroke();
+
+  // Subtle side kinetic wing ticks
+  ctx.strokeStyle = hexToRgba(inkColor, 0.42);
+  ctx.lineWidth = 1.0;
+  ctx.beginPath();
+  for (let k = -1; k <= 1; k += 1) {
+    const ty = k * radius * 0.22;
+    const len = radius * (k === 0 ? 0.26 : 0.16);
+    ctx.moveTo(-w * 1.12, ty);
+    ctx.lineTo(-w * 1.12 - len, ty);
+    ctx.moveTo(w * 1.12, ty);
+    ctx.lineTo(w * 1.12 + len, ty);
+  }
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/**
+ * Delicate copperplate botanical etching vignette (curved stem, alternating veined leaves,
+ * tiny accent blossom pods & fine folio framing arc) — strictly light-safe & zero shadowBlur.
+ */
+export function drawBotanicalEtchingVignette(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  inkColor: string,
+  accentColor: string,
+  seed: number,
+  alpha = 1
+): void {
+  if (radius <= 6 || alpha <= 0.005) return;
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha *= alpha;
+  ctx.translate(cx, cy);
+
+  const bend = (hash2D(seed * 17 + 3, 19) - 0.5) * radius * 0.55;
+  const stemStartY = radius * 0.92;
+  const stemEndY = -radius * 0.88;
+  const stemEndX = bend * 0.55;
+
+  // Fine oval botanical specimen plate hairline arc
+  ctx.strokeStyle = hexToRgba(inkColor, 0.22);
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, radius * 0.78, radius * 0.98, 0, -Math.PI * 0.78, Math.PI * 0.72);
+  ctx.stroke();
+
+  // Graceful curved main botanical stem
+  ctx.strokeStyle = hexToRgba(inkColor, 0.62);
+  ctx.lineWidth = Math.max(1.0, radius * 0.022);
+  ctx.beginPath();
+  ctx.moveTo(-bend * 0.25, stemStartY);
+  ctx.quadraticCurveTo(bend, 0, stemEndX, stemEndY);
+  ctx.stroke();
+
+  // Alternating fine-veined copperplate leaves along the stem
+  const leafPairs = 5;
+  for (let i = 1; i <= leafPairs; i += 1) {
+    const t = i / (leafPairs + 1);
+    const inv = 1 - t;
+    const sx = inv * inv * (-bend * 0.25) + 2 * inv * t * bend + t * t * stemEndX;
+    const sy = inv * inv * stemStartY + t * t * stemEndY;
+    const side = i % 2 === 0 ? 1 : -1;
+    const leafLen = radius * (0.44 - Math.abs(t - 0.45) * 0.32);
+    const leafW = leafLen * 0.34;
+    const leafAng =
+      (side === 1 ? -0.58 : Math.PI + 0.58) + (hash2D(seed + i * 23, 41) - 0.5) * 0.24;
+
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(leafAng);
+
+    // Leaf silhouette
+    ctx.fillStyle = hexToRgba(inkColor, 0.06);
+    ctx.strokeStyle = hexToRgba(inkColor, 0.56);
+    ctx.lineWidth = 0.95;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(leafLen * 0.48, -leafW, leafLen, 0);
+    ctx.quadraticCurveTo(leafLen * 0.48, leafW, 0, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Central midrib & delicate copperplate lateral veins
+    ctx.strokeStyle = hexToRgba(inkColor, 0.36);
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(leafLen * 0.88, 0);
+    for (let v = 1; v <= 3; v += 1) {
+      const vx = leafLen * (v * 0.22);
+      ctx.moveTo(vx, 0);
+      ctx.lineTo(vx + leafLen * 0.12, -leafW * 0.45);
+      ctx.moveTo(vx, 0);
+      ctx.lineTo(vx + leafLen * 0.12, leafW * 0.45);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Delicate accent blossom buds / archival seed pods at apex & upper nodes
+  const budPoints: readonly [number, number, number][] = [
+    [stemEndX, stemEndY, 3.2],
+    [stemEndX + radius * 0.16, stemEndY + radius * 0.18, 2.5],
+    [stemEndX - radius * 0.15, stemEndY + radius * 0.26, 2.3],
+  ];
+  for (const [bx, by, br] of budPoints) {
+    const scaledR = Math.max(1.8, (br / 40) * radius);
+    ctx.strokeStyle = hexToRgba(inkColor, 0.44);
+    ctx.lineWidth = 0.75;
+    ctx.beginPath();
+    ctx.moveTo(stemEndX, stemEndY + radius * 0.22);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+    ctx.fillStyle = hexToRgba(accentColor, 0.76);
+    ctx.beginPath();
+    ctx.arc(bx, by, scaledR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}

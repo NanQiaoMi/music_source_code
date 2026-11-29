@@ -13,17 +13,21 @@ import type { ArkCameraState } from "./arknightsCamera";
 import {
   drawAdaptiveBlueprintGrid,
   drawArchivalStampAndTape,
+  drawBotanicalEtchingVignette,
   drawChineseCloudScroll,
   drawConstellationEphemeris,
   drawDendriticSnowCrystal,
   drawDotMatrix,
   drawGothicRoseTracery,
+  drawHeraldicKnightCrest,
   drawOriginiumOctahedron3D,
   drawOriginiumRhombus,
+  drawPrayerFlagGarland,
   drawPrecisionGearTrain,
   drawRegistrationCross,
   drawRulerScale,
   drawSonarSweepOverlay,
+  drawVelvetProsceniumDrape,
   proj3D,
 } from "./arknightsGraphics";
 import type { ArkSectorWatermark } from "./arknightsPlanner";
@@ -467,27 +471,17 @@ export function drawArchitecturalStyleArtwork(
       ctx.lineWidth = 1.0;
       ctx.strokeRect(cardX, cardY, cardW, cardH);
 
-      // Subtle botanical/architectural line-engraving motif on left margin
-      ctx.strokeStyle = hexToRgba(style.muted, 0.34);
-      ctx.lineWidth = 0.85;
-      ctx.beginPath();
-      ctx.moveTo(cardX + cardW * 0.72, cardY + cardH - 18);
-      ctx.quadraticCurveTo(cardX + cardW * 0.64, cy, cardX + cardW * 0.76, cardY + 26);
-      ctx.stroke();
-      for (let lf = 0; lf < 4; lf += 1) {
-        const ly = cardY + 42 + lf * 24;
-        ctx.beginPath();
-        ctx.ellipse(
-          cardX + cardW * 0.7 + (lf % 2 === 0 ? -9 : 9),
-          ly,
-          8,
-          3.2,
-          lf % 2 === 0 ? -0.45 : 0.45,
-          0,
-          Math.PI * 2
-        );
-        ctx.stroke();
-      }
+      // Subtle copperplate botanical etching vignette on right archival margin
+      drawBotanicalEtchingVignette(
+        ctx,
+        cardX + cardW * 0.74,
+        cy + 2,
+        Math.min(cardW * 0.24, cardH * 0.38),
+        style.ink,
+        style.accent,
+        seed + 17,
+        0.78
+      );
 
       // Ruled lines & black/crimson redaction bars
       for (let row = 0; row < 6; row += 1) {
@@ -1005,11 +999,21 @@ export function drawArchitecturalStyleArtwork(
     }
 
     case "glacier-peaks": {
-      // KJR-08: Woodcut alpine ridges + dendritic 6-fold snowflakes + swaying prayer flags (light-safe)
+      // KJR-08: Woodcut alpine ridges + dendritic 6-fold snowflakes + swaying Karlan prayer-flag garland (light-safe)
       ctx.strokeStyle = hexToRgba(style.accent, 0.42);
       ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.arc(cx, y + h * 0.28, r * 0.56, 0, Math.PI * 2);
+      ctx.stroke();
+      // Fine alpine azimuth ticks around frost halo
+      ctx.strokeStyle = hexToRgba(style.accent, 0.34);
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      for (let t = 0; t < 12; t += 1) {
+        const a = (t / 12) * Math.PI * 2;
+        ctx.moveTo(cx + Math.cos(a) * r * 0.56, y + h * 0.28 + Math.sin(a) * r * 0.56);
+        ctx.lineTo(cx + Math.cos(a) * r * 0.64, y + h * 0.28 + Math.sin(a) * r * 0.64);
+      }
       ctx.stroke();
 
       for (let layer = 0; layer < 3; layer += 1) {
@@ -1032,23 +1036,18 @@ export function drawArchitecturalStyleArtwork(
         ctx.fill();
       }
 
-      const sway = Math.sin(t60 * 1.4) * 5;
-      ctx.strokeStyle = hexToRgba(style.accent2, 0.72);
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(x + 12, y + h * 0.22);
-      ctx.quadraticCurveTo(cx, y + h * 0.34 + sway, x + w - 12, y + h * 0.18);
-      ctx.stroke();
-      for (let f = 1; f <= 6; f += 1) {
-        const t = f / 7;
-        const fx = x + 12 + t * (w - 24);
-        const fy =
-          (1 - t) * (1 - t) * (y + h * 0.22) +
-          2 * (1 - t) * t * (y + h * 0.34 + sway) +
-          t * t * (y + h * 0.18);
-        ctx.fillStyle = f % 2 === 0 ? style.accent2 : style.accent;
-        ctx.fillRect(fx - 3, fy, 6, 9);
-      }
+      // Authentic Karlan catenary prayer-flag garland draped across the glacial valley
+      drawPrayerFlagGarland(
+        ctx,
+        x + 10,
+        y + h * 0.24,
+        x + w - 10,
+        y + h * 0.18,
+        Math.max(18, h * 0.13),
+        [style.accent2, style.accent, style.ink],
+        t60,
+        0.92
+      );
 
       // Authentic dendritic 6-fold Karlan snow crystals
       drawDendriticSnowCrystal(ctx, cx, y + h * 0.28, r * 0.44, style.accent, t60 * 0.12, 0.78);
@@ -1058,11 +1057,11 @@ export function drawArchitecturalStyleArtwork(
     }
 
     case "clockwork-cathedral": {
-      // VIC-09: Meshed counter-rotating brass gear train + velvet proscenium + guilloché rosette
+      // VIC-09: Meshed counter-rotating brass gear train + royal velvet proscenium drape + guilloché rosette
       drawPrecisionGearTrain(
         ctx,
-        cx - r * 0.18,
-        cy + r * 0.06,
+        cx - r * 0.12,
+        cy + r * 0.08,
         r * 0.68,
         style.accent,
         style.accent2,
@@ -1072,8 +1071,8 @@ export function drawArchitecturalStyleArtwork(
 
       // Guilloché spirograph rosette accent in upper-right
       const gx = x + w - 42;
-      const gy = y + 42;
-      ctx.strokeStyle = hexToRgba(style.accent, 0.36);
+      const gy = y + 46;
+      ctx.strokeStyle = hexToRgba(style.accent, 0.4);
       ctx.lineWidth = 0.85;
       for (let k = 0; k < 6; k += 1) {
         ctx.beginPath();
@@ -1081,14 +1080,8 @@ export function drawArchitecturalStyleArtwork(
         ctx.stroke();
       }
 
-      // Royal velvet proscenium curtain drape
-      ctx.fillStyle = hexToRgba(style.accent2, 0.18);
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + w * 0.4, y);
-      ctx.quadraticCurveTo(x + w * 0.18, cy, x, y + h * 0.85);
-      ctx.closePath();
-      ctx.fill();
+      // Full Victorian opera velvet proscenium drape with scalloped valance & gold tassels
+      drawVelvetProsceniumDrape(ctx, x, y, w, h, style.accent2, style.accent, t60, 0.9);
       break;
     }
 
@@ -1112,17 +1105,24 @@ export function drawArchitecturalStyleArtwork(
         }
         ctx.stroke();
       }
-      // Elder rune compass ring
-      ctx.strokeStyle = hexToRgba(style.accent, 0.46);
+      // Elder rune compass ring + carved Sami diamond-rune talisman vertices
+      ctx.strokeStyle = hexToRgba(style.accent, 0.48);
       ctx.lineWidth = 1.1;
       ctx.beginPath();
       ctx.arc(cx, cy + r * 0.08, r * 0.68, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.36);
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.arc(cx, cy + r * 0.08, r * 0.84, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = hexToRgba(style.accent, 0.52);
+      ctx.lineWidth = 1.1;
       ctx.beginPath();
       for (let k = 0; k < 8; k += 1) {
         const a = (k / 8) * Math.PI * 2 + t60 * 0.06;
         ctx.moveTo(cx + Math.cos(a) * r * 0.56, cy + r * 0.08 + Math.sin(a) * r * 0.56);
-        ctx.lineTo(cx + Math.cos(a) * r * 0.76, cy + r * 0.08 + Math.sin(a) * r * 0.76);
+        ctx.lineTo(cx + Math.cos(a) * r * 0.84, cy + r * 0.08 + Math.sin(a) * r * 0.84);
       }
       ctx.stroke();
 
@@ -1173,16 +1173,18 @@ export function drawArchitecturalStyleArtwork(
       }
       ctx.stroke();
 
-      for (let k = 0; k < 3; k += 1) {
-        const oy = cy - 18 + k * 22;
-        ctx.strokeStyle = k === 1 ? style.accent2 : style.accent;
-        ctx.lineWidth = 2.4 - k * 0.4;
-        ctx.beginPath();
-        ctx.moveTo(cx - r * 0.72, oy + 22);
-        ctx.lineTo(cx, oy - 18);
-        ctx.lineTo(cx + r * 0.72, oy + 22);
-        ctx.stroke();
-      }
+      // Monumental Kazimierz Heraldic Knight Crest centerpiece
+      drawHeraldicKnightCrest(
+        ctx,
+        cx,
+        cy + 4,
+        r * (0.94 + audio.beatPulse * 0.06),
+        style.accent,
+        style.accent2,
+        style.ink,
+        t60,
+        0.92
+      );
       break;
     }
   }
@@ -1401,6 +1403,20 @@ export function renderCameraAnchoredFarPlane(
           ctx.beginPath();
           ctx.arc(cx + 340, cy + 160, 74, 0, Math.PI * 2);
           ctx.stroke();
+
+          // Subtle copperplate botanical specimen etching on alternating archival sheets (light-safe)
+          if ((gx + gy) % 2 === 0) {
+            drawBotanicalEtchingVignette(
+              ctx,
+              cx - 210,
+              cy + 18,
+              210,
+              style.ink,
+              style.accent,
+              gx * 19 + gy * 37,
+              0.24
+            );
+          }
 
           ctx.strokeStyle = hexToRgba(style.accent, 0.16);
           ctx.lineWidth = 1.8;
@@ -1738,7 +1754,7 @@ export function renderCameraAnchoredFarPlane(
     }
 
     case "glacier-peaks": {
-      // KJR-08: Snowy Karlan ridges + 6-fold branched snowflakes + curved prayer-flag pennant arcs (light-safe)
+      // KJR-08: Snowy Karlan ridges + 6-fold branched dendritic snowflake + sweeping Karlan prayer-flag garland (light-safe)
       for (let layer = 0; layer < 3; layer += 1) {
         const ridgeY = cam.y + (layer - 0.6) * 420;
         ctx.fillStyle = hexToRgba(layer === 0 ? style.accent : style.ink, 0.045 + layer * 0.02);
@@ -1757,32 +1773,35 @@ export function renderCameraAnchoredFarPlane(
         ctx.fillStyle = hexToRgba(style.bg, 0.34);
         ctx.fillRect(x0, ridgeY - 30 + Math.cos(t60 * 0.2 + layer) * 24, 6400, 52);
       }
-      // Curved Karlan prayer-flag pennant arc
-      ctx.strokeStyle = hexToRgba(style.accent2, 0.22);
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(cam.x - 1600, cam.y - 640);
-      ctx.quadraticCurveTo(cam.x, cam.y - 320, cam.x + 1600, cam.y - 680);
-      ctx.stroke();
 
-      // Giant faint 6-fold branched snowflake emblem
-      const fx = cam.x + 420;
-      const fy = cam.y - 360;
-      const fr = 440 * breath;
-      ctx.strokeStyle = hexToRgba(style.accent, 0.16);
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      for (let k = 0; k < 6; k += 1) {
-        const a = (k / 6) * Math.PI * 2;
-        ctx.moveTo(fx, fy);
-        ctx.lineTo(fx + Math.cos(a) * fr, fy + Math.sin(a) * fr);
-      }
-      ctx.stroke();
+      // Sweeping Karlan alpine prayer-flag garland across the distant ridge sky
+      drawPrayerFlagGarland(
+        ctx,
+        cam.x - 1650,
+        cam.y - 660,
+        cam.x + 1650,
+        cam.y - 700,
+        290,
+        [style.accent2, style.accent, style.ink],
+        t60,
+        0.34
+      );
+
+      // Giant faint dendritic 6-fold Karlan snow crystal emblem
+      drawDendriticSnowCrystal(
+        ctx,
+        cam.x + 420,
+        cam.y - 360,
+        440 * breath,
+        style.accent,
+        t60 * 0.03,
+        0.22
+      );
       break;
     }
 
     case "clockwork-cathedral": {
-      // VIC-09: Counter-rotating toothed brass gear trains & Gothic proscenium curtain arch curves
+      // VIC-09: Counter-rotating toothed brass gear trains & monumental royal velvet proscenium curtains
       for (let gx = baseCellX - 1; gx <= baseCellX + 1; gx += 1) {
         for (let gy = baseCellY - 1; gy <= baseCellY + 1; gy += 1) {
           if ((gx + gy) % 2 !== 0) continue;
@@ -1805,7 +1824,7 @@ export function renderCameraAnchoredFarPlane(
             ctx.lineTo(cx + Math.cos(a) * rad * 1.06, cy + Math.sin(a) * rad * 1.06);
           }
           ctx.stroke();
-          // Meshing secondary counter-rotating brass pinion
+          // Meshing secondary counter-rotating brass pinion with gear teeth
           const pinX = cx + rad * 1.32;
           const pinY = cy - rad * 0.42;
           const pinR = rad * 0.36;
@@ -1813,22 +1832,32 @@ export function renderCameraAnchoredFarPlane(
           ctx.beginPath();
           ctx.arc(pinX, pinY, pinR, 0, Math.PI * 2);
           ctx.stroke();
+          ctx.beginPath();
+          for (let i = 0; i < 10; i += 1) {
+            const a = (i / 10) * Math.PI * 2 - spin * 2.2;
+            ctx.moveTo(pinX + Math.cos(a) * pinR * 0.84, pinY + Math.sin(a) * pinR * 0.84);
+            ctx.lineTo(pinX + Math.cos(a) * pinR * 1.12, pinY + Math.sin(a) * pinR * 1.12);
+          }
+          ctx.stroke();
         }
       }
-      // Proscenium velvet arch drape
-      ctx.fillStyle = hexToRgba(style.accent2, 0.06);
-      ctx.beginPath();
-      ctx.moveTo(cam.x - 2800, cam.y - 1600);
-      ctx.lineTo(cam.x - 1100, cam.y - 1600);
-      ctx.quadraticCurveTo(cam.x - 1900, cam.y, cam.x - 2400, cam.y + 1600);
-      ctx.lineTo(cam.x - 2800, cam.y + 1600);
-      ctx.closePath();
-      ctx.fill();
+      // Monumental royal opera velvet proscenium arch drape framing the far stage
+      drawVelvetProsceniumDrape(
+        ctx,
+        cam.x - 2400,
+        cam.y - 1450,
+        4800,
+        2900,
+        style.accent2,
+        style.accent,
+        t60,
+        0.24
+      );
       break;
     }
 
     case "boreal-aurora": {
-      // SAM-10: Multi-ribbon aurora silk curtains + carved vertical rune totem monoliths
+      // SAM-10: Multi-ribbon aurora silk curtains + vertical magnetic striations + carved rune totem monoliths
       for (let b = 0; b < 4; b += 1) {
         const yBase = cam.y - 520 + b * 240;
         ctx.strokeStyle = hexToRgba(b % 2 === 0 ? style.accent : style.accent2, 0.14 - b * 0.02);
@@ -1843,6 +1872,17 @@ export function renderCameraAnchoredFarPlane(
         }
         ctx.stroke();
       }
+      // Vertical aurora curtain silk striations
+      ctx.strokeStyle = hexToRgba(style.accent, 0.075);
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      for (let sx = -2200; sx <= 2200; sx += 260) {
+        const ax = cam.x + sx + Math.sin(t60 * 0.2 + sx * 0.003) * 40;
+        const ay = cam.y - 520 + Math.sin(ax * 0.0018 + t60 * 0.25) * 160;
+        ctx.moveTo(ax, ay - 220);
+        ctx.lineTo(ax, ay + 240);
+      }
+      ctx.stroke();
       // Carved vertical rune totem monolith silhouettes
       ctx.strokeStyle = hexToRgba(style.accent, 0.18);
       ctx.lineWidth = 2.0;
@@ -1864,7 +1904,7 @@ export function renderCameraAnchoredFarPlane(
     }
 
     case "arena-beams": {
-      // KZM-11: Crossing arena spotlights + heraldic shield-chevron gantries
+      // KZM-11: Crossing arena spotlights + stadium gantry truss + suspended heraldic knight crests
       const sweep = Math.sin(t60 * 0.35) * 420;
       ctx.fillStyle = hexToRgba(style.accent, 0.065 + beatPulse * 0.03);
       ctx.beginPath();
@@ -1896,6 +1936,22 @@ export function renderCameraAnchoredFarPlane(
         ctx.lineTo(cam.x + tx + 180, trussY);
       }
       ctx.stroke();
+
+      // Suspended Kazimierz Heraldic Knight Crests anchored beneath arena gantry
+      for (let gx = baseCellX - 1; gx <= baseCellX + 1; gx += 1) {
+        const crestX = (gx + 0.5) * tile;
+        drawHeraldicKnightCrest(
+          ctx,
+          crestX,
+          trussY + 340,
+          175 * breath,
+          style.accent,
+          style.accent2,
+          style.ink,
+          t60,
+          0.22
+        );
+      }
       break;
     }
   }
