@@ -23,6 +23,47 @@ export interface OffscreenRendererOptions {
   effectName?: string;
 }
 
+export interface AspectCoverCrop {
+  sx: number;
+  sy: number;
+  sw: number;
+  sh: number;
+}
+
+/**
+ * Compute center-aligned object-fit: cover source crop preserving exact destination aspect ratio
+ * so non-16:9 browser windows never stretch or squash exported video frames.
+ */
+export function computeAspectCoverCrop(
+  srcW: number,
+  srcH: number,
+  dstW: number,
+  dstH: number
+): AspectCoverCrop {
+  const safeSrcW = Math.max(1, srcW);
+  const safeSrcH = Math.max(1, srcH);
+  const safeDstW = Math.max(1, dstW);
+  const safeDstH = Math.max(1, dstH);
+
+  const srcAspect = safeSrcW / safeSrcH;
+  const dstAspect = safeDstW / safeDstH;
+
+  let sw = safeSrcW;
+  let sh = safeSrcH;
+  if (srcAspect > dstAspect) {
+    sw = safeSrcH * dstAspect;
+  } else if (srcAspect < dstAspect) {
+    sh = safeSrcW / dstAspect;
+  }
+
+  sw = Math.min(safeSrcW, Math.max(1, sw));
+  sh = Math.min(safeSrcH, Math.max(1, sh));
+  const sx = Math.max(0, (safeSrcW - sw) * 0.5);
+  const sy = Math.max(0, (safeSrcH - sh) * 0.5);
+
+  return { sx, sy, sw, sh };
+}
+
 export function createOffscreenCompositeStream(
   options: OffscreenRendererOptions
 ): OffscreenCompositeController {
@@ -57,19 +98,12 @@ export function createOffscreenCompositeStream(
     if (!isRunning) return;
 
     if (!isPaused && ctx) {
-      // 1. Draw source canvas scaled to target canvas
+      // 1. Draw source canvas center-cropped to exact target aspect ratio (zero window distortion)
       if (sourceCanvas.width > 0 && sourceCanvas.height > 0) {
-        ctx.drawImage(
-          sourceCanvas,
-          0,
-          0,
-          sourceCanvas.width,
-          sourceCanvas.height,
-          0,
-          0,
-          width,
-          height
-        );
+        const crop = computeAspectCoverCrop(sourceCanvas.width, sourceCanvas.height, width, height);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(sourceCanvas, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, width, height);
       } else {
         ctx.fillStyle = "#0a0a0f";
         ctx.fillRect(0, 0, width, height);
