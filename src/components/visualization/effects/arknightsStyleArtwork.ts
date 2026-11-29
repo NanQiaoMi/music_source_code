@@ -13,16 +13,20 @@ import type { ArkCameraState } from "./arknightsCamera";
 import {
   drawAdaptiveBlueprintGrid,
   drawArchivalStampAndTape,
+  drawBaroqueScrollArch,
   drawBotanicalEtchingVignette,
   drawCelestialPhaseStrip,
   drawChineseCloudScroll,
   drawConstellationEphemeris,
   drawDendriticSnowCrystal,
   drawDotMatrix,
+  drawFlowingSilkRibbon,
   drawGothicRoseTracery,
   drawGuillocheRosette,
   drawHeraldicKnightCrest,
   drawKineticSpeedBurst,
+  drawOrbitalAstrolabeArc,
+  drawOrganicDeckleSilhouette,
   drawOriginiumOctahedron3D,
   drawOriginiumRhombus,
   drawPrayerFlagGarland,
@@ -393,6 +397,19 @@ export function drawArchitecturalStyleArtwork(
         hexToRgba(style.muted, 0.45),
         style.accent
       );
+      // V13 sweeping orbital telemetry astrolabe ring framing Originium polyhedron
+      drawOrbitalAstrolabeArc(
+        ctx,
+        cx,
+        cy,
+        r * 1.16,
+        r * 0.42,
+        -0.36,
+        style.accent2,
+        style.accent,
+        t60,
+        0.58
+      );
       // V12 vertical machined vernier caliber rail along left optical datum
       drawVernierCaliberRail(
         ctx,
@@ -409,7 +426,7 @@ export function drawArchitecturalStyleArtwork(
     }
 
     case "orbital-rings": {
-      // RL-02: Full orbital ephemeris + Hohmann transfer arcs + 5-phase celestial strip + star catalog
+      // RL-02: Full orbital ephemeris + V13 tilted astrolabe arcs + Hohmann transfer + 5-phase celestial strip
       drawConstellationEphemeris(
         ctx,
         cx,
@@ -420,6 +437,18 @@ export function drawArchitecturalStyleArtwork(
         style.accent2,
         t60,
         0.92
+      );
+      drawOrbitalAstrolabeArc(
+        ctx,
+        cx,
+        cy,
+        r * 1.18,
+        r * 0.44,
+        -0.42,
+        style.accent,
+        style.accent2,
+        t60,
+        0.76
       );
 
       // Hohmann transfer dashed arc + L1/L2 Lagrange markers
@@ -449,29 +478,55 @@ export function drawArchitecturalStyleArtwork(
     }
 
     case "redacted-archive": {
-      // BBL-03: Multi-layer deckle archival dossier collage + postmark stamp & tape + botanical engraving + guilloché emblem
+      // BBL-03: V13 organic deckle cotton-rag folio collage + botanical engraving + crimson silk thread + guilloché
       const cardX = x + 18;
       const cardY = y + 18;
       const cardW = Math.max(80, w - 36);
       const cardH = Math.max(80, h - 36);
 
-      // Under-sheet tilted -2.8°
+      // Under-sheet tilted -2.8° with handmade deckle edges (zero sharp fillRect/strokeRect)
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(-0.048);
-      ctx.fillStyle = hexToRgba(style.surface, 0.96);
-      ctx.fillRect(-cardW * 0.5, -cardH * 0.5, cardW, cardH);
-      ctx.strokeStyle = hexToRgba(style.ink, 0.22);
-      ctx.lineWidth = 1;
-      ctx.strokeRect(-cardW * 0.5, -cardH * 0.5, cardW, cardH);
+      drawOrganicDeckleSilhouette(
+        ctx,
+        -cardW * 0.5,
+        -cardH * 0.5,
+        cardW,
+        cardH,
+        hexToRgba(style.surface, 0.96),
+        hexToRgba(style.ink, 0.22),
+        seed + 3,
+        1
+      );
       ctx.restore();
 
-      // Top cotton folio card
-      ctx.fillStyle = hexToRgba(style.bg, 0.96);
-      ctx.fillRect(cardX, cardY, cardW, cardH);
-      ctx.strokeStyle = hexToRgba(style.ink, 0.36);
-      ctx.lineWidth = 1.0;
-      ctx.strokeRect(cardX, cardY, cardW, cardH);
+      // Top handmade cotton folio sheet with deckled perimeter
+      drawOrganicDeckleSilhouette(
+        ctx,
+        cardX,
+        cardY,
+        cardW,
+        cardH,
+        hexToRgba(style.bg, 0.96),
+        hexToRgba(style.ink, 0.34),
+        seed + 11,
+        1
+      );
+
+      // Flowing crimson archival binding silk thread across folio
+      drawFlowingSilkRibbon(
+        ctx,
+        cardX + 12,
+        cardY + cardH * 0.78,
+        cardX + cardW - 12,
+        cardY + cardH * 0.24,
+        14,
+        style.accent,
+        style.ink,
+        t60,
+        0.54
+      );
 
       // Subtle copperplate botanical etching vignette on right archival margin
       drawBotanicalEtchingVignette(
@@ -528,7 +583,7 @@ export function drawArchitecturalStyleArtwork(
     }
 
     case "holo-grid": {
-      // EF-04: Isometric 3D Talos-II CAD truss + vernier caliber rails + hazard marquee
+      // EF-04: Isometric 3D Talos-II CAD truss + orbital relay arc + vernier caliber rail
       ctx.strokeStyle = hexToRgba(style.accent2, 0.28);
       ctx.lineWidth = 0.9;
       ctx.beginPath();
@@ -537,6 +592,19 @@ export function drawArchitecturalStyleArtwork(
         ctx.lineTo(cx + i * 64, y + h);
       }
       ctx.stroke();
+
+      drawOrbitalAstrolabeArc(
+        ctx,
+        cx,
+        cy,
+        r * 1.08,
+        r * 0.36,
+        0.28,
+        style.accent2,
+        style.accent,
+        t60,
+        0.52
+      );
 
       const tiers = [-1.05, -0.35, 0.35, 1.05] as const;
       const radii = [0.34, 0.46, 0.58, 0.74] as const;
@@ -653,7 +721,7 @@ export function drawArchitecturalStyleArtwork(
     }
 
     case "noir-curtain": {
-      // SRC-04: Multi-layer Palladian colonnade + Kodak 5222 sprockets + Art-Deco guilloché medallion + rain streaks
+      // SRC-04: Multi-layer Palladian colonnade + Kodak 5222 sprockets + V13 Baroque arch & crimson silk
       ctx.fillStyle = hexToRgba(style.ink, 0.075);
       for (let i = -4; i <= 6; i += 1) {
         const sx = x + i * 34;
@@ -683,19 +751,20 @@ export function drawArchitecturalStyleArtwork(
       ctx.fillText("KODAK 5222  //  34A", x + 12, y + railH + 4);
       ctx.fillText("35A", x + w - 34, y + h - railH - 12);
 
-      // Art-Deco stepped corner filigree accents inside cinema frame
+      // Art-Deco sculptural scroll arch framing the interior cinema composition
       const innerY = y + railH + 14;
       const innerH = Math.max(40, h - railH * 2 - 22);
-      ctx.strokeStyle = hexToRgba(style.accent2, 0.46);
-      ctx.lineWidth = 1.0;
-      ctx.beginPath();
-      ctx.moveTo(x + 10, innerY + 18);
-      ctx.lineTo(x + 10, innerY);
-      ctx.lineTo(x + 28, innerY);
-      ctx.moveTo(x + w - 28, innerY + innerH);
-      ctx.lineTo(x + w - 10, innerY + innerH);
-      ctx.lineTo(x + w - 10, innerY + innerH - 18);
-      ctx.stroke();
+      drawBaroqueScrollArch(
+        ctx,
+        cx,
+        innerY + innerH * 0.5,
+        Math.max(48, w - 32),
+        innerH * 0.88,
+        style.ink,
+        style.accent2,
+        t60,
+        0.36
+      );
 
       // V12 dark-deco guilloché medallion behind central Palladian arch
       drawGuillocheRosette(
@@ -740,17 +809,24 @@ export function drawArchitecturalStyleArtwork(
       }
       ctx.stroke();
 
-      ctx.strokeStyle = style.accent;
-      ctx.lineWidth = 2.8;
-      ctx.beginPath();
-      ctx.moveTo(x + w * 0.14, y + h - railH - 8);
-      ctx.lineTo(x + w * 0.88, y + railH + 8);
-      ctx.stroke();
+      // Flowing crimson velvet ribbon slash replacing bare rigid line
+      drawFlowingSilkRibbon(
+        ctx,
+        x + w * 0.12,
+        y + h - railH - 10,
+        x + w * 0.88,
+        y + railH + 10,
+        16,
+        style.accent,
+        style.accent2,
+        t60,
+        0.78
+      );
       break;
     }
 
     case "topo-contours": {
-      // YAN-05: 青绿山水 + 祥云 + 冰裂纹 + 24-solar-term astrolabe + lunar phase strip + dual cinnabar seals
+      // YAN-05: 青绿山水 + 祥云 + 冰裂纹 + 24-solar-term astrolabe + lunar phase strip + calligraphic silk mist
       ctx.strokeStyle = hexToRgba(style.accent2, 0.2);
       ctx.lineWidth = 0.75;
       ctx.beginPath();
@@ -828,8 +904,19 @@ export function drawArchitecturalStyleArtwork(
         ctx.closePath();
         ctx.fill();
 
-        ctx.fillStyle = hexToRgba(style.bg, 0.58);
-        ctx.fillRect(x, baseY + 12, w, 8);
+        // Flowing organic valley mist silk ribbon instead of flat mist rectangle
+        drawFlowingSilkRibbon(
+          ctx,
+          x + 4,
+          baseY + 14,
+          x + w - 4,
+          baseY + 10,
+          9 + layer * 2,
+          style.accent2,
+          style.bg,
+          t60 + layer * 0.9,
+          0.32
+        );
       }
 
       const contourY = y + h * 0.32;
@@ -1047,6 +1134,32 @@ export function drawArchitecturalStyleArtwork(
       ctx.fill();
       ctx.restore();
 
+      // V13 undulating abyssal bioluminescent current ribbon + tilted bathymetry astrolabe arc
+      drawFlowingSilkRibbon(
+        ctx,
+        x + 12,
+        y + h * 0.72,
+        x + w - 12,
+        y + h * 0.58,
+        14,
+        style.accent,
+        style.accent2,
+        t60,
+        0.48
+      );
+      drawOrbitalAstrolabeArc(
+        ctx,
+        cx,
+        cy,
+        portR * 1.12,
+        portR * 0.48,
+        -0.32,
+        style.accent2,
+        style.accent,
+        t60,
+        0.52
+      );
+
       // V12 vertical bathymetric depth vernier caliber rail along left hull margin
       drawVernierCaliberRail(
         ctx,
@@ -1063,7 +1176,7 @@ export function drawArchitecturalStyleArtwork(
     }
 
     case "glacier-peaks": {
-      // KJR-08: Woodcut alpine ridges + dendritic 6-fold snowflakes + swaying Karlan prayer-flag garland (light-safe)
+      // KJR-08: Woodcut alpine ridges + dendritic 6-fold snowflakes + Karlan prayer flags + V13 snow-wind silk ribbons
       ctx.strokeStyle = hexToRgba(style.accent, 0.42);
       ctx.lineWidth = 1.4;
       ctx.beginPath();
@@ -1100,6 +1213,20 @@ export function drawArchitecturalStyleArtwork(
         ctx.fill();
       }
 
+      // V13 flowing alpine snow-wind silk ribbons drifting across glacial peaks (light-safe)
+      drawFlowingSilkRibbon(
+        ctx,
+        x + 8,
+        y + h * 0.56,
+        x + w - 8,
+        y + h * 0.44,
+        16,
+        style.accent,
+        style.accent2,
+        t60,
+        0.54
+      );
+
       // Authentic Karlan catenary prayer-flag garland draped across the glacial valley
       drawPrayerFlagGarland(
         ctx,
@@ -1121,7 +1248,19 @@ export function drawArchitecturalStyleArtwork(
     }
 
     case "clockwork-cathedral": {
-      // VIC-09: Meshed counter-rotating brass gear train + royal velvet proscenium drape + V12 guilloché rosette
+      // VIC-09: Meshed brass gear train + V13 Baroque scroll arch + velvet proscenium drape + guilloché rosette
+      drawBaroqueScrollArch(
+        ctx,
+        cx,
+        cy + 4,
+        Math.max(60, w - 26),
+        Math.max(60, h - 24),
+        style.accent,
+        style.accent2,
+        t60,
+        0.64
+      );
+
       drawPrecisionGearTrain(
         ctx,
         cx - r * 0.12,
@@ -1145,31 +1284,51 @@ export function drawArchitecturalStyleArtwork(
         0.72
       );
 
+      // V13 gilded opera stage silk ribbon flourish
+      drawFlowingSilkRibbon(
+        ctx,
+        x + 18,
+        y + h - 28,
+        x + w - 18,
+        y + h - 22,
+        10,
+        style.accent,
+        style.accent2,
+        t60,
+        0.58
+      );
+
       // Full Victorian opera velvet proscenium drape with scalloped valance & gold tassels
       drawVelvetProsceniumDrape(ctx, x, y, w, h, style.accent2, style.accent, t60, 0.9);
       break;
     }
 
     case "boreal-aurora": {
-      // SAM-10: Striated aurora silk curtains + 5-phase lunar strip + Elder rune compass + boreal pine silhouette
-      for (let band = 0; band < 3; band += 1) {
-        const baseY = y + h * (0.22 + band * 0.11);
-        ctx.strokeStyle = hexToRgba(
-          band % 2 === 0 ? style.accent : style.accent2,
-          0.6 - band * 0.12
-        );
-        ctx.lineWidth = 4 - band * 0.8;
-        ctx.beginPath();
-        for (let i = 0; i <= 24; i += 1) {
-          const t = i / 24;
-          const px = x + 10 + t * (w - 20);
-          const py =
-            baseY + Math.sin(t * Math.PI * 2.4 + t60 * 0.55 + band * 1.1) * (16 + audio.mid * 14);
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.stroke();
-      }
+      // SAM-10: V13 flowing aurora silk curtains + 5-phase lunar strip + boreal astrolabe + Elder compass
+      drawFlowingSilkRibbon(
+        ctx,
+        x + 8,
+        y + h * 0.26,
+        x + w - 8,
+        y + h * 0.34,
+        20 + audio.mid * 10,
+        style.accent,
+        style.accent2,
+        t60,
+        0.74
+      );
+      drawFlowingSilkRibbon(
+        ctx,
+        x + 8,
+        y + h * 0.38,
+        x + w - 8,
+        y + h * 0.28,
+        16 + audio.mid * 8,
+        style.accent2,
+        style.accent,
+        t60 + 1.4,
+        0.56
+      );
 
       // V12 boreal lunar phase strip above aurora sky
       drawCelestialPhaseStrip(
@@ -1181,6 +1340,20 @@ export function drawArchitecturalStyleArtwork(
         style.accent,
         t60,
         0.76
+      );
+
+      // V13 celestial borealis astrolabe orbit framing Elder rune compass
+      drawOrbitalAstrolabeArc(
+        ctx,
+        cx,
+        cy + r * 0.08,
+        r * 1.04,
+        r * 0.38,
+        -0.28,
+        style.accent,
+        style.accent2,
+        t60,
+        0.58
       );
 
       // Elder rune compass ring + carved Sami diamond-rune talisman vertices
@@ -1220,7 +1393,7 @@ export function drawArchitecturalStyleArtwork(
     }
 
     case "arena-beams": {
-      // KZM-11: Intersecting stadium light cones + V12 kinetic focus speed burst + heraldic knight crest
+      // KZM-11: Intersecting stadium light cones + V12 kinetic focus burst + V13 swept wing silk ribbon + knight crest
       const beamAlpha = 0.14 + audio.beatPulse * 0.08;
       ctx.fillStyle = hexToRgba(style.accent, beamAlpha);
       ctx.beginPath();
@@ -1252,18 +1425,19 @@ export function drawArchitecturalStyleArtwork(
         0.58
       );
 
-      // Kinetic diagonal speed-lines
-      ctx.strokeStyle = hexToRgba(style.ink, 0.24);
-      ctx.lineWidth = 1.0;
-      ctx.beginPath();
-      for (let s = 0; s < 6; s += 1) {
-        const sy = y + 20 + s * ((h - 40) / 5);
-        ctx.moveTo(x + 12, sy);
-        ctx.lineTo(x + 42 + (s % 2) * 22, sy);
-        ctx.moveTo(x + w - 42 - (s % 2) * 22, sy);
-        ctx.lineTo(x + w - 12, sy);
-      }
-      ctx.stroke();
+      // V13 dynamic broadcast silk ribbon streaking across stadium deck
+      drawFlowingSilkRibbon(
+        ctx,
+        x + 10,
+        y + h * 0.76,
+        x + w - 10,
+        y + h * 0.24,
+        18,
+        style.accent,
+        style.accent2,
+        t60 * 1.4,
+        0.64
+      );
 
       // Monumental Kazimierz Heraldic Knight Crest centerpiece
       drawHeraldicKnightCrest(
@@ -1478,8 +1652,18 @@ export function renderCameraAnchoredFarPlane(
         for (let gy = baseCellY - 1; gy <= baseCellY + 1; gy += 1) {
           const cx = gx * tile;
           const cy = gy * tile;
-          ctx.fillStyle = hexToRgba(style.surface, 0.42);
-          ctx.fillRect(cx - 520, cy - 320, 1040, 640);
+          // V13 handmade organic deckle folio sheet silhouette (replaces bare fillRect)
+          drawOrganicDeckleSilhouette(
+            ctx,
+            cx - 520,
+            cy - 320,
+            1040,
+            640,
+            hexToRgba(style.surface, 0.42),
+            hexToRgba(style.ink, 0.11),
+            gx * 29 + gy * 47,
+            1
+          );
           // Left-margin 3-ring binder holes
           ctx.strokeStyle = hexToRgba(style.ink, 0.16);
           ctx.lineWidth = 1.6;
@@ -1498,7 +1682,7 @@ export function renderCameraAnchoredFarPlane(
           ctx.arc(cx + 340, cy + 160, 74, 0, Math.PI * 2);
           ctx.stroke();
 
-          // Subtle copperplate botanical specimen etching on alternating archival sheets (light-safe)
+          // Subtle copperplate botanical specimen etching & crimson silk ribbon on alternating sheets (light-safe)
           if ((gx + gy) % 2 === 0) {
             drawBotanicalEtchingVignette(
               ctx,
@@ -1509,6 +1693,18 @@ export function renderCameraAnchoredFarPlane(
               style.accent,
               gx * 19 + gy * 37,
               0.24
+            );
+            drawFlowingSilkRibbon(
+              ctx,
+              cx - 680,
+              cy + 40,
+              cx + 680,
+              cy - 40,
+              38,
+              style.accent,
+              style.ink,
+              t60,
+              0.16
             );
           }
 
@@ -1864,8 +2060,19 @@ export function renderCameraAnchoredFarPlane(
         ctx.closePath();
         ctx.fill();
 
-        ctx.fillStyle = hexToRgba(style.bg, 0.34);
-        ctx.fillRect(x0, ridgeY - 30 + Math.cos(t60 * 0.2 + layer) * 24, 6400, 52);
+        // V13 flowing alpine snow-wind silk ribbon replacing flat fog rectangle
+        drawFlowingSilkRibbon(
+          ctx,
+          x0,
+          ridgeY - 12,
+          x1,
+          ridgeY + 12,
+          44,
+          style.accent,
+          style.bg,
+          t60 + layer * 0.8,
+          0.22
+        );
       }
 
       // Sweeping Karlan alpine prayer-flag garland across the distant ridge sky
@@ -1895,7 +2102,7 @@ export function renderCameraAnchoredFarPlane(
     }
 
     case "clockwork-cathedral": {
-      // VIC-09: Counter-rotating toothed brass gear trains & monumental royal velvet proscenium curtains
+      // VIC-09: Counter-rotating toothed brass gear trains + V13 Baroque scroll arch + velvet proscenium curtains
       for (let gx = baseCellX - 1; gx <= baseCellX + 1; gx += 1) {
         for (let gy = baseCellY - 1; gy <= baseCellY + 1; gy += 1) {
           if ((gx + gy) % 2 !== 0) continue;
@@ -1935,7 +2142,18 @@ export function renderCameraAnchoredFarPlane(
           ctx.stroke();
         }
       }
-      // Monumental royal opera velvet proscenium arch drape framing the far stage
+      // Monumental Art-Nouveau Baroque scroll arch & royal opera velvet proscenium drape
+      drawBaroqueScrollArch(
+        ctx,
+        cam.x,
+        cam.y - 40,
+        2800 * breath,
+        2100 * breath,
+        style.accent,
+        style.accent2,
+        t60,
+        0.22
+      );
       drawVelvetProsceniumDrape(
         ctx,
         cam.x - 2400,
@@ -1951,20 +2169,21 @@ export function renderCameraAnchoredFarPlane(
     }
 
     case "boreal-aurora": {
-      // SAM-10: Multi-ribbon aurora silk curtains + vertical magnetic striations + carved rune totem monoliths
-      for (let b = 0; b < 4; b += 1) {
-        const yBase = cam.y - 520 + b * 240;
-        ctx.strokeStyle = hexToRgba(b % 2 === 0 ? style.accent : style.accent2, 0.14 - b * 0.02);
-        ctx.lineWidth = 54 - b * 8;
-        ctx.beginPath();
-        const x0 = cam.x - 3200;
-        const x1 = cam.x + 3200;
-        for (let px = x0; px <= x1; px += 220) {
-          const py = yBase + Math.sin(px * 0.0018 + t60 * 0.25 + b * 0.9) * 180 * breath;
-          if (px === x0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.stroke();
+      // SAM-10: Multi-ribbon aurora silk curtains + V13 flowing boreal ribbons + carved rune monoliths
+      for (let b = 0; b < 3; b += 1) {
+        const yBase = cam.y - 520 + b * 260;
+        drawFlowingSilkRibbon(
+          ctx,
+          cam.x - 3000,
+          yBase,
+          cam.x + 3000,
+          yBase + (b % 2 === 0 ? 120 : -120),
+          165 * breath,
+          b % 2 === 0 ? style.accent : style.accent2,
+          b % 2 === 0 ? style.accent2 : style.accent,
+          t60 * 0.4 + b * 1.1,
+          0.34 - b * 0.05
+        );
       }
       // Vertical aurora curtain silk striations
       ctx.strokeStyle = hexToRgba(style.accent, 0.075);
@@ -2147,6 +2366,20 @@ export function renderStyleMidPlane(
           ctx.moveTo(rx, ry - 780);
           ctx.lineTo(rx, ry + 780);
           ctx.stroke();
+          if (gx === 0 && gy === 0) {
+            drawOrbitalAstrolabeArc(
+              ctx,
+              rx,
+              ry,
+              520,
+              210,
+              -0.34,
+              style.accent,
+              style.accent2,
+              0,
+              0.24 * density
+            );
+          }
         }
       }
       break;

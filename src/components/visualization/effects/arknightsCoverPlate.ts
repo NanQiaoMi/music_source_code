@@ -696,6 +696,23 @@ function bakeStylizedPlateCanvas(
             }
           }
 
+          // V13 seamless perimeter vignette feathering (preserves YAN-05 organic Xuan alpha & LTR-06 fresco untouched)
+          if (style.id !== 5 && style.id !== 6) {
+            const u = x / Math.max(1, w - 1);
+            const v = y / Math.max(1, h - 1);
+            const edgeDist = Math.min(u, 1 - u, v, 1 - v);
+            if (edgeDist < 0.14) {
+              const rimTone = smoothstep(0.0, 0.14, edgeDist);
+              const melt = 0.11 * (1 - rimTone);
+              tr = tr * (1 - melt) + bgR * melt;
+              tg = tg * (1 - melt) + bgG * melt;
+              tb = tb * (1 - melt) + bgB * melt;
+              if (edgeDist < 0.025) {
+                outAlpha = Math.round(outAlpha * smoothstep(0.0, 0.025, edgeDist));
+              }
+            }
+          }
+
           px[o] = clamp(Math.round(tr), 0, 255);
           px[o + 1] = clamp(Math.round(tg), 0, 255);
           px[o + 2] = clamp(Math.round(tb), 0, 255);
