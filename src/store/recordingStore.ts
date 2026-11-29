@@ -1,4 +1,7 @@
 import { create } from "zustand";
+import type { RecordingExportFormat } from "@/lib/recording/exportFormats";
+
+export type { RecordingExportFormat };
 
 export type RecordingStatus = "idle" | "recording" | "paused" | "processing" | "ready";
 export type RecordingQuality = "1080p" | "2k" | "720p";
@@ -55,6 +58,7 @@ export interface RecordingState {
   includeLyrics: boolean;
   includeWatermark: boolean;
   autoSongSync: boolean;
+  exportFormat: RecordingExportFormat;
 
   // Actions
   startRecording: () => void;
@@ -70,6 +74,7 @@ export interface RecordingState {
   setIncludeLyrics: (include: boolean) => void;
   setIncludeWatermark: (include: boolean) => void;
   setAutoSongSync: (autoSync: boolean) => void;
+  setExportFormat: (format: RecordingExportFormat) => void;
   clearRecording: () => void;
   downloadRecording: (customFileName?: string) => void;
 }
@@ -93,6 +98,7 @@ export const useRecordingStore = create<RecordingState>((set, get) => ({
   includeLyrics: true,
   includeWatermark: true,
   autoSongSync: true,
+  exportFormat: "mp4",
 
   startRecording: () =>
     set({
@@ -161,6 +167,8 @@ export const useRecordingStore = create<RecordingState>((set, get) => ({
   setIncludeWatermark: (includeWatermark) => set({ includeWatermark }),
 
   setAutoSongSync: (autoSongSync) => set({ autoSongSync }),
+
+  setExportFormat: (exportFormat) => set({ exportFormat }),
 
   clearRecording: () => {
     const { videoUrl } = get();
