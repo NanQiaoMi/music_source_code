@@ -422,6 +422,21 @@ export function applyArknightsPostFx(
       ctx.moveTo(width - innerPad - innerArm, height - innerPad);
       ctx.lineTo(width - innerPad, height - innerPad);
       ctx.lineTo(width - innerPad, height - innerPad - innerArm);
+      // Cinema optical registration midpoint fiducial hairlines (left, right, bottom — clear of top UI)
+      const midY = height * 0.5;
+      const midX = width * 0.5;
+      ctx.moveTo(gatePad, midY - 7);
+      ctx.lineTo(gatePad, midY + 7);
+      ctx.moveTo(gatePad, midY);
+      ctx.lineTo(gatePad + 6, midY);
+      ctx.moveTo(width - gatePad, midY - 7);
+      ctx.lineTo(width - gatePad, midY + 7);
+      ctx.moveTo(width - gatePad, midY);
+      ctx.lineTo(width - gatePad - 6, midY);
+      ctx.moveTo(midX - 8, height - gatePad);
+      ctx.lineTo(midX + 8, height - gatePad);
+      ctx.moveTo(midX, height - gatePad);
+      ctx.lineTo(midX, height - gatePad - 5);
       ctx.stroke();
     }
 

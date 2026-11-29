@@ -25,7 +25,12 @@ import {
   PRE_LOCK_LEAD_SEC,
   resolveNodeLifecycle,
 } from "./arknightsCamera";
-import { ArknightsCoverPlateCache, resolveCoverSourceUrl } from "./arknightsCoverPlate";
+import {
+  ArknightsCoverPlateCache,
+  computeCoverCropRect,
+  drawCoverImageCropped,
+  resolveCoverSourceUrl,
+} from "./arknightsCoverPlate";
 import {
   ARK_NEAR_CLIP_DIST,
   buildWeldedTracePoints,
@@ -35,13 +40,16 @@ import {
   drawArchivalStampAndTape,
   drawBeatImpactAccent,
   drawBotanicalEtchingVignette,
+  drawCelestialPhaseStrip,
   drawChineseCloudScroll,
   drawConstellationEphemeris,
   drawDataMatrix2D,
   drawDendriticSnowCrystal,
   drawDiagonalHatchBand,
   drawGothicRoseTracery,
+  drawGuillocheRosette,
   drawHeraldicKnightCrest,
+  drawKineticSpeedBurst,
   drawLissajousScope,
   drawLiveStatusBeacon,
   drawMicroEqualizer,
@@ -55,6 +63,7 @@ import {
   drawStyledTrace,
   drawTraditionalPatternBand,
   drawVelvetProsceniumDrape,
+  drawVernierCaliberRail,
   drawWaxSealStamp,
   fillMaterialTextureOverlay,
   proj3D,
@@ -4120,6 +4129,199 @@ describe("V11 Full-12-Style Cinema Masterwork Overhaul", () => {
         expect(recorded.compositeOps).not.toContain("lighter");
       }
 
+      const lbRec = createRecordedMockCtx(1280, 720);
+      drawCinemaLetterbox(lbRec.ctx, 1280, 720, style, 1.0, style);
+      for (const call of lbRec.fillTextCalls) {
+        expect(call.x > 1280 - 260 && call.y < 78).toBe(false);
+      }
+    }
+  });
+});
+
+describe("V12 Zero-Stretch Cover Cropping & Official MV Detail Overhaul", () => {
+  it("computes exact aspect-matched object-fit: cover crops and draws via 9-arg drawImage without stretching", () => {
+    const cases: readonly [number, number, number, number, number, number, number][] = [
+      [512, 512, 120, 460, 0.5, 0.5, 1.0], // tall lancet (LTR-06)
+      [512, 512, 1280, 260, 0.5, 0.5, 1.0], // wide monolith banner (EF-04)
+      [512, 512, 140, 420, 0.22, 0.5, 1.06], // left collage slice w/ Ken-Burns zoom
+      [512, 512, 140, 420, 0.78, 0.5, 1.35], // right collage slice w/ zoom
+      [800, 450, 300, 300, 0.0, 1.0, 1.2], // extreme corner focal clamping
+      [450, 800, 400, 200, 1.5, -0.5, 0.5], // out-of-range focal & zoom < 1 clamping
+    ];
+
+    for (const [srcW, srcH, dstW, dstH, fx, fy, zoom] of cases) {
+      const crop = computeCoverCropRect(srcW, srcH, dstW, dstH, fx, fy, zoom);
+      expect(crop.sx).toBeGreaterThanOrEqual(-1e-6);
+      expect(crop.sy).toBeGreaterThanOrEqual(-1e-6);
+      expect(crop.sw).toBeGreaterThan(0);
+      expect(crop.sh).toBeGreaterThan(0);
+      expect(crop.sx + crop.sw).toBeLessThanOrEqual(srcW + 1e-5);
+      expect(crop.sy + crop.sh).toBeLessThanOrEqual(srcH + 1e-5);
+      expect(Math.abs(crop.sw / crop.sh - dstW / dstH)).toBeLessThan(1e-5);
+    }
+
+    const drawImageCalls: unknown[][] = [];
+    const { ctx } = createRecordedMockCtx(1280, 720);
+    const spyCtx = new Proxy(ctx, {
+      get(target, prop, receiver) {
+        if (prop === "drawImage") {
+          return (...args: unknown[]) => {
+            drawImageCalls.push(args);
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+    const fakePlate = { width: 512, height: 512 } as HTMLCanvasElement;
+    drawCoverImageCropped(spyCtx, fakePlate, 40, 20, 160, 480, {
+      focalX: 0.22,
+      focalY: 0.5,
+      zoom: 1.06,
+    });
+    expect(drawImageCalls).toHaveLength(1);
+    expect(drawImageCalls[0]).toHaveLength(9);
+    const [, sx, sy, sw, sh, dx, dy, dw, dh] = drawImageCalls[0] as [
+      unknown,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
+    expect(dx).toBe(40);
+    expect(dy).toBe(20);
+    expect(dw).toBe(160);
+    expect(dh).toBe(480);
+    expect(sx).toBeGreaterThanOrEqual(0);
+    expect(sy).toBeGreaterThanOrEqual(0);
+    expect(Math.abs(sw / sh - dw / dh)).toBeLessThan(1e-5);
+  });
+
+  it("renders all 4 V12 precision ornaments across 0..11 with zero shadowBlur, zero per-particle gradients, zero setTransform & Polarity Fuse", () => {
+    for (let styleId = 0; styleId < 12; styleId += 1) {
+      const style = resolveArkArtStyle(styleId);
+      const rec = createRecordedMockCtx(1280, 720);
+      let maxShadowBlur = 0;
+      let radialGradCalls = 0;
+      const trackedCtx = new Proxy(rec.ctx, {
+        get(target, prop, receiver) {
+          if (prop === "createRadialGradient") {
+            return (...args: unknown[]) => {
+              radialGradCalls += 1;
+              return (target.createRadialGradient as (...a: unknown[]) => CanvasGradient)(...args);
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+        set(target, prop, value, receiver) {
+          if (prop === "shadowBlur" && typeof value === "number" && value > maxShadowBlur) {
+            maxShadowBlur = value;
+          }
+          return Reflect.set(target, prop, value, receiver);
+        },
+      });
+
+      expect(() =>
+        drawGuillocheRosette(trackedCtx, 220, 220, 48, style.ink, style.accent, 14.5, 0.85)
+      ).not.toThrow();
+      expect(() =>
+        drawVernierCaliberRail(trackedCtx, 80, 560, 280, false, style.accent, style.ink, 14.5, 0.8)
+      ).not.toThrow();
+      expect(() =>
+        drawVernierCaliberRail(trackedCtx, 1180, 140, 240, true, style.accent, style.ink, 14.5, 0.8)
+      ).not.toThrow();
+      expect(() =>
+        drawCelestialPhaseStrip(trackedCtx, 640, 580, 220, style.ink, style.accent, 14.5, 0.8)
+      ).not.toThrow();
+      expect(() =>
+        drawKineticSpeedBurst(
+          trackedCtx,
+          640,
+          360,
+          90,
+          260,
+          style.accent,
+          style.accent2,
+          14.5,
+          0.85,
+          0.75
+        )
+      ).not.toThrow();
+
+      expect(maxShadowBlur).toBe(0);
+      expect(radialGradCalls).toBe(0);
+      expect(rec.setTransformCalls).toHaveLength(0);
+      if (styleId === 2 || styleId === 6 || styleId === 8) {
+        expect(style.isLight).toBe(true);
+        expect(rec.compositeOps).not.toContain("screen");
+        expect(rec.compositeOps).not.toContain("lighter");
+      }
+    }
+  });
+
+  it("preloads italic 400/600 Latin editorial faces and renders all 12 styles E2E with V12 craft, zero shadowBlur, zero setTransform & Polarity Fuse", () => {
+    const originalDesc = Object.getOwnPropertyDescriptor(document, "fonts");
+    try {
+      const loadMock = vi.fn((_spec: string, _sample?: string) => Promise.resolve([]));
+      Object.defineProperty(document, "fonts", {
+        configurable: true,
+        value: { load: loadMock },
+      });
+      preloadArkFontsForText("V12斜体测试");
+      const specs = loadMock.mock.calls.map((c) => String(c[0]));
+      expect(specs.some((s) => s.includes("italic 400") && s.includes("Playfair Display"))).toBe(
+        true
+      );
+      expect(specs.some((s) => s.includes("italic 600") && s.includes("Cormorant Garamond"))).toBe(
+        true
+      );
+    } finally {
+      if (originalDesc) {
+        Object.defineProperty(document, "fonts", originalDesc);
+      } else {
+        delete (document as unknown as { fonts?: unknown }).fonts;
+      }
+    }
+
+    for (let styleId = 0; styleId < 12; styleId += 1) {
+      const style = resolveArkArtStyle(styleId);
+      const { effectCtx, recorded } = createEffectCtx({
+        time: 5400 + styleId * 220,
+        params: {
+          styleMode: styleId + 1,
+          hudDetail: 1.0,
+          motionFx: 1.4,
+          letterbox: 1.0,
+          coverArtPlate: 1,
+          blueprintDensity: 1.2,
+          grainTexture: 1.0,
+        },
+      });
+      let maxShadowBlur = 0;
+      effectCtx.ctx = new Proxy(effectCtx.ctx, {
+        set(target, prop, value, receiver) {
+          if (prop === "shadowBlur" && typeof value === "number" && value > maxShadowBlur) {
+            maxShadowBlur = value;
+          }
+          return Reflect.set(target, prop, value, receiver);
+        },
+      });
+
+      expect(() => drawArknightsKineticCanvas(effectCtx)).not.toThrow();
+      expect(maxShadowBlur).toBe(0);
+      expect(recorded.setTransformCalls).toHaveLength(0);
+      for (const text of recorded.fillTexts) {
+        for (const enumName of ALL_ARK_PROTOTYPES) {
+          expect(text).not.toContain(enumName);
+        }
+      }
+      if (styleId === 2 || styleId === 6 || styleId === 8) {
+        expect(recorded.compositeOps).not.toContain("screen");
+        expect(recorded.compositeOps).not.toContain("lighter");
+      }
       const lbRec = createRecordedMockCtx(1280, 720);
       drawCinemaLetterbox(lbRec.ctx, 1280, 720, style, 1.0, style);
       for (const call of lbRec.fillTextCalls) {

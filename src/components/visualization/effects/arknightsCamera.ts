@@ -450,6 +450,12 @@ export function evaluateArknightsCamera(
           Math.min(32, travelMag * 0.02) * clamp(energy, 0.5, 1.35) * overshootMul * env;
         x += (dxTravel / travelMag) * overshootPx;
         y += (dyTravel / travelMag) * overshootPx;
+        // Style-native arrival micro-tilt settle (strictly 0 when skewMul === 0 and at boundaries)
+        const tiltMul = clamp(camProfile.skewMul, 0, 1);
+        if (tiltMul > 0.0001) {
+          const travelSign = dxTravel >= 0 ? 1 : -1;
+          rotation += travelSign * 0.0085 * tiltMul * clamp(energy, 0.5, 1.35) * env;
+        }
       }
       logZoom += 0.016 * clamp(energy, 0.5, 1.35) * overshootMul * env;
     }
@@ -469,9 +475,10 @@ export function evaluateArknightsCamera(
     const driftAmp = lerp(11.5, 14.5, tensionNorm) * clampedEnergy * dwellEnvelope * driftMul;
     x += Math.sin(phase) * driftAmp + Math.cos(phase * 0.47) * driftAmp * 0.42;
     y += Math.cos(phase * 0.83) * driftAmp * 0.62;
-    // Gentle cinematic slow creep-in during dwell (tapers cleanly back before next whip)
+    // Gentle cinematic slow creep-in + slow harmonic breathing rhythm (tapers cleanly to 0 at boundary)
     const dwellFrac = clamp(dwellElapsed / Math.max(0.5, nodeSpan), 0, 1);
-    logZoom += dwellFrac * 0.042 * dwellEnvelope * clampedEnergy * driftMul;
+    const breathWave = Math.sin(phase * 0.42) * 0.004;
+    logZoom += (dwellFrac * 0.042 + breathWave) * dwellEnvelope * clampedEnergy * driftMul;
     rotation += Math.sin(phase * 0.6) * 0.007 * dwellEnvelope * clampedEnergy * driftMul;
   }
 

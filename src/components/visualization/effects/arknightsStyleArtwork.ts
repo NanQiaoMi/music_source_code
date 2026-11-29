@@ -14,12 +14,15 @@ import {
   drawAdaptiveBlueprintGrid,
   drawArchivalStampAndTape,
   drawBotanicalEtchingVignette,
+  drawCelestialPhaseStrip,
   drawChineseCloudScroll,
   drawConstellationEphemeris,
   drawDendriticSnowCrystal,
   drawDotMatrix,
   drawGothicRoseTracery,
+  drawGuillocheRosette,
   drawHeraldicKnightCrest,
+  drawKineticSpeedBurst,
   drawOriginiumOctahedron3D,
   drawOriginiumRhombus,
   drawPrayerFlagGarland,
@@ -28,6 +31,7 @@ import {
   drawRulerScale,
   drawSonarSweepOverlay,
   drawVelvetProsceniumDrape,
+  drawVernierCaliberRail,
   proj3D,
 } from "./arknightsGraphics";
 import type { ArkSectorWatermark } from "./arknightsPlanner";
@@ -389,11 +393,23 @@ export function drawArchitecturalStyleArtwork(
         hexToRgba(style.muted, 0.45),
         style.accent
       );
+      // V12 vertical machined vernier caliber rail along left optical datum
+      drawVernierCaliberRail(
+        ctx,
+        x + 14,
+        y + 52,
+        Math.max(48, h - 98),
+        true,
+        style.accent,
+        style.ink,
+        t60,
+        0.72
+      );
       break;
     }
 
     case "orbital-rings": {
-      // RL-02: Full orbital ephemeris + Hohmann transfer arcs + lunar phase strip + star catalog
+      // RL-02: Full orbital ephemeris + Hohmann transfer arcs + 5-phase celestial strip + star catalog
       drawConstellationEphemeris(
         ctx,
         cx,
@@ -418,36 +434,22 @@ export function drawArchitecturalStyleArtwork(
       ctx.fillText("L1", l1x, cy - 10);
       ctx.fillText("L2", l2x, cy - 10);
 
-      // Lunar phase strip along bottom margin
-      const phaseY = y + h - 18;
-      for (let m = 0; m < 5; m += 1) {
-        const mx = cx - 44 + m * 22;
-        ctx.strokeStyle = hexToRgba(style.ink, 0.56);
-        ctx.lineWidth = 1.0;
-        ctx.beginPath();
-        ctx.arc(mx, phaseY, 5.5, 0, Math.PI * 2);
-        ctx.stroke();
-        if (m === 2) {
-          ctx.fillStyle = style.accent;
-          ctx.fill();
-        } else if (m === 1 || m === 3) {
-          ctx.fillStyle = hexToRgba(style.ink, 0.65);
-          ctx.beginPath();
-          ctx.arc(
-            mx,
-            phaseY,
-            5.5,
-            m === 1 ? Math.PI * 0.5 : -Math.PI * 0.5,
-            m === 1 ? Math.PI * 1.5 : Math.PI * 0.5
-          );
-          ctx.fill();
-        }
-      }
+      // V12 5-phase lunar / eclipse progression strip along bottom margin
+      drawCelestialPhaseStrip(
+        ctx,
+        cx,
+        y + h - 20,
+        Math.min(w - 36, 152),
+        style.ink,
+        style.accent,
+        t60,
+        0.88
+      );
       break;
     }
 
     case "redacted-archive": {
-      // BBL-03: Multi-layer deckle archival dossier collage + postmark stamp & tape + botanical engraving + photo corners
+      // BBL-03: Multi-layer deckle archival dossier collage + postmark stamp & tape + botanical engraving + guilloché emblem
       const cardX = x + 18;
       const cardY = y + 18;
       const cardW = Math.max(80, w - 36);
@@ -483,6 +485,18 @@ export function drawArchitecturalStyleArtwork(
         0.78
       );
 
+      // V12 archival bank-note guilloché security rosette in lower-left folio margin (light-safe)
+      drawGuillocheRosette(
+        ctx,
+        cardX + 34,
+        cardY + cardH - 34,
+        Math.min(24, cardW * 0.14),
+        style.ink,
+        style.accent,
+        t60,
+        0.38
+      );
+
       // Ruled lines & black/crimson redaction bars
       for (let row = 0; row < 6; row += 1) {
         const rw = cardW * (0.26 + hash2D(seed + row * 11, 17) * 0.44);
@@ -514,7 +528,7 @@ export function drawArchitecturalStyleArtwork(
     }
 
     case "holo-grid": {
-      // EF-04: Isometric 3D Talos-II CAD truss + vernier dimension scales + hazard marquee
+      // EF-04: Isometric 3D Talos-II CAD truss + vernier caliber rails + hazard marquee
       ctx.strokeStyle = hexToRgba(style.accent2, 0.28);
       ctx.lineWidth = 0.9;
       ctx.beginPath();
@@ -622,11 +636,24 @@ export function drawArchitecturalStyleArtwork(
       ctx.textBaseline = "bottom";
       ctx.fillText("1480.0mm", 0, 0);
       ctx.restore();
+
+      // V12 horizontal sliding vernier caliber rail along bottom CAD baseline
+      drawVernierCaliberRail(
+        ctx,
+        x + 20,
+        y + h - 18,
+        Math.max(60, w - 58),
+        false,
+        style.accent,
+        style.ink,
+        t60 + 1.2,
+        0.78
+      );
       break;
     }
 
     case "noir-curtain": {
-      // SRC-04: Multi-layer Palladian colonnade + Kodak 5222 sprockets + Art-Deco filigree + rain streaks
+      // SRC-04: Multi-layer Palladian colonnade + Kodak 5222 sprockets + Art-Deco guilloché medallion + rain streaks
       ctx.fillStyle = hexToRgba(style.ink, 0.075);
       for (let i = -4; i <= 6; i += 1) {
         const sx = x + i * 34;
@@ -670,6 +697,18 @@ export function drawArchitecturalStyleArtwork(
       ctx.lineTo(x + w - 10, innerY + innerH - 18);
       ctx.stroke();
 
+      // V12 dark-deco guilloché medallion behind central Palladian arch
+      drawGuillocheRosette(
+        ctx,
+        cx,
+        innerY + innerH * 0.42,
+        Math.min(r * 0.62, innerH * 0.38),
+        style.ink,
+        style.accent2,
+        t60,
+        0.24
+      );
+
       const archCount = 3;
       const archW = (w - 36) / archCount;
       ctx.fillStyle = hexToRgba(style.ink, 0.12);
@@ -711,7 +750,7 @@ export function drawArchitecturalStyleArtwork(
     }
 
     case "topo-contours": {
-      // YAN-05: 青绿山水 + 祥云 + 冰裂纹 + 24-solar-term astrolabe + dual cinnabar seals
+      // YAN-05: 青绿山水 + 祥云 + 冰裂纹 + 24-solar-term astrolabe + lunar phase strip + dual cinnabar seals
       ctx.strokeStyle = hexToRgba(style.accent2, 0.2);
       ctx.lineWidth = 0.75;
       ctx.beginPath();
@@ -756,6 +795,18 @@ export function drawArchitecturalStyleArtwork(
         ctx.lineTo(astroX + Math.cos(a) * astroR, astroY + Math.sin(a) * astroR);
       }
       ctx.stroke();
+
+      // V12 poetic lunar-calendar celestial phase strip above mountain mist
+      drawCelestialPhaseStrip(
+        ctx,
+        cx + 8,
+        y + 22,
+        Math.min(w * 0.42, 118),
+        style.ink,
+        style.accent2,
+        t60,
+        0.58
+      );
 
       // Traditional 祥云 cloud scrolls floating over mountain valley
       drawChineseCloudScroll(ctx, cx + 10, y + h * 0.3, 0.72, style.accent2, 0.56, false);
@@ -995,6 +1046,19 @@ export function drawArchitecturalStyleArtwork(
       ctx.closePath();
       ctx.fill();
       ctx.restore();
+
+      // V12 vertical bathymetric depth vernier caliber rail along left hull margin
+      drawVernierCaliberRail(
+        ctx,
+        x + 12,
+        y + 24,
+        Math.max(48, h * 0.44),
+        true,
+        style.accent,
+        style.ink,
+        t60,
+        0.68
+      );
       break;
     }
 
@@ -1057,7 +1121,7 @@ export function drawArchitecturalStyleArtwork(
     }
 
     case "clockwork-cathedral": {
-      // VIC-09: Meshed counter-rotating brass gear train + royal velvet proscenium drape + guilloché rosette
+      // VIC-09: Meshed counter-rotating brass gear train + royal velvet proscenium drape + V12 guilloché rosette
       drawPrecisionGearTrain(
         ctx,
         cx - r * 0.12,
@@ -1069,16 +1133,17 @@ export function drawArchitecturalStyleArtwork(
         0.9
       );
 
-      // Guilloché spirograph rosette accent in upper-right
-      const gx = x + w - 42;
-      const gy = y + 46;
-      ctx.strokeStyle = hexToRgba(style.accent, 0.4);
-      ctx.lineWidth = 0.85;
-      for (let k = 0; k < 6; k += 1) {
-        ctx.beginPath();
-        ctx.ellipse(gx, gy, 18, 8, (k / 6) * Math.PI + t60 * 0.08, 0, Math.PI * 2);
-        ctx.stroke();
-      }
+      // V12 horological guilloché spirograph rosette in upper-right gallery
+      drawGuillocheRosette(
+        ctx,
+        x + w - 42,
+        y + 46,
+        Math.min(26, r * 0.34),
+        style.accent,
+        style.accent2,
+        t60,
+        0.72
+      );
 
       // Full Victorian opera velvet proscenium drape with scalloped valance & gold tassels
       drawVelvetProsceniumDrape(ctx, x, y, w, h, style.accent2, style.accent, t60, 0.9);
@@ -1086,7 +1151,7 @@ export function drawArchitecturalStyleArtwork(
     }
 
     case "boreal-aurora": {
-      // SAM-10: Striated aurora silk curtains + Elder rune compass + boreal pine silhouette
+      // SAM-10: Striated aurora silk curtains + 5-phase lunar strip + Elder rune compass + boreal pine silhouette
       for (let band = 0; band < 3; band += 1) {
         const baseY = y + h * (0.22 + band * 0.11);
         ctx.strokeStyle = hexToRgba(
@@ -1105,6 +1170,19 @@ export function drawArchitecturalStyleArtwork(
         }
         ctx.stroke();
       }
+
+      // V12 boreal lunar phase strip above aurora sky
+      drawCelestialPhaseStrip(
+        ctx,
+        cx,
+        y + 20,
+        Math.min(w - 36, 146),
+        style.ink,
+        style.accent,
+        t60,
+        0.76
+      );
+
       // Elder rune compass ring + carved Sami diamond-rune talisman vertices
       ctx.strokeStyle = hexToRgba(style.accent, 0.48);
       ctx.lineWidth = 1.1;
@@ -1142,7 +1220,7 @@ export function drawArchitecturalStyleArtwork(
     }
 
     case "arena-beams": {
-      // KZM-11: Intersecting stadium light cones + heraldic knight crest + kinetic speed-lines
+      // KZM-11: Intersecting stadium light cones + V12 kinetic focus speed burst + heraldic knight crest
       const beamAlpha = 0.14 + audio.beatPulse * 0.08;
       ctx.fillStyle = hexToRgba(style.accent, beamAlpha);
       ctx.beginPath();
@@ -1159,6 +1237,20 @@ export function drawArchitecturalStyleArtwork(
       ctx.lineTo(x + w * 0.58, y);
       ctx.closePath();
       ctx.fill();
+
+      // V12 kinetic radial speed burst behind knight crest
+      drawKineticSpeedBurst(
+        ctx,
+        cx,
+        cy + 4,
+        r * 0.62,
+        Math.max(w, h) * 0.58,
+        style.accent,
+        style.accent2,
+        t60,
+        clamp(audio.beatPulse * 0.7 + audio.energy * 0.3, 0, 1),
+        0.58
+      );
 
       // Kinetic diagonal speed-lines
       ctx.strokeStyle = hexToRgba(style.ink, 0.24);
@@ -1364,6 +1456,8 @@ export function renderCameraAnchoredFarPlane(
       ctx.beginPath();
       ctx.arc(cam.x, cam.y + 3810, 3200 * breath, Math.PI * 1.28, Math.PI * 1.72);
       ctx.stroke();
+      // V12 astronomical 5-phase eclipse strip suspended above planetary horizon
+      drawCelestialPhaseStrip(ctx, cam.x, cam.y + 420, 540, style.ink, style.accent, t60, 0.26);
       break;
     }
 
@@ -1937,7 +2031,19 @@ export function renderCameraAnchoredFarPlane(
       }
       ctx.stroke();
 
-      // Suspended Kazimierz Heraldic Knight Crests anchored beneath arena gantry
+      // Suspended Kazimierz Heraldic Knight Crests anchored beneath arena gantry + V12 kinetic focus burst
+      drawKineticSpeedBurst(
+        ctx,
+        cam.x,
+        cam.y - 120,
+        460,
+        1350 * breath,
+        style.accent,
+        style.accent2,
+        t60,
+        clamp(beatPulse * 0.75 + subBass * 0.25, 0, 1),
+        0.16
+      );
       for (let gx = baseCellX - 1; gx <= baseCellX + 1; gx += 1) {
         const crestX = (gx + 0.5) * tile;
         drawHeraldicKnightCrest(
@@ -2133,7 +2239,7 @@ export function renderStyleMidPlane(
     }
 
     case "victoria-brass": {
-      // VIC-09: Concentric brass clockwork meridian rings
+      // VIC-09: Concentric brass clockwork meridian rings + subtle V12 guilloché engraving hub
       const tile = 1300;
       const cx0 = Math.round(cam.x / tile) * tile;
       const cy0 = Math.round(cam.y / tile) * tile;
@@ -2144,6 +2250,7 @@ export function renderStyleMidPlane(
         ctx.arc(cx0, cy0, ring * 340, 0, Math.PI * 2);
         ctx.stroke();
       }
+      drawGuillocheRosette(ctx, cx0, cy0, 210, style.accent, style.accent2, 0, 0.16 * density);
       break;
     }
 
@@ -2182,6 +2289,20 @@ export function renderStyleMidPlane(
     case "endfield-industrial":
     default: {
       drawAdaptiveBlueprintGrid(ctx, cam.x, cam.y, effectiveScale, width, height, style, density);
+      // V12 world-anchored datum vernier caliber rail at nearest major sector horizon
+      const railAnchorX = Math.round(cam.x / 1024) * 1024 - 240;
+      const railAnchorY = Math.round(cam.y / 1024) * 1024 + 340;
+      drawVernierCaliberRail(
+        ctx,
+        railAnchorX,
+        railAnchorY,
+        480,
+        false,
+        style.accent,
+        style.muted,
+        0,
+        0.24 * density
+      );
       break;
     }
   }

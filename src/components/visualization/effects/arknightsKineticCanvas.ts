@@ -1275,6 +1275,7 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
   }
 
   // Far-depth ambient drift motes layer (slow parallax phase, strictly light-safe & gradient-free)
+  const camPhase = clamp(cam.x * 0.00018 + cam.y * 0.00012, -24, 24);
   if (!reducedMotion && depthStrength > 0.1) {
     ctx.save();
     ctx.globalAlpha = 0.42;
@@ -1286,7 +1287,7 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
       style.muted,
       style.accent2,
       style.accent,
-      t60 * 0.45 + 11.7,
+      t60 * 0.45 + 11.7 + camPhase * 0.35,
       clamp(audioFrame.subBass * 0.5, 0, 0.8),
       style.isLight,
       false
@@ -1421,7 +1422,7 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
     }
   }
 
-  // Screen-space living ambient drift motes (light-safe, zero blur, zero per-particle gradients)
+  // Screen-space living ambient drift motes (dual-depth camera parallax phase, light-safe, zero blur)
   drawAmbientDriftMotes(
     ctx,
     width,
@@ -1430,7 +1431,7 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
     style.ink,
     style.accent,
     style.accent2,
-    t60,
+    t60 + (reducedMotion ? 0 : camPhase * 0.95),
     clamp(audioFrame.beatPulse * 0.65 + audioFrame.subBass * 0.35, 0, 1.2),
     style.isLight,
     reducedMotion

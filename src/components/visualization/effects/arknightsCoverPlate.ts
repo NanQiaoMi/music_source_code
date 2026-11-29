@@ -33,7 +33,6 @@ import {
   clamp,
   hash2D,
   hashString,
-  hexToRgba,
   parseHexRgb,
   smoothstep,
 } from "./arknightsTheme";
@@ -707,235 +706,116 @@ function bakeStylizedPlateCanvas(
       bctx.putImageData(imgData, 0, 0);
     }
 
-    // Medium-specific cover plate ornamental edge craft, specular sheen & framing (no uniform 1.5px strokeRect box)
-    switch (style.id) {
-      case 0: {
-        // PRTS-01: Optical reticle corner ticks + miniature 5x5 DataMatrix badge
-        bctx.strokeStyle = hexToRgba(style.accent, 0.58);
-        bctx.lineWidth = 1.4;
-        const leg = Math.round(Math.min(w, h) * 0.06);
-        bctx.beginPath();
-        bctx.moveTo(8, 8 + leg);
-        bctx.lineTo(8, 8);
-        bctx.lineTo(8 + leg, 8);
-        bctx.moveTo(w - 8 - leg, h - 8);
-        bctx.lineTo(w - 8, h - 8);
-        bctx.lineTo(w - 8, h - 8 - leg);
-        bctx.stroke();
-        const dmSize = 20;
-        const dmCell = dmSize / 5;
-        const dmX = w - dmSize - 10;
-        const dmY = h - dmSize - 10;
-        for (let r = 0; r < 5; r += 1) {
-          for (let c = 0; c < 5; c += 1) {
-            if (c === 0 || r === 4 || hash2D(c * 19 + 3, r * 37 + 7) > 0.48) {
-              bctx.fillStyle =
-                r === 1 && c === 3 ? hexToRgba(style.accent, 0.85) : hexToRgba(style.ink, 0.65);
-              bctx.fillRect(dmX + c * dmCell, dmY + r * dmCell, dmCell - 0.5, dmCell - 0.5);
-            }
-          }
-        }
-        break;
-      }
-      case 1:
-      case 7: {
-        // Lone Trail / Aegir: precision graduated optical lens ring + corner ticks + glass sheen
-        const lensR = Math.min(w, h) * 0.44;
-        bctx.strokeStyle = hexToRgba(style.accent, 0.44);
-        bctx.lineWidth = 1.25;
-        bctx.beginPath();
-        bctx.arc(w * 0.5, h * 0.5, lensR, 0, Math.PI * 2);
-        bctx.stroke();
-        bctx.beginPath();
-        for (let t = 0; t < 24; t += 1) {
-          const a = (t / 24) * Math.PI * 2;
-          const tick = t % 3 === 0 ? 7 : 3.5;
-          bctx.moveTo(
-            w * 0.5 + Math.cos(a) * (lensR - tick),
-            h * 0.5 + Math.sin(a) * (lensR - tick)
-          );
-          bctx.lineTo(w * 0.5 + Math.cos(a) * lensR, h * 0.5 + Math.sin(a) * lensR);
-        }
-        bctx.stroke();
-        bctx.fillStyle = hexToRgba(style.ink, 0.05);
-        bctx.beginPath();
-        bctx.moveTo(0, h * 0.22);
-        bctx.lineTo(w * 0.22, 0);
-        bctx.lineTo(w * 0.42, 0);
-        bctx.lineTo(0, h * 0.42);
-        bctx.closePath();
-        bctx.fill();
-        break;
-      }
-      case 2: {
-        // Babel: classic ◤◥◣◢ photo-mount corners + postage-stamp perforations + 45° masking-tape highlight + miniature postmark
-        const cm = Math.round(Math.min(w, h) * 0.065);
-        bctx.fillStyle = hexToRgba(style.ink, 0.62);
-        bctx.beginPath();
-        bctx.moveTo(0, 0);
-        bctx.lineTo(cm, 0);
-        bctx.lineTo(0, cm);
-        bctx.closePath();
-        bctx.fill();
-        bctx.beginPath();
-        bctx.moveTo(w, 0);
-        bctx.lineTo(w - cm, 0);
-        bctx.lineTo(w, cm);
-        bctx.closePath();
-        bctx.fill();
-        bctx.beginPath();
-        bctx.moveTo(w, h);
-        bctx.lineTo(w - cm, h);
-        bctx.lineTo(w, h - cm);
-        bctx.closePath();
-        bctx.fill();
-        bctx.beginPath();
-        bctx.moveTo(0, h);
-        bctx.lineTo(cm, h);
-        bctx.lineTo(0, h - cm);
-        bctx.closePath();
-        bctx.fill();
-
-        bctx.fillStyle = hexToRgba(style.bg, 0.88);
-        const perfStep = 18;
-        for (let py = 18; py < h - 14; py += perfStep) {
-          bctx.beginPath();
-          bctx.arc(0, py, 3.6, -Math.PI * 0.5, Math.PI * 0.5);
-          bctx.fill();
-          bctx.beginPath();
-          bctx.arc(w, py, 3.6, Math.PI * 0.5, Math.PI * 1.5);
-          bctx.fill();
-        }
-        bctx.save();
-        bctx.translate(w - 22, 14);
-        bctx.rotate(0.62);
-        bctx.fillStyle = hexToRgba(style.danger, 0.28);
-        bctx.fillRect(-26, -7, 52, 14);
-        bctx.restore();
-        // Miniature double-circle archive postmark stamp
-        bctx.strokeStyle = hexToRgba(style.accent, 0.56);
-        bctx.lineWidth = 1.2;
-        bctx.beginPath();
-        bctx.arc(w - 24, h - 24, 14, 0.2, Math.PI * 1.85);
-        bctx.stroke();
-        bctx.beginPath();
-        bctx.arc(w - 24, h - 24, 10, 0.4, Math.PI * 1.75);
-        bctx.stroke();
-        break;
-      }
-      case 3:
-      case 11: {
-        // Endfield / Kazimierz: neon scan-trim L-tabs + miniature DataMatrix badge
-        bctx.fillStyle = hexToRgba(style.accent, 0.82);
-        bctx.fillRect(0, 0, Math.round(w * 0.16), 3);
-        bctx.fillRect(0, 0, 3, Math.round(h * 0.16));
-        bctx.fillStyle = hexToRgba(style.accent2, 0.76);
-        bctx.fillRect(w - Math.round(w * 0.16), h - 3, Math.round(w * 0.16), 3);
-        bctx.fillRect(w - 3, h - Math.round(h * 0.16), 3, Math.round(h * 0.16));
-        const dmSize = 20;
-        const dmCell = dmSize / 5;
-        const dmX = w - dmSize - 10;
-        const dmY = 10;
-        for (let r = 0; r < 5; r += 1) {
-          for (let c = 0; c < 5; c += 1) {
-            if (c === 0 || r === 4 || hash2D(c * 23 + style.id, r * 41) > 0.48) {
-              bctx.fillStyle =
-                r === 2 && c === 2 ? hexToRgba(style.accent, 0.9) : hexToRgba(style.ink, 0.65);
-              bctx.fillRect(dmX + c * dmCell, dmY + r * dmCell, dmCell - 0.5, dmCell - 0.5);
-            }
-          }
-        }
-        break;
-      }
-      case 4: {
-        // Siracusa: 35mm cinema sprocket edge trim + subtle warm edge halation bar
-        bctx.fillStyle = hexToRgba(style.bg, 0.74);
-        bctx.fillRect(0, 0, w, 14);
-        bctx.fillRect(0, h - 14, w, 14);
-        bctx.fillStyle = hexToRgba(style.ink, 0.68);
-        for (let sx = 10; sx < w - 12; sx += 24) {
-          bctx.fillRect(sx, 3, 9, 8);
-          bctx.fillRect(sx, h - 11, 9, 8);
-        }
-        bctx.fillStyle = hexToRgba(style.accent, 0.16);
-        bctx.fillRect(0, 14, w, 1.5);
-        break;
-      }
-      case 6: {
-        // Laterano: ultra-fine antique-gold Gothic arch filigree corners & double hairline folio trim
-        bctx.strokeStyle = hexToRgba(style.accent, 0.58);
-        bctx.lineWidth = 0.85;
-        bctx.strokeRect(4, 4, w - 8, h - 8);
-        bctx.strokeStyle = hexToRgba(style.accent2, 0.34);
-        bctx.lineWidth = 0.55;
-        bctx.strokeRect(8, 8, w - 16, h - 16);
-        const corners = [
-          [10, 10, 1, 1],
-          [w - 10, 10, -1, 1],
-          [w - 10, h - 10, -1, -1],
-          [10, h - 10, 1, -1],
-        ] as const;
-        bctx.strokeStyle = hexToRgba(style.accent, 0.68);
-        bctx.lineWidth = 1.1;
-        for (const [cx, cy, sx, sy] of corners) {
-          bctx.beginPath();
-          bctx.moveTo(cx, cy + sy * 18);
-          bctx.quadraticCurveTo(cx + sx * 5, cy + sy * 5, cx + sx * 18, cy);
-          bctx.stroke();
-        }
-        break;
-      }
-      case 9: {
-        // Victoria: gilded scrollwork corner flourishes + metallic bevel accents
-        bctx.strokeStyle = hexToRgba(style.accent, 0.7);
-        bctx.lineWidth = 1.5;
-        const corners = [
-          [8, 8, 1, 1],
-          [w - 8, 8, -1, 1],
-          [w - 8, h - 8, -1, -1],
-          [8, h - 8, 1, -1],
-        ] as const;
-        for (const [cx, cy, sx, sy] of corners) {
-          bctx.beginPath();
-          bctx.moveTo(cx, cy + sy * 22);
-          bctx.quadraticCurveTo(cx, cy, cx + sx * 22, cy);
-          bctx.stroke();
-          bctx.beginPath();
-          bctx.arc(cx + sx * 8, cy + sy * 8, 3.2, 0, Math.PI * 2);
-          bctx.stroke();
-        }
-        bctx.fillStyle = hexToRgba(style.accent, 0.06);
-        bctx.beginPath();
-        bctx.moveTo(0, 0);
-        bctx.lineTo(w * 0.34, 0);
-        bctx.lineTo(0, h * 0.34);
-        bctx.closePath();
-        bctx.fill();
-        break;
-      }
-      case 8: {
-        // Kjerag: crisp pale frost specular top gleam, organic woodcut bleed
-        bctx.fillStyle = hexToRgba(style.bg, 0.12);
-        bctx.fillRect(0, 0, w, 3);
-        break;
-      }
-      case 10: {
-        // Sami: subtle aurora edge shimmer, organic woodcut bleed
-        bctx.fillStyle = hexToRgba(style.accent, 0.08);
-        bctx.fillRect(0, 0, w, 2);
-        bctx.fillStyle = hexToRgba(style.accent2, 0.08);
-        bctx.fillRect(0, h - 2, w, 2);
-        break;
-      }
-      default:
-        // Yan: pure organic Xuan ink feathered bleed with zero border box
-        break;
-    }
-
+    // V12: Zero edge-locked baked borders/sprockets/bars on the square plate canvas so
+    // `drawCoverImageCropped` can crop cleanly to tall lancets, tilted strips, or wide banners
+    // without unevenly clipping rim ornaments (perimeter trim is drawn post-crop in apertures).
     return canvas;
   } catch {
     return null;
   }
+}
+
+export interface CoverCropRect {
+  sx: number;
+  sy: number;
+  sw: number;
+  sh: number;
+}
+
+/**
+ * Compute an exact `object-fit: cover` source crop rectangle (`|sw/sh - dstW/dstH| < 1e-5`)
+ * clamped strictly inside `[0, srcW] x [0, srcH]`, supporting focal point & Ken-Burns zoom (`>= 1`).
+ */
+export function computeCoverCropRect(
+  srcW: number,
+  srcH: number,
+  dstW: number,
+  dstH: number,
+  focalX = 0.5,
+  focalY = 0.5,
+  zoom = 1
+): CoverCropRect {
+  const safeSrcW = Number.isFinite(srcW) && srcW > 0 ? srcW : 1;
+  const safeSrcH = Number.isFinite(srcH) && srcH > 0 ? srcH : 1;
+  const safeDstW = Number.isFinite(dstW) && Math.abs(dstW) > 1e-6 ? Math.abs(dstW) : 1;
+  const safeDstH = Number.isFinite(dstH) && Math.abs(dstH) > 1e-6 ? Math.abs(dstH) : 1;
+  const safeZoom = Math.max(1, Number.isFinite(zoom) ? zoom : 1);
+  const fx = clamp(Number.isFinite(focalX) ? focalX : 0.5, 0, 1);
+  const fy = clamp(Number.isFinite(focalY) ? focalY : 0.5, 0, 1);
+
+  const srcAspect = safeSrcW / safeSrcH;
+  const dstAspect = safeDstW / safeDstH;
+
+  let baseW: number;
+  let baseH: number;
+  if (srcAspect > dstAspect) {
+    baseH = safeSrcH;
+    baseW = safeSrcH * dstAspect;
+  } else {
+    baseW = safeSrcW;
+    baseH = safeSrcW / dstAspect;
+  }
+
+  const sw = Math.min(safeSrcW, baseW / safeZoom);
+  const sh = Math.min(safeSrcH, baseH / safeZoom);
+  const maxSx = Math.max(0, safeSrcW - sw);
+  const maxSy = Math.max(0, safeSrcH - sh);
+  const sx = clamp(fx * safeSrcW - sw * 0.5, 0, maxSx);
+  const sy = clamp(fy * safeSrcH - sh * 0.5, 0, maxSy);
+
+  return { sx, sy, sw, sh };
+}
+
+/**
+ * Draw an album cover plate or image with true `object-fit: cover` 9-argument cropping so
+ * cover art is NEVER stretched or squashed regardless of aperture aspect ratio.
+ */
+export function drawCoverImageCropped(
+  ctx: CanvasRenderingContext2D,
+  source: HTMLCanvasElement | HTMLImageElement,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number,
+  options?: { focalX?: number; focalY?: number; zoom?: number }
+): void {
+  if (
+    !Number.isFinite(dx) ||
+    !Number.isFinite(dy) ||
+    !Number.isFinite(dw) ||
+    !Number.isFinite(dh) ||
+    dw <= 0 ||
+    dh <= 0 ||
+    typeof ctx.drawImage !== "function"
+  ) {
+    return;
+  }
+
+  const natW = "naturalWidth" in source ? source.naturalWidth : 0;
+  const natH = "naturalHeight" in source ? source.naturalHeight : 0;
+  const srcW = natW || source.width || 0;
+  const srcH = natH || source.height || 0;
+
+  if (!Number.isFinite(srcW) || !Number.isFinite(srcH) || srcW <= 0 || srcH <= 0) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(dx, dy, dw, dh);
+    ctx.clip();
+    ctx.drawImage(source, dx, dy, dw, dh);
+    ctx.restore();
+    return;
+  }
+
+  const { sx, sy, sw, sh } = computeCoverCropRect(
+    srcW,
+    srcH,
+    dw,
+    dh,
+    options?.focalX ?? 0.5,
+    options?.focalY ?? 0.5,
+    options?.zoom ?? 1
+  );
+  ctx.drawImage(source, sx, sy, sw, sh, dx, dy, dw, dh);
 }
 
 export class ArknightsCoverPlateCache {

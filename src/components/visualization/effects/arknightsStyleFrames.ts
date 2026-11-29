@@ -19,6 +19,7 @@ import type { ArkCameraState } from "./arknightsCamera";
 import {
   drawArchivalStampAndTape,
   drawBotanicalEtchingVignette,
+  drawCelestialPhaseStrip,
   drawChamferRect,
   drawChineseCloudScroll,
   drawConstellationEphemeris,
@@ -27,6 +28,7 @@ import {
   drawDendriticSnowCrystal,
   drawDiagonalHatchBand,
   drawGothicRoseTracery,
+  drawGuillocheRosette,
   drawHeraldicKnightCrest,
   drawLiveStatusBeacon,
   drawMicroEqualizer,
@@ -38,6 +40,7 @@ import {
   drawSonarSweepOverlay,
   drawTraditionalPatternBand,
   drawVelvetProsceniumDrape,
+  drawVernierCaliberRail,
 } from "./arknightsGraphics";
 import type { ArkWorldPlan } from "./arknightsPlanner";
 import { drawFactionEmblem } from "./arknightsStyleArtwork";
@@ -1327,7 +1330,7 @@ function drawStyleOuterCornerCraft(
 
   switch (frameKind) {
     case "victoria-brass": {
-      // Double-ruled brass opera frame + velvet proscenium drape + rotating brass micro-gear clusters
+      // Double-ruled brass opera frame + velvet proscenium drape + rotating brass micro-gear clusters + guilloché medallion
       drawFrameInnerRuleAndSpandrels(
         hexToRgba(palette.accent, 0.38),
         hexToRgba(palette.accent, 0.62),
@@ -1364,11 +1367,21 @@ function drawStyleOuterCornerCraft(
         -t60 * 0.85,
         0.52
       );
+      drawGuillocheRosette(
+        ctx,
+        marginX + 36,
+        safeBottomY - 68,
+        16,
+        palette.accent,
+        palette.accent2,
+        t60 * 0.55,
+        0.54
+      );
       break;
     }
 
     case "aegir-abyssal": {
-      // Double-ruled pressure bulkhead + abyssal botanical etching + sweeping sonar arc + animated depth scale
+      // Double-ruled pressure bulkhead + abyssal botanical etching + sweeping sonar arc + vertical depth vernier rail
       drawFrameInnerRuleAndSpandrels(
         hexToRgba(palette.accent2, 0.26),
         hexToRgba(palette.accent, 0.48),
@@ -1383,6 +1396,17 @@ function drawStyleOuterCornerCraft(
         hexToRgba(palette.ink, 0.55),
         t60,
         0.65
+      );
+      drawVernierCaliberRail(
+        ctx,
+        marginX + 16,
+        safeTopY + 108,
+        Math.min(120, safeH * 0.25),
+        true,
+        palette.accent,
+        palette.ink,
+        t60 * 0.7,
+        0.56
       );
       drawBotanicalEtchingVignette(
         ctx,
@@ -1414,7 +1438,7 @@ function drawStyleOuterCornerCraft(
     }
 
     case "babel-folio": {
-      // Double-ruled cotton folio margin + botanical etching + archival postmark & tape mount
+      // Double-ruled cotton folio margin + botanical etching + banknote guilloché seal + archival postmark & tape mount
       drawFrameInnerRuleAndSpandrels(
         hexToRgba(palette.ink, 0.22),
         hexToRgba(palette.accent, 0.48),
@@ -1429,6 +1453,16 @@ function drawStyleOuterCornerCraft(
         palette.accent,
         23,
         0.42
+      );
+      drawGuillocheRosette(
+        ctx,
+        safeRightX - 138,
+        safeBottomY - 36,
+        15,
+        palette.ink,
+        palette.accent,
+        t60 * 0.28,
+        0.44
       );
       drawArchivalStampAndTape(
         ctx,
@@ -1446,7 +1480,7 @@ function drawStyleOuterCornerCraft(
     }
 
     case "yan-cartography": {
-      // Botanical pine etching + vermilion cloud scroll + rotating solar-term wheel + key-fret spandrels
+      // Botanical pine etching + filigree seal rosette + vermilion cloud scroll + rotating solar-term wheel
       drawBotanicalEtchingVignette(
         ctx,
         marginX + 32,
@@ -1456,6 +1490,16 @@ function drawStyleOuterCornerCraft(
         palette.accent,
         59,
         0.46
+      );
+      drawGuillocheRosette(
+        ctx,
+        marginX + 64,
+        safeTopY + 68,
+        14,
+        palette.accent2,
+        palette.accent,
+        t60 * 0.22,
+        0.42
       );
       drawChineseCloudScroll(
         ctx,
@@ -1482,7 +1526,7 @@ function drawStyleOuterCornerCraft(
     }
 
     case "siracusa-noir": {
-      // Kodak 24fps film gate double-hairline registration notches + animated shutter-angle dial (zero rectangular inner border!)
+      // Kodak 24fps film gate double-hairline registration notches + animated shutter-angle dial + micro rosette (zero rectangular inner border!)
       const gateY = safeBottomY - 18;
       ctx.strokeStyle = hexToRgba(palette.accent, 0.58 + beatPulse * 0.25);
       ctx.lineWidth = 1;
@@ -1511,11 +1555,21 @@ function drawStyleOuterCornerCraft(
       ctx.arc(sCx, sCy, 5.5, sAng, sAng + Math.PI);
       ctx.closePath();
       ctx.fill();
+      drawGuillocheRosette(
+        ctx,
+        safeRightX - 72,
+        gateY - 6,
+        10,
+        palette.ink,
+        palette.accent,
+        t60 * 0.35,
+        0.38
+      );
       break;
     }
 
     case "apollo-orbital": {
-      // Double-ruled orbital corner arcs + constellation reticle + animated horizon vernier
+      // Double-ruled orbital corner arcs + constellation reticle + bottom-center celestial lunar phase strip
       drawFrameInnerRuleAndSpandrels(
         hexToRgba(palette.accent, 0.24),
         hexToRgba(palette.accent2, 0.5),
@@ -1532,11 +1586,21 @@ function drawStyleOuterCornerCraft(
         t60 * 0.5,
         0.65
       );
+      drawCelestialPhaseStrip(
+        ctx,
+        width * 0.5,
+        safeBottomY - 30,
+        Math.min(128, frameW * 0.24),
+        palette.ink,
+        palette.accent,
+        t60 * 0.55,
+        0.58
+      );
       break;
     }
 
     case "kjerag-glacier": {
-      // Double-ruled alpine woodcut border + swaying prayer-flag garland (clear of top-right UI) + dendritic snow crests
+      // Double-ruled alpine woodcut border + swaying prayer-flag garland (clear of top-right UI) + dendritic snow crests + lunar phase strip
       drawFrameInnerRuleAndSpandrels(
         hexToRgba(palette.accent, 0.34),
         hexToRgba(palette.ink, 0.45),
@@ -1571,11 +1635,21 @@ function drawStyleOuterCornerCraft(
         -t60 * 0.18,
         0.42
       );
+      drawCelestialPhaseStrip(
+        ctx,
+        width * 0.5,
+        safeBottomY - 30,
+        Math.min(116, frameW * 0.22),
+        palette.ink,
+        palette.accent,
+        t60 * 0.38,
+        0.5
+      );
       break;
     }
 
     case "sami-aurora": {
-      // Double-ruled boreal corner frame + aurora pennant garland + pulsing Nordic bindrune seal
+      // Double-ruled boreal corner frame + aurora pennant garland + celestial phase strip + pulsing Nordic bindrune seal
       drawFrameInnerRuleAndSpandrels(
         hexToRgba(palette.accent, 0.24),
         hexToRgba(palette.accent2, 0.48),
@@ -1591,6 +1665,16 @@ function drawStyleOuterCornerCraft(
         [palette.accent, palette.accent2, palette.ink],
         t60 * 0.8,
         0.45
+      );
+      drawCelestialPhaseStrip(
+        ctx,
+        width * 0.5,
+        safeBottomY - 30,
+        Math.min(120, frameW * 0.22),
+        palette.ink,
+        palette.accent2,
+        t60 * 0.45,
+        0.54
       );
       const rCx = safeRightX - 30;
       const rCy = safeBottomY - 32;
@@ -1615,7 +1699,7 @@ function drawStyleOuterCornerCraft(
     }
 
     case "kazimierz-arena": {
-      // Double-ruled broadcast arena frame + heraldic knight crest + animated streaming chevrons
+      // Double-ruled broadcast arena frame + heraldic knight crest + animated streaming chevrons + telemetry vernier rail
       drawFrameInnerRuleAndSpandrels(
         hexToRgba(palette.accent2, 0.32),
         hexToRgba(palette.accent, 0.62),
@@ -1644,11 +1728,22 @@ function drawStyleOuterCornerCraft(
         ctx.lineTo(cx, cy + 5);
       }
       ctx.stroke();
+      drawVernierCaliberRail(
+        ctx,
+        marginX + 94,
+        safeTopY + 72,
+        Math.min(82, frameW * 0.14),
+        false,
+        palette.accent,
+        palette.ink,
+        t60 * 1.05,
+        0.6
+      );
       break;
     }
 
     case "endfield-industrial": {
-      // Double-ruled girder frame + heraldic sector emblem + animated industrial vernier rail
+      // Double-ruled girder frame + heraldic sector emblem + precision industrial vernier caliber rail
       drawFrameInnerRuleAndSpandrels(
         hexToRgba(palette.accent, 0.24),
         hexToRgba(palette.accent2, 0.52),
@@ -1665,25 +1760,23 @@ function drawStyleOuterCornerCraft(
         t60 * 0.5,
         0.58
       );
-      ctx.strokeStyle = hexToRgba(palette.accent, 0.58);
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      const vx = marginX + 46;
-      const vy = safeTopY + 72;
-      ctx.moveTo(vx, vy);
-      ctx.lineTo(vx + 52, vy);
-      for (let i = 0; i <= 8; i += 1) {
-        const tx = vx + i * 6.5;
-        ctx.moveTo(tx, vy);
-        ctx.lineTo(tx, vy + (i % 4 === 0 ? 7 : 3.5));
-      }
-      ctx.stroke();
+      drawVernierCaliberRail(
+        ctx,
+        marginX + 48,
+        safeTopY + 72,
+        Math.min(92, frameW * 0.16),
+        false,
+        palette.accent,
+        palette.ink,
+        t60 * 0.8,
+        0.64
+      );
       break;
     }
 
     case "prts-tactical":
     default: {
-      // Double-ruled tactical viewfinder + chamfered calibration crosshairs + animated top-center vernier
+      // Double-ruled tactical viewfinder + chamfered calibration crosshairs + animated top-center vernier caliber rail
       drawFrameInnerRuleAndSpandrels(
         hexToRgba(palette.ink, 0.2),
         hexToRgba(palette.accent, 0.52),
@@ -1698,17 +1791,21 @@ function drawStyleOuterCornerCraft(
         hexToRgba(palette.accent2, 0.58 + beatPulse * 0.25),
         1
       );
-      const midX = width * 0.5;
-      const vShift = ((t60 * 14) % 10) - 5;
-      ctx.strokeStyle = hexToRgba(palette.accent, 0.42);
-      ctx.lineWidth = 0.9;
-      ctx.beginPath();
-      for (let k = -5; k <= 5; k += 1) {
-        const tx = midX + k * 10 + vShift * 0.3;
-        ctx.moveTo(tx, topInset);
-        ctx.lineTo(tx, topInset + (k % 5 === 0 ? 8 : 4));
+      const railW = Math.min(132, frameW * 0.22);
+      const railX = Math.min(width * 0.5 - railW * 0.5, width - 290 - railW);
+      if (railX > marginX + 32) {
+        drawVernierCaliberRail(
+          ctx,
+          railX,
+          topInset + 10,
+          railW,
+          false,
+          palette.accent,
+          palette.ink,
+          t60 * 0.9,
+          0.56
+        );
       }
-      ctx.stroke();
       break;
     }
   }
