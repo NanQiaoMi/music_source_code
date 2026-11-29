@@ -13,7 +13,13 @@
 
 import type { ArkAudioFrame } from "./arknightsAudio";
 import type { ArkNodeLifecycle } from "./arknightsCamera";
-import { drawCornerBrackets, drawCropMarks, drawRegistrationCross } from "./arknightsGraphics";
+import { drawCoverImageCropped } from "./arknightsCoverPlate";
+import {
+  drawCornerBrackets,
+  drawCropMarks,
+  drawDataMatrix2D,
+  drawRegistrationCross,
+} from "./arknightsGraphics";
 import { drawArchitecturalStyleArtwork } from "./arknightsStyleArtwork";
 import type { ArkCanvasNode } from "./arknightsPlanner";
 import {
@@ -744,20 +750,21 @@ function drawHeroWordArchitecturalFrame(
   ctx.closePath();
   ctx.fill();
 
-  // PRTS-01 (0) / RL-02 (1): Expanding precision telemetry brackets [ ] + crisp lock flash
+  // PRTS-01 (0) / RL-02 (1): Progressive bracket draw-on [ ] + crisp lock flash
   if (style.id === 0 || style.id === 1) {
-    const leg = Math.max(5, Math.min(11, scaledPx * 0.24)) * frameP;
+    const drawH = halfH * frameP;
+    const leg = Math.max(5, Math.min(11, scaledPx * 0.24)) * smoothstep(0.25, 1, frameP);
     ctx.strokeStyle = hexToRgba(palette.accent, clamp(0.82 + lockFlash * 0.18, 0, 1));
     ctx.lineWidth = 1.4 + beatFlare * 0.5 + lockFlash * 1.1;
     ctx.beginPath();
-    ctx.moveTo(lx + leg, y - halfH);
-    ctx.lineTo(lx, y - halfH);
-    ctx.lineTo(lx, y + halfH);
-    ctx.lineTo(lx + leg, y + halfH);
-    ctx.moveTo(rx - leg, y - halfH);
-    ctx.lineTo(rx, y - halfH);
-    ctx.lineTo(rx, y + halfH);
-    ctx.lineTo(rx - leg, y + halfH);
+    ctx.moveTo(lx + leg, y - drawH);
+    ctx.lineTo(lx, y - drawH);
+    ctx.lineTo(lx, y + drawH);
+    ctx.lineTo(lx + leg, y + drawH);
+    ctx.moveTo(rx - leg, y - drawH);
+    ctx.lineTo(rx, y - drawH);
+    ctx.lineTo(rx, y + drawH);
+    ctx.lineTo(rx - leg, y + drawH);
     ctx.stroke();
   }
   // BBL-03 (2) / YAN-05 (5): Organic crimson/vermilion brush highlight curve (stroke only, ZERO fillRect!)
@@ -879,7 +886,7 @@ function drawHeroWordArchitecturalFrame(
 /**
  * Draw a word segment with true staggered per-character exponential ease-out reveal inside
  * pre-measured `seg.x..seg.x+seg.width` bounds, including a dual-pass chromatic/accent ghost
- * echo trail during entrance (`charP ∈ (0.02, 0.88)`) that snaps shut on lock-on.
+ * echo trail during entrance (`charP ∈ (0.02, 0.88)`) and subtle baseline elastic pop on lock-on.
  */
 function drawStaggeredCharReveal(
   ctx: CanvasRenderingContext2D,
@@ -942,7 +949,15 @@ function drawStaggeredCharReveal(
         ctx.globalAlpha = entryAlpha;
       }
 
-      // Pass 2: Primary crisp character reveal
+      // Pass 2: Primary crisp character reveal with subtle baseline elastic pop on lock-on
+      const lockPopDy =
+        !reducedMotion && charP > 0.62 && charP < 0.99
+          ? -Math.sin(((charP - 0.62) / 0.37) * Math.PI) * Math.min(3.2, scaledPx * 0.075)
+          : 0;
+      if (lockPopDy !== 0) {
+        ctx.save();
+        ctx.translate(0, lockPopDy);
+      }
       perCharDraw({
         ch,
         gx,
@@ -952,6 +967,9 @@ function drawStaggeredCharReveal(
         charP,
         charEase,
       });
+      if (lockPopDy !== 0) {
+        ctx.restore();
+      }
     }
     gx += slotW + trackPx * slotScale;
   }
@@ -2203,6 +2221,29 @@ export function drawWordUnitKineticLine(
         ctx.moveTo(cursorX, ry);
         ctx.lineTo(cursorX + segW, ry);
         ctx.stroke();
+
+        // V12 AE-grade travelling 4-point diamond glint (✦) along settled hero underline (polygon fill, zero fillRect)
+        if (!rc.reducedMotion && segW >= 18) {
+          const glintPhase = (t60 * 0.42 + node.seed * 0.07 + i * 0.27) % 1;
+          const glintX = cursorX + segW * glintPhase;
+          const glintEdgeFade = Math.sin(glintPhase * Math.PI);
+          const glintR = 2.6 + beatFlare * 2.2;
+          const glintAlpha = (0.34 + beatFlare * 0.48) * glintEdgeFade * departAlpha;
+          if (glintAlpha > 0.04) {
+            ctx.fillStyle = hexToRgba(palette.accent, clamp(glintAlpha, 0.04, 0.94));
+            ctx.beginPath();
+            ctx.moveTo(glintX, ry - glintR);
+            ctx.lineTo(glintX + glintR * 0.48, ry - glintR * 0.48);
+            ctx.lineTo(glintX + glintR * 1.45, ry);
+            ctx.lineTo(glintX + glintR * 0.48, ry + glintR * 0.48);
+            ctx.lineTo(glintX, ry + glintR);
+            ctx.lineTo(glintX - glintR * 0.48, ry + glintR * 0.48);
+            ctx.lineTo(glintX - glintR * 1.45, ry);
+            ctx.lineTo(glintX - glintR * 0.48, ry - glintR * 0.48);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
       }
 
       // Animated baseline cutting-hairline wipe synced to word reveal
@@ -2338,15 +2379,17 @@ export function drawTypeAsMaskCutout(
         mctx.fillStyle = "#FFFFFF";
         mctx.fillText(options.text, maskW * 0.5, maskH * 0.5, maskW - 24);
 
-        // 2. Fill inside glyph strokes with stylized cover plate or architectural artwork
+        // 2. Fill inside glyph strokes with zero-stretch cropped cover plate or architectural artwork
         mctx.globalCompositeOperation = "source-in";
         if (options.coverPlate) {
-          mctx.drawImage(
+          drawCoverImageCropped(
+            mctx,
             options.coverPlate,
             options.parallaxShiftX - 18,
             -18,
             maskW + 36,
-            maskH + 36
+            maskH + 36,
+            { focalX: 0.5, focalY: 0.5, zoom: 1.05 }
           );
         } else {
           drawArchitecturalStyleArtwork(mctx, 0, 0, maskW, maskH, style, node.seed, audio, t60);
@@ -2685,7 +2728,8 @@ function drawPlateContent(
   w: number,
   h: number,
   style: ArkArtStyleSpec,
-  rc: ArkPrototypeRenderContext
+  rc: ArkPrototypeRenderContext,
+  cropOpts?: { focalX?: number; focalY?: number; zoom?: number }
 ): void {
   const {
     coverPlate,
@@ -2695,12 +2739,21 @@ function drawPlateContent(
     node,
     audio,
     t60,
+    reducedMotion,
   } = rc;
   const allowCover = coverArtPlateEnabled !== false;
 
   if (allowCover && coverPlate) {
     try {
-      ctx.drawImage(coverPlate, x, y, w, h);
+      const focalX =
+        cropOpts?.focalX ??
+        (reducedMotion ? 0.5 : 0.5 + Math.sin(t60 * 0.16 + node.seed * 0.17) * 0.08);
+      const focalY =
+        cropOpts?.focalY ??
+        (reducedMotion ? 0.5 : 0.5 + Math.cos(t60 * 0.13 + node.seed * 0.23) * 0.08);
+      const zoom = cropOpts?.zoom ?? (reducedMotion ? 1 : 1.06);
+      const resolvedCrop = { focalX, focalY, zoom };
+      drawCoverImageCropped(ctx, coverPlate, x, y, w, h, resolvedCrop);
       if (
         secondaryCoverPlate &&
         typeof coverCrossfadeAlpha === "number" &&
@@ -2708,7 +2761,7 @@ function drawPlateContent(
       ) {
         ctx.save();
         ctx.globalAlpha *= clamp(coverCrossfadeAlpha, 0, 1);
-        ctx.drawImage(secondaryCoverPlate, x, y, w, h);
+        drawCoverImageCropped(ctx, secondaryCoverPlate, x, y, w, h, resolvedCrop);
         ctx.restore();
       }
       return;
@@ -2766,8 +2819,9 @@ function drawTiltedMaskingTape(
 
 /**
  * Draw cover plate or architectural artwork clipped inside the style's signature aperture geometry
- * (supports Babel 45° masking tape, Siracusa 35mm counter, Laterano gilded corner stars,
- * Aegir riveted bezel, PRTS/Endfield/Kazimierz corner precision brackets & crop marks).
+ * using zero-stretch `drawCoverImageCropped` + aperture-matched perimeter trim (Siracusa 35mm
+ * sprockets, Endfield/Kazimierz L-tabs + mini DataMatrix, Babel archival postmark corner,
+ * Laterano antique-gold arch hairline, Aegir riveted bezel, PRTS brackets & crop marks).
  */
 export function drawApertureMediaPlate(
   rc: ArkPrototypeRenderContext,
@@ -2782,37 +2836,20 @@ export function drawApertureMediaPlate(
   ctx.save();
 
   if (frameKind === "babel-folio") {
-    // Physical ±2° tilted cotton-paper photo mount with soft shadow
+    // Physical ±2° tilted cotton-paper photo mount
     const cx = x + w * 0.5;
     const cy = y + h * 0.5;
     ctx.translate(cx, cy);
     ctx.rotate(rc.node.index % 2 === 0 ? -0.032 : 0.028);
     ctx.translate(-cx, -cy);
-    ctx.fillStyle = "rgba(36, 26, 18, 0.16)";
-    ctx.fillRect(x + 8, y + 10, w, h);
   }
 
   ctx.save();
   traceApertureClip(ctx, x, y, w, h, style);
   ctx.clip();
 
-  // Subtle Ken-Burns slow zoom/drift (1.0 -> 1.045) inside the clipped aperture
-  const kbPhase = (rc.t60 * 0.14 + rc.node.seed * 0.17) % (Math.PI * 2);
-  const kbZoom = rc.reducedMotion ? 1 : 1.0225 + Math.sin(kbPhase) * 0.0225;
-  const kbDriftX = rc.reducedMotion ? 0 : Math.cos(kbPhase * 0.7) * Math.min(8, w * 0.015);
-  const kbDriftY = rc.reducedMotion ? 0 : Math.sin(kbPhase * 0.5) * Math.min(6, h * 0.012);
-  if (!rc.reducedMotion && (kbZoom !== 1 || kbDriftX !== 0 || kbDriftY !== 0)) {
-    const plateCx = x + w * 0.5;
-    const plateCy = y + h * 0.5;
-    ctx.save();
-    ctx.translate(plateCx + kbDriftX, plateCy + kbDriftY);
-    ctx.scale(kbZoom, kbZoom);
-    ctx.translate(-plateCx, -plateCy);
-    drawPlateContent(ctx, x, y, w, h, style, rc);
-    ctx.restore();
-  } else {
-    drawPlateContent(ctx, x, y, w, h, style, rc);
-  }
+  // Zero-stretch cover crop with smooth Ken-Burns focal drift (`zoom: 1.06`, `focalX/Y ∈ [0.42, 0.58]`)
+  drawPlateContent(ctx, x, y, w, h, style, rc);
 
   // Periodic light-safe diagonal glass sheen sweep inside clipped aperture
   if (!rc.reducedMotion) {
@@ -2843,6 +2880,43 @@ export function drawApertureMediaPlate(
     ctx.lineTo(x + w * 0.42, y + h);
     ctx.moveTo(x, y + h * 0.62);
     ctx.lineTo(x + w, y + h * 0.44);
+    ctx.stroke();
+  }
+
+  // Aperture-matched inner perimeter trim along actual cropped edges
+  if (frameKind === "siracusa-noir") {
+    ctx.fillStyle = hexToRgba(style.bg, 0.85);
+    const holeCount = Math.max(4, Math.min(10, Math.floor(h / 26)));
+    for (let s = 0; s < holeCount; s += 1) {
+      const sy = y + 8 + s * ((h - 16) / holeCount);
+      ctx.fillRect(x + 3, sy, 4, 7);
+      ctx.fillRect(x + w - 7, sy, 4, 7);
+    }
+  } else if (frameKind === "laterano-liturgical") {
+    // Antique-gold inner Gothic arch hairline tracing the cropped lancet perimeter
+    const inset = 5;
+    const archR = Math.max(12, (w - inset * 2) * 0.46);
+    ctx.strokeStyle = hexToRgba(style.accent, 0.56);
+    ctx.lineWidth = ARK_LINE_WIDTHS.hairline * 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x + inset, y + h - inset);
+    ctx.lineTo(x + inset, y + inset + archR);
+    ctx.quadraticCurveTo(x + inset, y + inset + 4, x + w * 0.5, y + inset);
+    ctx.quadraticCurveTo(x + w - inset, y + inset + 4, x + w - inset, y + inset + archR);
+    ctx.lineTo(x + w - inset, y + h - inset);
+    ctx.closePath();
+    ctx.stroke();
+  } else if (frameKind === "babel-folio") {
+    // Archival double-circle postmark corner stamp tucked inside upper-left margin
+    const pmX = x + 22;
+    const pmY = y + 22;
+    ctx.strokeStyle = hexToRgba(style.accent, 0.44);
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.arc(pmX, pmY, 13, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(pmX, pmY, 9.5, 0.4, Math.PI * 1.75);
     ctx.stroke();
   }
   ctx.restore();
@@ -2888,6 +2962,22 @@ export function drawApertureMediaPlate(
   ) {
     drawCornerBrackets(ctx, x - 5, y - 5, w + 10, h + 10, 14, hexToRgba(style.accent, 0.78), 1.3);
     drawCropMarks(ctx, x, y, w, h, 4, 9, hexToRgba(style.muted, 0.55), 0.9);
+    if (
+      (frameKind === "endfield-industrial" || frameKind === "kazimierz-arena") &&
+      w >= 96 &&
+      h >= 72
+    ) {
+      drawDataMatrix2D(
+        ctx,
+        x + w - 24,
+        y + h - 24,
+        18,
+        rc.node.seed + 23,
+        style.ink,
+        style.accent,
+        Math.floor(rc.t12 * 12)
+      );
+    }
   } else if (frameKind === "siracusa-noir") {
     ctx.fillStyle = hexToRgba(style.accent, 0.88);
     ctx.font = buildArkFont("MONO_DATA", 9.5, 700);
@@ -2912,7 +3002,8 @@ export function drawApertureMediaPlate(
 }
 
 /**
- * Draw 3–4 staggered vertical film strips sliding into alignment on reveal (Official PV collage effect).
+ * Draw 3–4 staggered vertical film strips sliding into alignment on reveal (Official PV collage effect),
+ * using per-strip zero-stretch `focalX` slices (`0.22 / 0.5 / 0.78`) so strips never stretch cover art.
  */
 export function drawCollageStripMediaPlate(
   rc: ArkPrototypeRenderContext,
@@ -2934,13 +3025,18 @@ export function drawCollageStripMediaPlate(
     const offsetY = (1 - localP) * (i % 2 === 0 ? -42 : 42);
     const sx = x + i * slotW + gap * 0.5;
     const sw = Math.max(8, slotW - gap);
+    const stripFocalX = strips > 1 ? lerp(0.22, 0.78, i / (strips - 1)) : 0.5;
 
     ctx.save();
     ctx.globalAlpha *= smoothstep(0, 0.35, localP);
     ctx.beginPath();
     ctx.rect(sx, y + offsetY, sw, h);
     ctx.clip();
-    drawPlateContent(ctx, x, y + offsetY, w, h, style, rc);
+    drawPlateContent(ctx, sx, y + offsetY, sw, h, style, rc, {
+      focalX: stripFocalX,
+      focalY: 0.5,
+      zoom: rc.reducedMotion ? 1 : 1.04,
+    });
     ctx.restore();
 
     ctx.strokeStyle = hexToRgba(i === 0 ? style.accent : style.ink, 0.45);

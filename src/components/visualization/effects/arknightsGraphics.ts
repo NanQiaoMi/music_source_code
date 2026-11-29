@@ -4246,3 +4246,321 @@ export function drawBotanicalEtchingVignette(
 
   ctx.restore();
 }
+
+// ---------------------------------------------------------------------------
+// V12 Precision Architectural Ornaments (Zero shadowBlur, Zero setTransform, Light-Safe)
+// ---------------------------------------------------------------------------
+
+/**
+ * Bank-note / horological guilloché spirograph rosette with counter-rotating interlaced
+ * epitrochoid filigree petals, double bezel hairlines & center jewel.
+ */
+export function drawGuillocheRosette(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  primaryColor: string,
+  accentColor: string,
+  t60: number,
+  alpha = 1
+): void {
+  if (radius <= 4 || alpha <= 0.005) return;
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha *= alpha;
+  ctx.translate(cx, cy);
+
+  const spin = t60 * 0.06;
+
+  // Outer fine double bezel rings
+  ctx.strokeStyle = hexToRgba(primaryColor, 0.42);
+  ctx.lineWidth = Math.max(0.75, radius * 0.02);
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = hexToRgba(accentColor, 0.34);
+  ctx.lineWidth = Math.max(0.55, radius * 0.014);
+  ctx.beginPath();
+  ctx.arc(0, 0, radius * 0.88, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Outer interlaced spirograph wave (12-lobe guilloché ribbon)
+  const steps = 96;
+  ctx.strokeStyle = hexToRgba(primaryColor, 0.52);
+  ctx.lineWidth = Math.max(0.7, radius * 0.018);
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i += 1) {
+    const theta = (i / steps) * Math.PI * 2;
+    const rWave = radius * (0.72 + 0.14 * Math.cos(theta * 12 + spin));
+    const px = Math.cos(theta) * rWave;
+    const py = Math.sin(theta) * rWave;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.stroke();
+
+  // Counter-rotating inner ellipse petal lattice
+  ctx.strokeStyle = hexToRgba(accentColor, 0.48);
+  ctx.lineWidth = Math.max(0.65, radius * 0.016);
+  const petals = 8;
+  for (let p = 0; p < petals; p += 1) {
+    const ang = (p / petals) * Math.PI - spin * 0.7;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, radius * 0.76, radius * 0.24, ang, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Inner concentric compass ring & center jewel pip
+  ctx.strokeStyle = hexToRgba(primaryColor, 0.48);
+  ctx.lineWidth = Math.max(0.65, radius * 0.016);
+  ctx.beginPath();
+  ctx.arc(0, 0, radius * 0.24, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = hexToRgba(accentColor, 0.78);
+  ctx.beginPath();
+  ctx.arc(0, 0, Math.max(1.5, radius * 0.09), 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+/**
+ * Precision machined vernier caliber rail (horizontal or vertical) with graduated
+ * major/minor ticks, animated sliding vernier carriage & diamond datum index.
+ */
+export function drawVernierCaliberRail(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  length: number,
+  vertical: boolean,
+  accentColor: string,
+  inkColor: string,
+  t60: number,
+  alpha = 1
+): void {
+  if (length <= 16 || alpha <= 0.005) return;
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha *= alpha;
+  ctx.translate(x, y);
+  if (vertical) {
+    ctx.rotate(Math.PI * 0.5);
+  }
+
+  // Main datum spine hairline
+  ctx.strokeStyle = hexToRgba(inkColor, 0.48);
+  ctx.lineWidth = 1.0;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(length, 0);
+  ctx.stroke();
+
+  // Graduated 1mm / 5mm / 10mm ticks
+  const tickStep = Math.max(5, Math.min(10, length / 24));
+  const tickCount = Math.floor(length / tickStep);
+  ctx.strokeStyle = hexToRgba(inkColor, 0.42);
+  ctx.lineWidth = 0.85;
+  ctx.beginPath();
+  for (let i = 0; i <= tickCount; i += 1) {
+    const tx = i * tickStep;
+    const h = i % 10 === 0 ? 9.5 : i % 5 === 0 ? 6.5 : 3.5;
+    ctx.moveTo(tx, 0);
+    ctx.lineTo(tx, h);
+  }
+  ctx.stroke();
+
+  // Animated sliding vernier carriage & sub-scale
+  const cursorNorm = 0.5 + Math.sin(t60 * 0.48) * 0.3;
+  const cx = cursorNorm * length;
+  const jawHalf = Math.min(18, length * 0.11);
+
+  ctx.strokeStyle = hexToRgba(accentColor, 0.85);
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(cx - jawHalf, -7, jawHalf * 2, 6.5);
+
+  ctx.strokeStyle = hexToRgba(accentColor, 0.62);
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  for (let s = -2; s <= 2; s += 1) {
+    const sx = cx + s * (jawHalf * 0.4);
+    ctx.moveTo(sx, -7);
+    ctx.lineTo(sx, -2.5);
+  }
+  ctx.stroke();
+
+  // Crisp diamond pointer index on datum rail
+  ctx.fillStyle = hexToRgba(accentColor, 0.92);
+  ctx.beginPath();
+  ctx.moveTo(cx, -1.5);
+  ctx.lineTo(cx + 3.2, 2);
+  ctx.lineTo(cx, 5.5);
+  ctx.lineTo(cx - 3.2, 2);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
+/**
+ * Astronomical 5-phase lunar / eclipse progression strip centered at `(cx, cy)` spanning `width`,
+ * with meridian spine, flanking ticks, waxing/full/waning silhouettes & delicate eclipse halo.
+ */
+export function drawCelestialPhaseStrip(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  width: number,
+  inkColor: string,
+  accentColor: string,
+  t60: number,
+  alpha = 1
+): void {
+  if (width <= 24 || alpha <= 0.005) return;
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha *= alpha;
+
+  const halfW = width * 0.5;
+  const orbR = Math.max(3.4, Math.min(8.5, width * 0.048));
+  const step = (width * 0.72) / 4;
+
+  // Fine meridian connecting rule & end ticks
+  ctx.strokeStyle = hexToRgba(inkColor, 0.34);
+  ctx.lineWidth = 0.85;
+  ctx.beginPath();
+  ctx.moveTo(cx - halfW, cy);
+  ctx.lineTo(cx + halfW, cy);
+  ctx.moveTo(cx - halfW, cy - orbR * 0.65);
+  ctx.lineTo(cx - halfW, cy + orbR * 0.65);
+  ctx.moveTo(cx + halfW, cy - orbR * 0.65);
+  ctx.lineTo(cx + halfW, cy + orbR * 0.65);
+  ctx.stroke();
+
+  // 5 celestial phase orbs
+  for (let m = 0; m < 5; m += 1) {
+    const ox = cx + (m - 2) * step;
+    const isCenter = m === 2;
+    const r = isCenter ? orbR * 1.18 : orbR;
+
+    ctx.strokeStyle = hexToRgba(isCenter ? accentColor : inkColor, isCenter ? 0.82 : 0.56);
+    ctx.lineWidth = isCenter ? 1.2 : 0.95;
+    ctx.beginPath();
+    ctx.arc(ox, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (isCenter) {
+      // Full lunar / eclipse core + animated concentric orbital halo glint
+      ctx.fillStyle = hexToRgba(accentColor, 0.82);
+      ctx.beginPath();
+      ctx.arc(ox, cy, r * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+
+      const haloR = r * 1.52;
+      ctx.strokeStyle = hexToRgba(accentColor, 0.42);
+      ctx.lineWidth = 0.75;
+      ctx.beginPath();
+      ctx.arc(ox, cy, haloR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const glintA = t60 * 0.55;
+      ctx.fillStyle = hexToRgba(accentColor, 0.88);
+      ctx.beginPath();
+      ctx.arc(ox + Math.cos(glintA) * haloR, cy + Math.sin(glintA) * haloR, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (m === 1 || m === 3) {
+      // Half / gibbous phase fill
+      ctx.fillStyle = hexToRgba(inkColor, 0.62);
+      ctx.beginPath();
+      ctx.arc(
+        ox,
+        cy,
+        r * 0.92,
+        m === 1 ? Math.PI * 0.5 : -Math.PI * 0.5,
+        m === 1 ? Math.PI * 1.5 : Math.PI * 0.5
+      );
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      // Thin crescent / new-moon rim highlight
+      ctx.strokeStyle = hexToRgba(accentColor, 0.54);
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(
+        ox,
+        cy,
+        r * 0.76,
+        m === 0 ? Math.PI * 0.68 : -Math.PI * 0.32,
+        m === 0 ? Math.PI * 1.32 : Math.PI * 0.32
+      );
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Broadcast / anime kinetic radial focus speed-lines radiating between `innerR` and `outerR`,
+ * alternating tapered needles and fine velocity streaks driven by `t60` and `energy`.
+ */
+export function drawKineticSpeedBurst(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  innerR: number,
+  outerR: number,
+  accentColor: string,
+  accent2Color: string,
+  t60: number,
+  energy: number,
+  alpha = 1
+): void {
+  if (outerR <= innerR + 4 || alpha <= 0.005) return;
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha *= alpha;
+
+  const clampedEnergy = Math.max(0, Math.min(1, Number.isFinite(energy) ? energy : 0));
+  const span = outerR - innerR;
+  const rays = 28;
+  const spin = t60 * 0.09;
+
+  for (let i = 0; i < rays; i += 1) {
+    const h1 = hash2D(i * 19 + 7, 31);
+    const h2 = hash2D(i * 43 + 13, 67);
+    const ang = (i / rays) * Math.PI * 2 + (h1 - 0.5) * 0.08 + spin;
+    const pulse = 0.72 + 0.28 * Math.sin(t60 * 3.4 + i * 1.7);
+    const r0 = innerR + span * (0.04 + h2 * 0.28) * (1 - clampedEnergy * 0.18);
+    const r1 = innerR + span * (0.58 + h1 * 0.42) * (0.88 + clampedEnergy * 0.16);
+    const col = i % 3 === 0 ? accent2Color : accentColor;
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
+
+    if (i % 4 === 0) {
+      // Tapered broadcast speed wedge needle
+      const halfSpread = 0.016 + h2 * 0.012;
+      ctx.fillStyle = hexToRgba(col, 0.34 * pulse);
+      ctx.beginPath();
+      ctx.moveTo(cx + ca * r0, cy + sa * r0);
+      ctx.lineTo(cx + Math.cos(ang - halfSpread) * r1, cy + Math.sin(ang - halfSpread) * r1);
+      ctx.lineTo(cx + Math.cos(ang + halfSpread) * r1, cy + Math.sin(ang + halfSpread) * r1);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      // Crisp radial velocity hairline
+      ctx.strokeStyle = hexToRgba(col, (0.28 + h1 * 0.24) * pulse);
+      ctx.lineWidth = i % 2 === 0 ? 1.3 : 0.85;
+      ctx.beginPath();
+      ctx.moveTo(cx + ca * r0, cy + sa * r0);
+      ctx.lineTo(cx + ca * r1, cy + sa * r1);
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+}

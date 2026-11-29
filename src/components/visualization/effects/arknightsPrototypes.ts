@@ -25,6 +25,7 @@ import {
   drawAnimatedCornerLockBrackets,
   drawArchivalStampAndTape,
   drawBotanicalEtchingVignette,
+  drawCelestialPhaseStrip,
   drawChamferRect,
   drawChineseCloudScroll,
   drawColorCalibrationStrip,
@@ -37,8 +38,10 @@ import {
   drawDiagonalHatchBand,
   drawDotMatrix,
   drawGothicRoseTracery,
+  drawGuillocheRosette,
   drawHazardStripeBand,
   drawHeraldicKnightCrest,
+  drawKineticSpeedBurst,
   drawLissajousScope,
   drawMicroTelemetryCluster,
   drawOrbitalDialWidget,
@@ -50,6 +53,7 @@ import {
   drawSonarSweepOverlay,
   drawStyleOrnamentDivider,
   drawVelvetProsceniumDrape,
+  drawVernierCaliberRail,
   drawWaxSealStamp,
   fillHalftoneBlock,
 } from "./arknightsGraphics";
@@ -607,6 +611,16 @@ function drawStyleNativeMarginOrnament(
         t60,
         0.48
       );
+      drawCelestialPhaseStrip(
+        ctx,
+        cx,
+        cy + radius + 10,
+        radius * 2.2,
+        palette.ink,
+        palette.accent,
+        t60,
+        0.48
+      );
       break;
     case 2:
       drawArchivalStampAndTape(
@@ -631,6 +645,7 @@ function drawStyleNativeMarginOrnament(
         seed,
         0.34
       );
+      drawGuillocheRosette(ctx, cx, cy, radius * 0.65, palette.ink, palette.accent, t60, 0.28);
       break;
     case 3:
       drawPrecisionGearTrain(ctx, cx, cy, radius * 0.72, palette.muted, palette.accent, t60, 0.45);
@@ -644,6 +659,17 @@ function drawStyleNativeMarginOrnament(
         palette.ink,
         t60,
         0.36
+      );
+      drawVernierCaliberRail(
+        ctx,
+        cx - radius,
+        cy + radius + 6,
+        radius * 2,
+        false,
+        palette.accent,
+        palette.ink,
+        t60,
+        0.48
       );
       break;
     case 5:
@@ -666,6 +692,16 @@ function drawStyleNativeMarginOrnament(
         seed + 3,
         0.32
       );
+      drawCelestialPhaseStrip(
+        ctx,
+        cx,
+        cy + radius + 10,
+        radius * 2,
+        palette.ink,
+        palette.accent2,
+        t60,
+        0.45
+      );
       break;
     case 6:
       drawGothicRoseTracery(
@@ -683,6 +719,17 @@ function drawStyleNativeMarginOrnament(
     case 7:
     case 0:
       drawSonarSweepOverlay(ctx, cx, cy, radius, palette.accent, palette.ink, t60, 0.42);
+      drawVernierCaliberRail(
+        ctx,
+        cx + radius + 6,
+        cy - radius,
+        radius * 2,
+        true,
+        palette.accent,
+        palette.ink,
+        t60,
+        0.48
+      );
       if (style.id === 7) {
         drawBotanicalEtchingVignette(
           ctx,
@@ -710,9 +757,22 @@ function drawStyleNativeMarginOrnament(
         t60,
         0.48
       );
+      if (style.id === 10) {
+        drawCelestialPhaseStrip(
+          ctx,
+          cx,
+          cy + radius + 10,
+          radius * 2,
+          palette.ink,
+          palette.accent,
+          t60,
+          0.45
+        );
+      }
       break;
     case 9:
       drawPrecisionGearTrain(ctx, cx, cy, radius * 0.72, palette.muted, palette.accent, t60, 0.45);
+      drawGuillocheRosette(ctx, cx, cy, radius * 0.9, palette.accent2, palette.accent, t60, 0.36);
       drawVelvetProsceniumDrape(
         ctx,
         cx - radius,
@@ -726,6 +786,18 @@ function drawStyleNativeMarginOrnament(
       );
       break;
     case 11:
+      drawKineticSpeedBurst(
+        ctx,
+        cx,
+        cy,
+        radius * 0.55,
+        radius * 1.15,
+        palette.accent,
+        palette.accent2,
+        t60,
+        0.55,
+        0.42
+      );
       drawHeraldicKnightCrest(
         ctx,
         cx,

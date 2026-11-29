@@ -16,11 +16,13 @@
  *   11. KAZIMIERZ_ARENA_DECK   — Skewed neon knight broadcast deck + 3-strip action reel + dual gold/magenta rails
  */
 
+import { drawCoverImageCropped } from "./arknightsCoverPlate";
 import {
   drawAnimatedCalloutLeader,
   drawAnimatedCornerLockBrackets,
   drawArchivalStampAndTape,
   drawBotanicalEtchingVignette,
+  drawCelestialPhaseStrip,
   drawChamferRect,
   drawChineseCloudScroll,
   drawConstellationEphemeris,
@@ -29,8 +31,10 @@ import {
   drawDeterministicBarcode,
   drawDiagonalHatchBand,
   drawGothicRoseTracery,
+  drawGuillocheRosette,
   drawHazardStripeBand,
   drawHeraldicKnightCrest,
+  drawKineticSpeedBurst,
   drawLissajousScope,
   drawLiveStatusBeacon,
   drawMicroEqualizer,
@@ -43,6 +47,7 @@ import {
   drawStyleOrnamentDivider,
   drawTraditionalPatternBand,
   drawVelvetProsceniumDrape,
+  drawVernierCaliberRail,
   drawWaxSealStamp,
   proj3D,
 } from "./arknightsGraphics";
@@ -303,16 +308,18 @@ function renderPrtsTacticalViewport(rc: ArkPrototypeRenderContext, style: ArkArt
   const lx = -hw + 32;
   const lw = plateX - lx - 40;
   drawStyleOrnamentDivider(ctx, lx, railY + railH + 10, lw, style, rev, t60);
-  // Crisp tactical vernier coordinate ticks along left headline spine
-  ctx.strokeStyle = hexToRgba(palette.accent, 0.36);
-  ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
-  ctx.beginPath();
-  for (let ty = railY + railH + 22; ty <= hh - 82; ty += 16) {
-    const tickW = ((ty - railY) / 16) % 4 === 0 ? 7 : 3.5;
-    ctx.moveTo(lx - 12, ty);
-    ctx.lineTo(lx - 12 + tickW, ty);
-  }
-  ctx.stroke();
+  // Crisp tactical vernier caliber rail & coordinate ticks along left headline spine
+  drawVernierCaliberRail(
+    ctx,
+    -hw + 20,
+    railY + railH + 16,
+    Math.max(80, hh - 92 - (railY + railH + 16)),
+    true,
+    palette.accent,
+    palette.ink,
+    t60,
+    0.58
+  );
   drawAnimatedCalloutLeader(
     ctx,
     plateX + 18,
@@ -626,6 +633,16 @@ function renderApolloOrbitalPlate(rc: ArkPrototypeRenderContext, style: ArkArtSt
     );
   }
 
+  drawCelestialPhaseStrip(
+    ctx,
+    lx + textMaxW * 0.5,
+    hh - 58,
+    Math.min(200, textMaxW * 0.62),
+    palette.ink,
+    palette.accent,
+    t60,
+    0.62
+  );
   drawLiveStatusBeacon(
     ctx,
     lx,
@@ -717,7 +734,7 @@ function renderBabelRedactedFolio(rc: ArkPrototypeRenderContext, style: ArkArtSt
   ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
   ctx.strokeRect(-hw + 24, -hh + 24, node.w - 48, node.h - 48);
 
-  // Subtle botanical line-engraving tucked into archival lower-left folio margin
+  // Subtle botanical line-engraving & guilloché rosette tucked into archival margins
   drawBotanicalEtchingVignette(
     ctx,
     -hw + 114,
@@ -728,6 +745,7 @@ function renderBabelRedactedFolio(rc: ArkPrototypeRenderContext, style: ArkArtSt
     node.seed,
     0.28
   );
+  drawGuillocheRosette(ctx, hw - 76, hh - 134, 20, palette.ink, palette.accent, t60, 0.32);
 
   // Subtle typewriter vertical margin rule & faint ledger guide lines across folio
   ctx.save();
@@ -973,6 +991,18 @@ function renderEndfieldCadMonolith(rc: ArkPrototypeRenderContext, style: ArkArtS
   ctx.restore();
 
   const parallax = reducedMotion ? 0 : Math.sin(t60 * 1.4) * 12 + audio.subBass * 12;
+  drawKineticSpeedBurst(
+    ctx,
+    bannerX + bannerW - 58,
+    bannerY + 42,
+    18,
+    42,
+    palette.accent,
+    palette.accent2,
+    t60,
+    audio.energy,
+    0.36
+  );
   drawHeraldicKnightCrest(
     ctx,
     bannerX + bannerW - 58,
@@ -1121,6 +1151,17 @@ function renderEndfieldCadMonolith(rc: ArkPrototypeRenderContext, style: ArkArtS
     palette.muted,
     "right"
   );
+  drawVernierCaliberRail(
+    ctx,
+    bannerX + 28,
+    slabY + slabH - 12,
+    Math.max(120, bannerW - 236),
+    false,
+    palette.accent,
+    palette.ink,
+    t60,
+    0.5
+  );
   drawMicroEqualizer(
     ctx,
     bannerX + bannerW - 156,
@@ -1149,11 +1190,15 @@ function renderNoirContactSheet(rc: ArkPrototypeRenderContext, style: ArkArtStyl
   const { fontWeightPrimary } = resolveStyleTypographyParams(style);
   const stepIdx = Math.floor(t12 * 12);
 
-  // Borderless subtle print wash over vast negative space
+  // Borderless subtle zero-stretch print wash over vast negative space
   if (rc.coverPlate && rc.coverArtPlateEnabled !== false) {
     ctx.save();
     ctx.globalAlpha *= 0.12;
-    ctx.drawImage(rc.coverPlate, -hw, -hh, node.w, node.h);
+    drawCoverImageCropped(ctx, rc.coverPlate, -hw, -hh, node.w, node.h, {
+      focalX: 0.5,
+      focalY: 0.5,
+      zoom: reducedMotion ? 1 : 1.04,
+    });
     ctx.restore();
   }
 
@@ -1260,6 +1305,7 @@ function renderNoirContactSheet(rc: ArkPrototypeRenderContext, style: ArkArtStyl
       t60
     );
   }
+  drawGuillocheRosette(ctx, lx + 28, hh - 56, 18, palette.muted, palette.accent, t60, 0.22);
   drawLiveStatusBeacon(
     ctx,
     lx,
@@ -1299,6 +1345,16 @@ function renderYanCartographyScroll(rc: ArkPrototypeRenderContext, style: ArkArt
   // Frameless ink roundel aperture on left + corner seal lock brackets + wax roundel stamp + 祥云 + botanical etching
   const moonDia = Math.min(node.h * 0.58, node.w * 0.34);
   drawApertureMediaPlate(rc, style, -hw + 28, -moonDia * 0.5 - 16, moonDia, moonDia);
+  drawCelestialPhaseStrip(
+    ctx,
+    -hw + 28 + moonDia * 0.5,
+    Math.max(-hh + 56, -moonDia * 0.5 - 38),
+    Math.min(180, moonDia * 0.82),
+    palette.ink,
+    palette.accent,
+    t60,
+    0.52
+  );
   drawChineseCloudScroll(ctx, -hw + 44, hh - 74, 0.65, palette.accent2, 0.48, false);
   drawBotanicalEtchingVignette(
     ctx,
@@ -1980,6 +2036,17 @@ function renderAegirAbyssalChart(rc: ArkPrototypeRenderContext, style: ArkArtSty
     ctx.fillStyle = "rgba(5, 13, 20, 0.56)";
     ctx.fillRect(rx - 14, safeTopY - 6, rw + 20, Math.max(80, safeBotY - safeTopY + 12));
   }
+  drawVernierCaliberRail(
+    ctx,
+    hw - 18,
+    safeTopY,
+    Math.max(80, safeBotY - safeTopY),
+    true,
+    palette.accent,
+    palette.ink,
+    t60,
+    0.52
+  );
 
   // Wide Chart Headline clamped strictly inside [safeTopY, safeBotY]
   const cjk = isCjkDominant(node.text);
@@ -2293,6 +2360,7 @@ function renderKjeragGlacierPlate(rc: ArkPrototypeRenderContext, style: ArkArtSt
       t60
     );
   }
+  drawGuillocheRosette(ctx, lx + lw - 24, hh - 54, 18, palette.ink, palette.accent2, t60, 0.34);
   drawTraditionalPatternBand(
     ctx,
     lx,
@@ -2384,6 +2452,7 @@ function renderVictoriaOperaStage(rc: ArkPrototypeRenderContext, style: ArkArtSt
   const rx = plateX + plateW + 46;
   const rw = hw - rx - 42;
   drawPrecisionGearTrain(ctx, hw - 88, -hh + 96, 28, palette.accent2, palette.accent, t60, 0.42);
+  drawGuillocheRosette(ctx, hw - 88, hh - 108, 22, palette.accent2, palette.accent, t60, 0.42);
   ctx.save();
   ctx.strokeStyle = hexToRgba(palette.accent, 0.24);
   ctx.lineWidth = 1.4;
@@ -2525,6 +2594,16 @@ function renderSamiAuroraMonolith(rc: ArkPrototypeRenderContext, style: ArkArtSt
   const plateW = node.w * 0.28;
   const plateH = node.h - 84;
   const plateX = hw - plateW - 32;
+  drawCelestialPhaseStrip(
+    ctx,
+    plateX + plateW * 0.5,
+    -hh + 24,
+    Math.min(180, plateW * 0.82),
+    palette.ink,
+    palette.accent,
+    t60,
+    0.58
+  );
   drawApertureMediaPlate(rc, style, plateX, -hh + 42, plateW, plateH);
   drawDendriticSnowCrystal(
     ctx,
@@ -2788,6 +2867,18 @@ function renderKazimierzArenaDeck(rc: ArkPrototypeRenderContext, style: ArkArtSt
     );
   }
 
+  drawKineticSpeedBurst(
+    ctx,
+    stripX - 96,
+    hh - 94,
+    22,
+    46,
+    palette.accent,
+    palette.accent2,
+    t60,
+    audio.energy,
+    0.44
+  );
   drawHeraldicKnightCrest(
     ctx,
     stripX - 96,
