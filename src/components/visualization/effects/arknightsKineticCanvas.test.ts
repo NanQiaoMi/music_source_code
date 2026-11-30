@@ -85,7 +85,12 @@ import {
   proj3D,
   projectPinholePlane,
 } from "./arknightsGraphics";
-import { computeLetterboxBarHeight, drawCinemaLetterbox } from "./arknightsHudAndPostFx";
+import {
+  applyArknightsPostFx,
+  computeLetterboxBarHeight,
+  createArkPostFxBuffers,
+  drawCinemaLetterbox,
+} from "./arknightsHudAndPostFx";
 import {
   advanceSmoothArknightsTime,
   ARK_STYLE_MODE_NAMES,
@@ -4958,5 +4963,86 @@ describe("V22 Switching Performance — Zero-Readback Progressive Cover Bake & M
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe("V23 60fps Continuous Playback Performance — Cached Light Patina & Fast Micro-Snow LOD", () => {
+  it("caches light-style Post-FX patina gradients across frames (0 new gradient allocations on frame 2)", () => {
+    const style = resolveArkArtStyle(8); // KJR-08 light glacier style
+    const audio = new ArkAudioTelemetry().update(new Uint8Array(128).fill(90), 1 / 60, 5.0, true);
+    const buffers = createArkPostFxBuffers();
+    const cam = {
+      x: 0,
+      y: 0,
+      zoom: 1,
+      rotation: 0,
+      skewX: 0,
+      skewY: 0,
+      vx: 0,
+      vy: 0,
+      speedNorm: 0,
+      dirX: 1,
+      dirY: 0,
+      activeNodeIndex: 0,
+      activeTransition: "T1" as const,
+      transitionProgress: 1,
+    };
+
+    const rec = createRecordedMockCtx(1280, 720);
+    let gradCount = 0;
+    const trackedCtx = new Proxy(rec.ctx, {
+      get(target, prop, receiver) {
+        if (prop === "createLinearGradient" || prop === "createRadialGradient") {
+          return (...args: unknown[]) => {
+            gradCount += 1;
+            const fn = Reflect.get(target, prop, receiver) as (...a: unknown[]) => CanvasGradient;
+            return fn.apply(target, args);
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+
+    // Frame 1: creates vignette + light patina gradients once
+    applyArknightsPostFx(trackedCtx, 1280, 720, style, cam, audio, 1.0, false, buffers, {
+      forceLightSafe: true,
+      grainTexture: 0.8,
+      style,
+      stepIdx: 1,
+    });
+    expect(gradCount).toBeGreaterThanOrEqual(6);
+    expect(buffers.lightPatina).not.toBeNull();
+
+    // Frame 2: identical viewport/style must reuse ALL cached gradients (0 new allocations!)
+    gradCount = 0;
+    applyArknightsPostFx(trackedCtx, 1280, 720, style, cam, audio, 1.0, false, buffers, {
+      forceLightSafe: true,
+      grainTexture: 0.8,
+      style,
+      stepIdx: 2,
+    });
+    expect(gradCount).toBe(0);
+  });
+
+  it("uses fast 2-call LOD for tiny drifting snow specks (r <= 12) while keeping full filigree for hero flakes (r = 120)", () => {
+    const countDrawCalls = (radius: number) => {
+      const rec = createRecordedMockCtx(400, 400);
+      let calls = 0;
+      const origStroke = rec.ctx.stroke.bind(rec.ctx);
+      const origFill = rec.ctx.fill.bind(rec.ctx);
+      rec.ctx.stroke = (() => {
+        calls += 1;
+        origStroke();
+      }) as CanvasRenderingContext2D["stroke"];
+      rec.ctx.fill = (() => {
+        calls += 1;
+        origFill();
+      }) as CanvasRenderingContext2D["fill"];
+      drawDendriticSnowCrystal(rec.ctx, 200, 200, radius, "#1E88B5", 0.2, 0.8);
+      return calls;
+    };
+
+    expect(countDrawCalls(8)).toBeLessThanOrEqual(3);
+    expect(countDrawCalls(120)).toBeGreaterThan(10);
   });
 });

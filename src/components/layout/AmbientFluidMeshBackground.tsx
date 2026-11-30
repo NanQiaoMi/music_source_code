@@ -4,6 +4,7 @@ import React, { useEffect, useState, useMemo, useRef } from "react";
 import Image from "next/image";
 import { useAudioStore } from "@/store/audioStore";
 import { usePlaylistStore } from "@/store/playlistStore";
+import { useUIStore } from "@/store/uiStore";
 import { extractColorsFromImage, defaultColors, ThemeColors } from "@/utils/colorExtractor";
 
 const DEFAULT_COVER = "/default-cover.svg";
@@ -20,6 +21,7 @@ const COVER_COALESCE_MS = 220;
 const ORB_MASK = "radial-gradient(circle, #000 0%, transparent 70%)";
 
 export const AmbientFluidMeshBackground: React.FC = () => {
+  const currentView = useUIStore((state) => state.currentView);
   const currentSong = useAudioStore((state) => state.currentSong);
   const isPlaying = useAudioStore((state) => state.isPlaying);
   const selectedSong = usePlaylistStore((state) => state.selectedSong);
@@ -101,6 +103,11 @@ export const AmbientFluidMeshBackground: React.FC = () => {
   }, [coverUrl]);
 
   const { primary, secondary, accent, surface } = colors;
+
+  // V23 GPU 节能：全屏可视化视图完全不透明，隐藏期间跳过 4 颗 blur-[40px] 光斑合成，避免后台空转吃满 GPU
+  if (currentView === "visualization") {
+    return null;
+  }
 
   return (
     <div className="fixed inset-0 w-full h-full pointer-events-none overflow-hidden z-0 select-none bg-[#070709]">

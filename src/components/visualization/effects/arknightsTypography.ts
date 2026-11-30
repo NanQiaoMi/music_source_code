@@ -45,6 +45,8 @@ export const ARK_LINE_WIDTHS = {
   bleed: 0,
 } as const;
 
+const bodySheenGradCache = new WeakMap<CanvasRenderingContext2D, Map<string, CanvasGradient>>();
+
 export interface ArkTextMeasureCache {
   fontEpoch: number;
   widths: Map<string, number>;
@@ -748,11 +750,25 @@ function drawSeparatedKineticText(
       grad.addColorStop(1, fillColor);
       effectiveFill = grad;
     } else if (!effectiveHero && scaledPx >= 26 && !palette.isLight) {
-      // Subtle top-lit metallic/editorial sheen on dark-mode primary lyrics (never washes out readability)
-      const vGrad = ctx.createLinearGradient(x, y - scaledPx * 0.55, x, y + scaledPx * 0.52);
-      vGrad.addColorStop(0, "#FFFFFF");
-      vGrad.addColorStop(0.32, fillColor);
-      vGrad.addColorStop(1, fillColor);
+      // V23 Cached top-lit metallic/editorial sheen on dark-mode primary lyrics (zero per-word gradient allocation churn!)
+      let gradMap = bodySheenGradCache.get(ctx);
+      if (!gradMap) {
+        gradMap = new Map();
+        bodySheenGradCache.set(ctx, gradMap);
+      }
+      const gKey = `${Math.round(y)}|${Math.round(scaledPx)}|${fillColor}`;
+      let vGrad = gradMap.get(gKey);
+      if (!vGrad) {
+        vGrad = ctx.createLinearGradient(0, y - scaledPx * 0.55, 0, y + scaledPx * 0.52);
+        vGrad.addColorStop(0, "#FFFFFF");
+        vGrad.addColorStop(0.32, fillColor);
+        vGrad.addColorStop(1, fillColor);
+        if (gradMap.size >= 32) {
+          const oldest = gradMap.keys().next().value;
+          if (oldest !== undefined) gradMap.delete(oldest);
+        }
+        gradMap.set(gKey, vGrad);
+      }
       effectiveFill = vGrad;
     }
   }

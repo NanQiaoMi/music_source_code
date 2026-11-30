@@ -33,15 +33,50 @@ export {
   drawPrtsViewfinderHud,
 } from "./arknightsStyleFrames";
 
+export interface ArkLightPatinaCache {
+  key: string;
+  shadowBand: CanvasGradient;
+  topEdge: CanvasGradient;
+  botEdge: CanvasGradient;
+  leftEdge: CanvasGradient;
+  rightEdge: CanvasGradient;
+  deckleGlow: CanvasGradient;
+}
+
 export interface ArkPostFxBuffers {
   scratch: HTMLCanvasElement | null;
   chroma: HTMLCanvasElement | null;
   vignetteKey: string;
   vignetteGrad: CanvasGradient | null;
+  lightPatina: ArkLightPatinaCache | null;
+  styleFinishGrads: Map<string, CanvasGradient>;
 }
 
 export function createArkPostFxBuffers(): ArkPostFxBuffers {
-  return { scratch: null, chroma: null, vignetteKey: "", vignetteGrad: null };
+  return {
+    scratch: null,
+    chroma: null,
+    vignetteKey: "",
+    vignetteGrad: null,
+    lightPatina: null,
+    styleFinishGrads: new Map(),
+  };
+}
+
+function getCachedFinishGrad(
+  buffers: ArkPostFxBuffers,
+  key: string,
+  factory: () => CanvasGradient
+): CanvasGradient {
+  const existing = buffers.styleFinishGrads.get(key);
+  if (existing) return existing;
+  const created = factory();
+  if (buffers.styleFinishGrads.size >= 36) {
+    const oldest = buffers.styleFinishGrads.keys().next().value;
+    if (oldest !== undefined) buffers.styleFinishGrads.delete(oldest);
+  }
+  buffers.styleFinishGrads.set(key, created);
+  return created;
 }
 
 export interface ArkPostFxOptions {
@@ -266,20 +301,22 @@ export function applyArknightsPostFx(
     if (!lightSafe && !reducedMotion && fx >= 0.35) {
       const leakAlpha = clamp((0.03 + audio.beatPulse * 0.08) * fxStrength, 0, 0.12);
       const sideX = camera.dirX >= 0 ? 0 : width;
+      const leakR = width * 0.36;
       const leakGrad = ctx.createRadialGradient(
         sideX,
         height * 0.44,
         0,
         sideX,
         height * 0.44,
-        width * 0.36
+        leakR
       );
       leakGrad.addColorStop(0, hexToRgba(palette.accent2, leakAlpha));
       leakGrad.addColorStop(0.55, hexToRgba(palette.accent, leakAlpha * 0.48));
       leakGrad.addColorStop(1, hexToRgba(palette.bg, 0));
       ctx.globalCompositeOperation = "screen";
       ctx.fillStyle = leakGrad;
-      ctx.fillRect(0, 0, width, height);
+      // V23 Pixel-exact bounding strip: only shade the 36% side region where leakGrad alpha > 0 (saves 64% GPU fill!)
+      ctx.fillRect(sideX === 0 ? 0 : width - leakR, 0, leakR, height);
 
       if (audio.beatPulse > 0.25 && fx >= 0.35) {
         // Subtle prism edge gleam on dark beat peaks (strictly !lightSafe)
@@ -321,58 +358,80 @@ export function applyArknightsPostFx(
         frameKind === "laterano-liturgical" ||
         frameKind === "kjerag-glacier")
     ) {
-      ctx.globalCompositeOperation = "multiply";
-      const shadowBand = ctx.createLinearGradient(0, 0, width, height);
-      shadowBand.addColorStop(0, "rgba(255, 255, 255, 0)");
-      shadowBand.addColorStop(0.38, hexToRgba("#8E7A5C", 0.055 * fxStrength));
-      shadowBand.addColorStop(0.56, "rgba(255, 255, 255, 0)");
-      shadowBand.addColorStop(0.84, hexToRgba("#7A674C", 0.065 * fxStrength));
-      shadowBand.addColorStop(1, "rgba(255, 255, 255, 0)");
-      ctx.fillStyle = shadowBand;
-      ctx.fillRect(0, 0, width, height);
-
-      // Warm deckle parchment inner perimeter frame shadow along all 4 edges
       const deckleDepth = Math.min(44, Math.max(18, Math.min(width, height) * 0.045));
       const deckleTint = frameKind === "kjerag-glacier" ? "#5A738C" : "#6E583B";
       const deckleAlpha = 0.1 * fxStrength;
+      const patinaKey = `${Math.round(width)}x${Math.round(height)}:${frameKind}:${Math.round(fxStrength * 20)}`;
+      let patina = buffers.lightPatina?.key === patinaKey ? buffers.lightPatina : null;
+      if (
+        !patina &&
+        typeof ctx.createLinearGradient === "function" &&
+        typeof ctx.createRadialGradient === "function"
+      ) {
+        const shadowBand = ctx.createLinearGradient(0, 0, width, height);
+        shadowBand.addColorStop(0, "rgba(255, 255, 255, 0)");
+        shadowBand.addColorStop(0.38, hexToRgba("#8E7A5C", 0.055 * fxStrength));
+        shadowBand.addColorStop(0.56, "rgba(255, 255, 255, 0)");
+        shadowBand.addColorStop(0.84, hexToRgba("#7A674C", 0.065 * fxStrength));
+        shadowBand.addColorStop(1, "rgba(255, 255, 255, 0)");
 
-      const topEdge = ctx.createLinearGradient(0, 0, 0, deckleDepth);
-      topEdge.addColorStop(0, hexToRgba(deckleTint, deckleAlpha));
-      topEdge.addColorStop(1, "rgba(255, 255, 255, 0)");
-      ctx.fillStyle = topEdge;
-      ctx.fillRect(0, 0, width, deckleDepth);
+        const topEdge = ctx.createLinearGradient(0, 0, 0, deckleDepth);
+        topEdge.addColorStop(0, hexToRgba(deckleTint, deckleAlpha));
+        topEdge.addColorStop(1, "rgba(255, 255, 255, 0)");
 
-      const botEdge = ctx.createLinearGradient(0, height - deckleDepth, 0, height);
-      botEdge.addColorStop(0, "rgba(255, 255, 255, 0)");
-      botEdge.addColorStop(1, hexToRgba(deckleTint, deckleAlpha));
-      ctx.fillStyle = botEdge;
-      ctx.fillRect(0, height - deckleDepth, width, deckleDepth);
+        const botEdge = ctx.createLinearGradient(0, height - deckleDepth, 0, height);
+        botEdge.addColorStop(0, "rgba(255, 255, 255, 0)");
+        botEdge.addColorStop(1, hexToRgba(deckleTint, deckleAlpha));
 
-      const leftEdge = ctx.createLinearGradient(0, 0, deckleDepth, 0);
-      leftEdge.addColorStop(0, hexToRgba(deckleTint, deckleAlpha * 0.85));
-      leftEdge.addColorStop(1, "rgba(255, 255, 255, 0)");
-      ctx.fillStyle = leftEdge;
-      ctx.fillRect(0, 0, deckleDepth, height);
+        const leftEdge = ctx.createLinearGradient(0, 0, deckleDepth, 0);
+        leftEdge.addColorStop(0, hexToRgba(deckleTint, deckleAlpha * 0.85));
+        leftEdge.addColorStop(1, "rgba(255, 255, 255, 0)");
 
-      const rightEdge = ctx.createLinearGradient(width - deckleDepth, 0, width, 0);
-      rightEdge.addColorStop(0, "rgba(255, 255, 255, 0)");
-      rightEdge.addColorStop(1, hexToRgba(deckleTint, deckleAlpha * 0.85));
-      ctx.fillStyle = rightEdge;
-      ctx.fillRect(width - deckleDepth, 0, deckleDepth, height);
+        const rightEdge = ctx.createLinearGradient(width - deckleDepth, 0, width, 0);
+        rightEdge.addColorStop(0, "rgba(255, 255, 255, 0)");
+        rightEdge.addColorStop(1, hexToRgba(deckleTint, deckleAlpha * 0.85));
 
-      ctx.globalCompositeOperation = "source-over";
-      const deckleGlow = ctx.createRadialGradient(
-        width * 0.34,
-        height * 0.22,
-        0,
-        width * 0.34,
-        height * 0.22,
-        outerR * 0.72
-      );
-      deckleGlow.addColorStop(0, hexToRgba("#FFFDF5", 0.1 * fxStrength));
-      deckleGlow.addColorStop(1, "rgba(255, 253, 245, 0)");
-      ctx.fillStyle = deckleGlow;
-      ctx.fillRect(0, 0, width, height);
+        const deckleGlow = ctx.createRadialGradient(
+          width * 0.34,
+          height * 0.22,
+          0,
+          width * 0.34,
+          height * 0.22,
+          outerR * 0.72
+        );
+        deckleGlow.addColorStop(0, hexToRgba("#FFFDF5", 0.1 * fxStrength));
+        deckleGlow.addColorStop(1, "rgba(255, 253, 245, 0)");
+
+        patina = {
+          key: patinaKey,
+          shadowBand,
+          topEdge,
+          botEdge,
+          leftEdge,
+          rightEdge,
+          deckleGlow,
+        };
+        buffers.lightPatina = patina;
+      }
+
+      if (patina) {
+        ctx.globalCompositeOperation = "multiply";
+        ctx.fillStyle = patina.shadowBand;
+        ctx.fillRect(0, 0, width, height);
+
+        ctx.fillStyle = patina.topEdge;
+        ctx.fillRect(0, 0, width, deckleDepth);
+        ctx.fillStyle = patina.botEdge;
+        ctx.fillRect(0, height - deckleDepth, width, deckleDepth);
+        ctx.fillStyle = patina.leftEdge;
+        ctx.fillRect(0, 0, deckleDepth, height);
+        ctx.fillStyle = patina.rightEdge;
+        ctx.fillRect(width - deckleDepth, 0, deckleDepth, height);
+
+        ctx.globalCompositeOperation = "source-over";
+        ctx.fillStyle = patina.deckleGlow;
+        ctx.fillRect(0, 0, width, height);
+      }
 
       // Open breathing archival paper corner patina ticks (zero closed box, zero blur, strictly multiply)
       ctx.globalCompositeOperation = "multiply";
@@ -454,14 +513,19 @@ export function applyArknightsPostFx(
       ctx.stroke();
     }
 
+    const finishKeyPrefix = `${Math.round(width)}x${Math.round(height)}:${style.id}:${Math.round(fxStrength * 20)}`;
+
     switch (frameKind) {
       case "laterano-liturgical": {
-        // LTR-06: Light-safe warm golden sunbeam multiply/normal wash + paper patina (NEVER screen/lighter!)
+        // LTR-06: Light-safe warm golden sunbeam multiply/normal wash + paper patina (cached per viewport/style)
         ctx.globalCompositeOperation = lightSafe ? "multiply" : "source-over";
-        const beamGrad = ctx.createLinearGradient(0, 0, width * 0.72, height * 0.85);
-        beamGrad.addColorStop(0, hexToRgba("#D49B2A", 0.09 * fxStrength));
-        beamGrad.addColorStop(0.55, hexToRgba("#E9D7AD", 0.05 * fxStrength));
-        beamGrad.addColorStop(1, hexToRgba("#F4EFE4", 0));
+        const beamGrad = getCachedFinishGrad(buffers, `${finishKeyPrefix}:ltr-beam`, () => {
+          const g = ctx.createLinearGradient(0, 0, width * 0.72, height * 0.85);
+          g.addColorStop(0, hexToRgba("#D49B2A", 0.09 * fxStrength));
+          g.addColorStop(0.55, hexToRgba("#E9D7AD", 0.05 * fxStrength));
+          g.addColorStop(1, hexToRgba("#F4EFE4", 0));
+          return g;
+        });
         ctx.fillStyle = beamGrad;
         ctx.beginPath();
         ctx.moveTo(width * 0.14, 0);
@@ -471,167 +535,197 @@ export function applyArknightsPostFx(
         ctx.closePath();
         ctx.fill();
 
-        const patina = ctx.createRadialGradient(
-          width * 0.5,
-          height * 0.5,
-          outerR * 0.52,
-          width * 0.5,
-          height * 0.5,
-          outerR
-        );
-        patina.addColorStop(0, "rgba(244, 239, 228, 0)");
-        patina.addColorStop(1, hexToRgba("#9E8258", 0.11 * fxStrength));
+        const patina = getCachedFinishGrad(buffers, `${finishKeyPrefix}:ltr-patina`, () => {
+          const g = ctx.createRadialGradient(
+            width * 0.5,
+            height * 0.5,
+            outerR * 0.52,
+            width * 0.5,
+            height * 0.5,
+            outerR
+          );
+          g.addColorStop(0, "rgba(244, 239, 228, 0)");
+          g.addColorStop(1, hexToRgba("#9E8258", 0.11 * fxStrength));
+          return g;
+        });
         ctx.fillStyle = patina;
         ctx.fillRect(0, 0, width, height);
 
         ctx.globalCompositeOperation = "source-over";
-        const sunHalo = ctx.createRadialGradient(
-          width * 0.5,
-          height * 0.14,
-          0,
-          width * 0.5,
-          height * 0.14,
-          outerR * 0.75
-        );
-        sunHalo.addColorStop(0, hexToRgba("#F2C96B", 0.08 * fxStrength));
-        sunHalo.addColorStop(1, hexToRgba("#F2C96B", 0));
+        const sunHalo = getCachedFinishGrad(buffers, `${finishKeyPrefix}:ltr-halo`, () => {
+          const g = ctx.createRadialGradient(
+            width * 0.5,
+            height * 0.14,
+            0,
+            width * 0.5,
+            height * 0.14,
+            outerR * 0.75
+          );
+          g.addColorStop(0, hexToRgba("#F2C96B", 0.08 * fxStrength));
+          g.addColorStop(1, hexToRgba("#F2C96B", 0));
+          return g;
+        });
         ctx.fillStyle = sunHalo;
         ctx.fillRect(0, 0, width, height);
         break;
       }
 
       case "kjerag-glacier": {
-        // KJR-08: Light-safe crisp alpine woodcut paper edge patina (NEVER screen/lighter!)
+        // KJR-08: Light-safe crisp alpine woodcut paper edge patina (cached!)
         ctx.globalCompositeOperation = lightSafe ? "multiply" : "source-over";
-        const icePatina = ctx.createRadialGradient(
-          width * 0.5,
-          height * 0.5,
-          outerR * 0.5,
-          width * 0.5,
-          height * 0.5,
-          outerR
-        );
-        icePatina.addColorStop(0, "rgba(220, 229, 238, 0)");
-        icePatina.addColorStop(0.8, hexToRgba("#6B89A6", 0.07 * fxStrength));
-        icePatina.addColorStop(1, hexToRgba("#435A72", 0.14 * fxStrength));
+        const icePatina = getCachedFinishGrad(buffers, `${finishKeyPrefix}:kjr-patina`, () => {
+          const g = ctx.createRadialGradient(
+            width * 0.5,
+            height * 0.5,
+            outerR * 0.5,
+            width * 0.5,
+            height * 0.5,
+            outerR
+          );
+          g.addColorStop(0, "rgba(220, 229, 238, 0)");
+          g.addColorStop(0.8, hexToRgba("#6B89A6", 0.07 * fxStrength));
+          g.addColorStop(1, hexToRgba("#435A72", 0.14 * fxStrength));
+          return g;
+        });
         ctx.fillStyle = icePatina;
         ctx.fillRect(0, 0, width, height);
         break;
       }
 
       case "siracusa-noir": {
-        // SRC-04: Crimson shadow halation vignette
+        // SRC-04: Crimson shadow halation vignette (cached!)
         ctx.globalCompositeOperation = "source-over";
-        const halation = ctx.createRadialGradient(
-          width * 0.5,
-          height * 0.5,
-          outerR * 0.38,
-          width * 0.5,
-          height * 0.5,
-          outerR * 0.98
-        );
-        halation.addColorStop(0, hexToRgba(palette.accent, 0));
-        halation.addColorStop(0.76, hexToRgba(palette.accent, 0.065 * fxStrength));
-        halation.addColorStop(1, hexToRgba("#1A0406", 0.24 * fxStrength));
+        const halation = getCachedFinishGrad(buffers, `${finishKeyPrefix}:src-hal`, () => {
+          const g = ctx.createRadialGradient(
+            width * 0.5,
+            height * 0.5,
+            outerR * 0.38,
+            width * 0.5,
+            height * 0.5,
+            outerR * 0.98
+          );
+          g.addColorStop(0, hexToRgba(palette.accent, 0));
+          g.addColorStop(0.76, hexToRgba(palette.accent, 0.065 * fxStrength));
+          g.addColorStop(1, hexToRgba("#1A0406", 0.24 * fxStrength));
+          return g;
+        });
         ctx.fillStyle = halation;
         ctx.fillRect(0, 0, width, height);
         break;
       }
 
       case "victoria-brass": {
-        // VIC-09: Warm amber/burgundy opera footlight vignette
+        // VIC-09: Warm amber/burgundy opera footlight vignette (cached!)
         ctx.globalCompositeOperation = "source-over";
-        const footlight = ctx.createRadialGradient(
-          width * 0.5,
-          height * 0.88,
-          outerR * 0.18,
-          width * 0.5,
-          height * 0.5,
-          outerR
-        );
-        footlight.addColorStop(0, hexToRgba(palette.accent, 0.07 * fxStrength));
-        footlight.addColorStop(0.6, hexToRgba(palette.accent2, 0.045 * fxStrength));
-        footlight.addColorStop(1, hexToRgba("#0B0305", 0.22 * fxStrength));
+        const footlight = getCachedFinishGrad(buffers, `${finishKeyPrefix}:vic-foot`, () => {
+          const g = ctx.createRadialGradient(
+            width * 0.5,
+            height * 0.88,
+            outerR * 0.18,
+            width * 0.5,
+            height * 0.5,
+            outerR
+          );
+          g.addColorStop(0, hexToRgba(palette.accent, 0.07 * fxStrength));
+          g.addColorStop(0.6, hexToRgba(palette.accent2, 0.045 * fxStrength));
+          g.addColorStop(1, hexToRgba("#0B0305", 0.22 * fxStrength));
+          return g;
+        });
         ctx.fillStyle = footlight;
         ctx.fillRect(0, 0, width, height);
         break;
       }
 
       case "yan-cartography": {
-        // YAN-05: Zero RGB chromatic split soft ink vignette + delicate celadon center breath
+        // YAN-05: Zero RGB chromatic split soft ink vignette + delicate celadon center breath (cached!)
         ctx.globalCompositeOperation = "source-over";
-        const inkBreath = ctx.createRadialGradient(
-          width * 0.5,
-          height * 0.48,
-          0,
-          width * 0.5,
-          height * 0.48,
-          outerR * 0.7
-        );
-        inkBreath.addColorStop(0, hexToRgba(palette.accent2, 0.035 * fxStrength));
-        inkBreath.addColorStop(1, hexToRgba("#0A0F0D", 0));
+        const inkBreath = getCachedFinishGrad(buffers, `${finishKeyPrefix}:yan-ink`, () => {
+          const g = ctx.createRadialGradient(
+            width * 0.5,
+            height * 0.48,
+            0,
+            width * 0.5,
+            height * 0.48,
+            outerR * 0.7
+          );
+          g.addColorStop(0, hexToRgba(palette.accent2, 0.035 * fxStrength));
+          g.addColorStop(1, hexToRgba("#0A0F0D", 0));
+          return g;
+        });
         ctx.fillStyle = inkBreath;
         ctx.fillRect(0, 0, width, height);
         break;
       }
 
       case "sami-aurora": {
-        // SAM-10: Boreal emerald-to-violet atmospheric veil
+        // SAM-10: Boreal emerald-to-violet atmospheric veil (cached!)
         ctx.globalCompositeOperation = !lightSafe ? "screen" : "source-over";
-        const auroraVeil = ctx.createLinearGradient(0, 0, width, height * 0.55);
-        auroraVeil.addColorStop(0, hexToRgba(palette.accent, 0.055 * fxStrength));
-        auroraVeil.addColorStop(0.6, hexToRgba(palette.accent2, 0.045 * fxStrength));
-        auroraVeil.addColorStop(1, hexToRgba(palette.bg, 0));
+        const auroraVeil = getCachedFinishGrad(buffers, `${finishKeyPrefix}:sam-veil`, () => {
+          const g = ctx.createLinearGradient(0, 0, width, height * 0.55);
+          g.addColorStop(0, hexToRgba(palette.accent, 0.055 * fxStrength));
+          g.addColorStop(0.6, hexToRgba(palette.accent2, 0.045 * fxStrength));
+          g.addColorStop(1, hexToRgba(palette.bg, 0));
+          return g;
+        });
         ctx.fillStyle = auroraVeil;
         ctx.fillRect(0, 0, width, height * 0.65);
         break;
       }
 
       case "aegir-abyssal": {
-        // AEG-07: Cool cyan underwater edge refraction (polarity-safe)
+        // AEG-07: Cool cyan underwater edge refraction (cached!)
         ctx.globalCompositeOperation = !lightSafe ? "screen" : "source-over";
-        const edgeGrad = ctx.createRadialGradient(
-          width * 0.5,
-          height * 0.5,
-          outerR * 0.48,
-          width * 0.5,
-          height * 0.5,
-          outerR
-        );
-        edgeGrad.addColorStop(0, hexToRgba(palette.accent, 0));
-        edgeGrad.addColorStop(0.8, hexToRgba(palette.accent, 0.055 * fxStrength));
-        edgeGrad.addColorStop(1, hexToRgba("#0B3F4C", 0.12 * fxStrength));
+        const edgeGrad = getCachedFinishGrad(buffers, `${finishKeyPrefix}:aeg-edge`, () => {
+          const g = ctx.createRadialGradient(
+            width * 0.5,
+            height * 0.5,
+            outerR * 0.48,
+            width * 0.5,
+            height * 0.5,
+            outerR
+          );
+          g.addColorStop(0, hexToRgba(palette.accent, 0));
+          g.addColorStop(0.8, hexToRgba(palette.accent, 0.055 * fxStrength));
+          g.addColorStop(1, hexToRgba("#0B3F4C", 0.12 * fxStrength));
+          return g;
+        });
         ctx.fillStyle = edgeGrad;
         ctx.fillRect(0, 0, width, height);
         break;
       }
 
       case "babel-folio": {
-        // BBL-03: Light-safe organic warm archival paper edge patina (NEVER screen/lighter!)
+        // BBL-03: Light-safe organic warm archival paper edge patina (cached!)
         ctx.globalCompositeOperation = "multiply";
-        const edgeGrad = ctx.createRadialGradient(
-          width * 0.5,
-          height * 0.5,
-          outerR * 0.48,
-          width * 0.5,
-          height * 0.5,
-          outerR
-        );
-        edgeGrad.addColorStop(0, "rgba(232, 228, 218, 0)");
-        edgeGrad.addColorStop(0.75, hexToRgba("#A68E70", 0.07 * fxStrength));
-        edgeGrad.addColorStop(1, hexToRgba("#7E684B", 0.16 * fxStrength));
+        const edgeGrad = getCachedFinishGrad(buffers, `${finishKeyPrefix}:bbl-edge`, () => {
+          const g = ctx.createRadialGradient(
+            width * 0.5,
+            height * 0.5,
+            outerR * 0.48,
+            width * 0.5,
+            height * 0.5,
+            outerR
+          );
+          g.addColorStop(0, "rgba(232, 228, 218, 0)");
+          g.addColorStop(0.75, hexToRgba("#A68E70", 0.07 * fxStrength));
+          g.addColorStop(1, hexToRgba("#7E684B", 0.16 * fxStrength));
+          return g;
+        });
         ctx.fillStyle = edgeGrad;
         ctx.fillRect(0, 0, width, height);
         break;
       }
 
       case "apollo-orbital": {
-        // RL-02: Subtle atmospheric orbital limb glow along upper horizon
+        // RL-02: Subtle atmospheric orbital limb glow along upper horizon (cached!)
         if (!lightSafe) {
           ctx.globalCompositeOperation = "source-over";
-          const limb = ctx.createLinearGradient(0, 0, 0, height * 0.28);
-          limb.addColorStop(0, hexToRgba(palette.accent, 0.06 * fxStrength));
-          limb.addColorStop(1, hexToRgba(palette.accent, 0));
+          const limb = getCachedFinishGrad(buffers, `${finishKeyPrefix}:rl-limb`, () => {
+            const g = ctx.createLinearGradient(0, 0, 0, height * 0.28);
+            g.addColorStop(0, hexToRgba(palette.accent, 0.06 * fxStrength));
+            g.addColorStop(1, hexToRgba(palette.accent, 0));
+            return g;
+          });
           ctx.fillStyle = limb;
           ctx.fillRect(0, 0, width, height * 0.28);
         }
@@ -642,13 +736,15 @@ export function applyArknightsPostFx(
       case "prts-tactical":
       case "endfield-industrial":
       default: {
-        // Subtle CRT scanlines strictly restricted to terminal/broadcast styles (`PRTS-01` / `EF-04` / `KZM-11`)
+        // V23 Batched CRT scanlines in ONE single path fill instead of 270–400 separate fillRect calls!
         if (!lightSafe && profile.scanlines && fx >= 0.4) {
           ctx.globalCompositeOperation = "source-over";
           ctx.fillStyle = "rgba(255, 255, 255, 0.015)";
+          ctx.beginPath();
           for (let y = 0; y < height; y += 4) {
-            ctx.fillRect(0, y, width, 1);
+            ctx.rect(0, y, width, 1);
           }
+          ctx.fill();
         }
         break;
       }

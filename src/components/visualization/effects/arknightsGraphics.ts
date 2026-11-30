@@ -3441,6 +3441,40 @@ export function drawDendriticSnowCrystal(
   const safeAlpha = clamp(alpha, 0, 1);
   if (safeAlpha <= 0.01) return;
 
+  // V23 Micro-mote fast LOD (r <= 12px): 2 crisp draw calls instead of 32+ sub-millimeter paths!
+  // Hero/midground snowflakes (r > 12) keep 100% of the V19 3-tier jewel filigree craft.
+  if (r <= 12) {
+    ctx.save();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha *= safeAlpha;
+    ctx.translate(cx, cy);
+    ctx.rotate(rotationRad);
+    ctx.strokeStyle = hexToRgba(color, 0.82);
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i += 1) {
+      const a = (i / 6) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      ctx.moveTo(0, 0);
+      ctx.lineTo(ca * r, sa * r);
+      const bx = ca * r * 0.56;
+      const by = sa * r * 0.56;
+      const twig = r * 0.28;
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx + Math.cos(a + 0.72) * twig, by + Math.sin(a + 0.72) * twig);
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx + Math.cos(a - 0.72) * twig, by + Math.sin(a - 0.72) * twig);
+    }
+    ctx.stroke();
+    ctx.fillStyle = hexToRgba(color, 0.9);
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(1, r * 0.14), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
   // V19 Jewel-grade razor-fine crystalline ice filigree (strict stroke cap — NEVER thick cartoon sticks!)
   const primaryW = clamp(r * 0.011, 0.7, 2.2);
   const fineW = clamp(r * 0.0065, 0.45, 1.25);

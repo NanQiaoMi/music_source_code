@@ -329,12 +329,14 @@ export function VisualizationView() {
     if (!ctx) return;
 
     const resize = () => {
-      const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, MAX_RENDER_DPR));
-
       // 以画布元素自身的渲染尺寸为准。window.innerWidth/Height 与元素实际占位并不总是一致
       // （滚动条、缩放、容器尺寸变化等），用错会导致后备存储与显示比例不符而画面变形。
       const w = Math.max(1, canvas.clientWidth || window.innerWidth);
       const h = Math.max(1, canvas.clientHeight || window.innerHeight);
+      // V23 自适应 DPR 上限：高分大屏（>140 万 CSS 像素，如 2K/2.5K/4K 笔记本）锁定 1.5x 视网膜精度，
+      // 既保持文字与发丝线条锐利，又将每帧 GPU 像素填充压力直接削减约 44%
+      const effectiveMaxDpr = w * h > 1_400_000 ? 1.5 : MAX_RENDER_DPR;
+      const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, effectiveMaxDpr));
       const backingWidth = Math.max(1, Math.round(w * dpr));
       const backingHeight = Math.max(1, Math.round(h * dpr));
 
@@ -513,8 +515,8 @@ export function VisualizationView() {
         ctx.shadowBlur = 0;
         ctx.filter = "none";
 
-        // Clear background for non-matrix effects (Matrix handles its own clear)
-        if (currentEff !== "cyberMatrix") {
+        // Clear background for effects that need trail smear (Matrix & Arknights handle their own opaque clear)
+        if (currentEff !== "cyberMatrix" && currentEff !== "arknightsKineticCanvas") {
           ctx.fillStyle = "rgba(0, 0, 0, 0.15)";
           ctx.fillRect(0, 0, cssWidth, cssHeight);
         }
