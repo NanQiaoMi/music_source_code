@@ -88,7 +88,7 @@ export function drawFactionEmblem(
       break;
     }
     case 3: {
-      // EF-04: Industrial hex bolt
+      // EF-04: Industrial hex bolt with diamond core jewel
       ctx.beginPath();
       for (let i = 0; i < 6; i += 1) {
         const a = (i / 6) * Math.PI * 2;
@@ -99,7 +99,13 @@ export function drawFactionEmblem(
       }
       ctx.closePath();
       ctx.stroke();
-      ctx.fillRect(cx - 2, cy - 2, 4, 4);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 2.6);
+      ctx.lineTo(cx + 2.6, cy);
+      ctx.lineTo(cx, cy + 2.6);
+      ctx.lineTo(cx - 2.6, cy);
+      ctx.closePath();
+      ctx.fill();
       break;
     }
     case 4: {
@@ -114,11 +120,15 @@ export function drawFactionEmblem(
       break;
     }
     case 5: {
-      // YAN-05: Cinnabar square seal with inner border
-      ctx.fillRect(cx - radius * 0.72, cy - radius * 0.72, radius * 1.44, radius * 1.44);
+      // V16 YAN-05: Carved circular cinnabar medallion seal with concentric inner ring (zero boxy square)
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius * 0.84, 0, Math.PI * 2);
+      ctx.fill();
       ctx.strokeStyle = style.bg;
       ctx.lineWidth = 1.1;
-      ctx.strokeRect(cx - radius * 0.42, cy - radius * 0.42, radius * 0.84, radius * 0.84);
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius * 0.56, 0, Math.PI * 2);
+      ctx.stroke();
       break;
     }
     case 6: {

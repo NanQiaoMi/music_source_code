@@ -71,6 +71,7 @@ import {
   renderStyleForegroundPlane,
   renderStyleMidPlane,
 } from "./arknightsStyleArtwork";
+import { renderScenicCinemaBackdrop } from "./arknightsScenicBackdrop";
 import {
   applyArknightsPostFx,
   createArkPostFxBuffers,
@@ -1386,6 +1387,18 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
     ctx.restore();
   }
   renderCinematicAtmosphere(ctx, width, height, style, cam, audioFrame, t60, atmosphereCacheOwner);
+  // V16: Full-bleed 12-style illustrated cinema scenic backdrop + ambient cover-art fusion (zero boxes!)
+  renderScenicCinemaBackdrop(
+    ctx,
+    width,
+    height,
+    style,
+    cam,
+    audioFrame,
+    t60,
+    coverPlate,
+    settings.coverArtPlate > 0.05
+  );
 
   // Plane 0: Camera-Anchored Far Architectural Space (z = +1100 * depthStrength)
   const farProj = projectPinholePlane(cam.zoom, 1100 * depthStrength);

@@ -26,6 +26,7 @@ import {
   drawArchivalStampAndTape,
   drawBaroqueScrollArch,
   drawBotanicalEtchingVignette,
+  drawCalligraphicBrushDivider,
   drawCelestialPhaseStrip,
   drawChamferRect,
   drawChineseCloudScroll,
@@ -53,6 +54,7 @@ import {
   drawPrecisionGearTrain,
   drawRegistrationCross,
   drawRulerScale,
+  drawSculptedCornerFlourish,
   drawSonarSweepOverlay,
   drawStyleOrnamentDivider,
   drawVelvetProsceniumDrape,
@@ -330,44 +332,82 @@ function renderNodeLod(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): v
 
   ctx.globalAlpha = isActive ? 0.96 : isDone ? 0.68 : 0.24;
 
+  const primaryCol = isActive
+    ? palette.accent
+    : isDone
+      ? palette.ink
+      : hexToRgba(palette.muted, 0.48);
+  const secondaryCol = hexToRgba(palette.muted, 0.52);
+
+  // V16 Sculptural organic macro LOD silhouettes (ZERO blocky drawChamferRect or giant fillRect slabs!)
+  drawCalligraphicBrushDivider(
+    ctx,
+    0,
+    -14,
+    node.w * 0.64,
+    primaryCol,
+    palette.accent2,
+    rc.t60,
+    0.88
+  );
+  drawCalligraphicBrushDivider(ctx, 0, 18, node.w * 0.4, secondaryCol, primaryCol, rc.t60, 0.64);
+
   if (BORDERLESS_PROTOTYPES.has(node.prototype)) {
-    // Borderless editorial macro silhouette: crisp bold typographic slab + accent datum line
-    ctx.fillStyle = isActive
-      ? palette.accent
-      : isDone
-        ? palette.ink
-        : hexToRgba(palette.muted, 0.45);
-    ctx.fillRect(-hw + 24, -36, node.w * 0.74, 34);
-    ctx.fillStyle = hexToRgba(palette.muted, 0.55);
-    ctx.fillRect(-hw + 24, 14, node.w * 0.48, 12);
-    ctx.strokeStyle = isActive ? palette.accent : hexToRgba(style.muted, 0.45);
-    ctx.lineWidth = isActive ? 4 : 2;
-    ctx.beginPath();
-    ctx.moveTo(-hw + 16, hh - 20);
-    ctx.lineTo(hw - 16, hh - 20);
-    ctx.stroke();
+    drawFlowingSilkRibbon(
+      ctx,
+      -hw + 20,
+      hh - 26,
+      hw - 20,
+      hh - 26,
+      14,
+      primaryCol,
+      palette.accent2,
+      rc.t60 * 0.4,
+      isActive ? 0.55 : 0.28
+    );
+    drawFactionEmblem(ctx, 0, -hh + 26, 9, style);
     return;
   }
 
-  drawChamferRect(ctx, -hw, -hh, node.w, node.h, {
-    chamfers: [32, 0, 32, 0],
-    fill: isActive
-      ? hexToRgba(palette.accent, 0.16)
-      : hexToRgba(palette.surface, isDone ? 0.85 : 0.36),
-    stroke: isActive ? palette.accent : isDone ? palette.ink : palette.muted,
-    lineWidth: isActive ? 4 : 2.5,
-    accentTab: isActive ? palette.accent : undefined,
-  });
-
-  ctx.fillStyle = isActive ? palette.accent : isDone ? palette.ink : hexToRgba(palette.muted, 0.5);
-  ctx.fillRect(-hw + 36, -24, node.w * 0.68, 22);
-  ctx.fillStyle = hexToRgba(palette.muted, 0.55);
-  ctx.fillRect(-hw + 36, 14, node.w * 0.42, 10);
-
-  drawOriginiumRhombus(ctx, hw - 48, 0, 22, {
-    stroke: isActive ? palette.accent : palette.muted,
-    lineWidth: 2.5,
-  });
+  drawSculptedCornerFlourish(
+    ctx,
+    -hw + 16,
+    -hh + 16,
+    30,
+    1,
+    1,
+    style.hudMode === "editorial" ? "gothic-scroll" : "crystalline-facet",
+    primaryCol,
+    palette.accent2,
+    rc.t60,
+    isActive ? 0.84 : 0.44
+  );
+  drawSculptedCornerFlourish(
+    ctx,
+    hw - 16,
+    hh - 16,
+    30,
+    -1,
+    -1,
+    style.hudMode === "editorial" ? "gothic-scroll" : "crystalline-facet",
+    primaryCol,
+    palette.accent2,
+    rc.t60,
+    isActive ? 0.84 : 0.44
+  );
+  drawOrbitalAstrolabeArc(
+    ctx,
+    hw * 0.42,
+    0,
+    Math.min(hw * 0.28, hh * 0.62),
+    Math.min(hw * 0.16, hh * 0.36),
+    -0.32,
+    primaryCol,
+    palette.accent2,
+    rc.t60,
+    isActive ? 0.62 : 0.34
+  );
+  drawFactionEmblem(ctx, hw - 48, 0, 12, style);
 }
 
 /**
@@ -401,7 +441,12 @@ function renderDormantBlueprint(rc: ArkPrototypeRenderContext, style: ArkArtStyl
     case "babel-folio": {
       ctx.strokeStyle = palette.accent;
       ctx.lineWidth = 0.9;
-      ctx.strokeRect(-14, -8, 28, 16);
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+      ctx.stroke();
       break;
     }
     case "yan-cartography": {

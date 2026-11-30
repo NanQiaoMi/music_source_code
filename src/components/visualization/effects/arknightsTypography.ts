@@ -1023,19 +1023,24 @@ function drawStaggeredCharReveal(
         ctx.globalAlpha = entryAlpha;
       }
 
-      // Pass 2: Primary crisp character reveal with V15 Hypergryph tracking-settle breathe-in & elastic lock-on
+      // Pass 2: Primary crisp character reveal with V15/V16 Hypergryph tracking-settle, micro-scale focus & elastic lock-on
       const centerIdx = (graphemes.length - 1) * 0.5;
       const settleDx =
         !reducedMotion && charP < 0.94 && graphemes.length > 1
           ? clamp((gi - centerIdx) * (1 - charEase) * Math.min(4.2, scaledPx * 0.085), -14, 14)
           : 0;
+      const focusScale = !reducedMotion && charP < 0.92 ? 1 + (1 - charEase) * 0.055 : 1;
       const lockPopDy =
         !reducedMotion && charP > 0.62 && charP < 0.99
           ? -Math.sin(((charP - 0.62) / 0.37) * Math.PI) * Math.min(3.2, scaledPx * 0.075)
           : 0;
-      if (lockPopDy !== 0 || settleDx !== 0) {
+      const needsCharXform = lockPopDy !== 0 || settleDx !== 0 || focusScale !== 1;
+      if (needsCharXform) {
         ctx.save();
-        ctx.translate(settleDx, lockPopDy);
+        const charCx = gx + slotW * 0.5;
+        ctx.translate(charCx + settleDx, y + lockPopDy);
+        if (focusScale !== 1) ctx.scale(focusScale, focusScale);
+        ctx.translate(-charCx, -y);
       }
       perCharDraw({
         ch,
@@ -1068,7 +1073,7 @@ function drawStaggeredCharReveal(
         ctx.fill();
         ctx.restore();
       }
-      if (lockPopDy !== 0 || settleDx !== 0) {
+      if (needsCharXform) {
         ctx.restore();
       }
     }

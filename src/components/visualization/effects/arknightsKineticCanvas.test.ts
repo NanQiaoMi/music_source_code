@@ -4,6 +4,7 @@ import type { EffectContext } from "./types";
 import { ArkAudioTelemetry } from "./arknightsAudio";
 import { ARK_FLAGSHIP_PROTOTYPES, renderFlagshipPrototype } from "./arknightsFlagshipPrototypes";
 import { renderCameraAnchoredFarPlane, renderStyleMidPlane } from "./arknightsStyleArtwork";
+import { renderScenicCinemaBackdrop } from "./arknightsScenicBackdrop";
 import {
   computeKineticLineSegmentBounds,
   drawApertureMediaPlate,
@@ -4576,6 +4577,79 @@ describe("V14 Cinematic Sculptural Ornament, Designer Font & Kinetic Typography 
           12,
           styleId,
           0.5
+        )
+      ).not.toThrow();
+
+      expect(maxShadowBlur).toBe(0);
+      expect(rec.setTransformCalls).toHaveLength(0);
+      if (style.isLight) {
+        expect(rec.compositeOps).not.toContain("screen");
+        expect(rec.compositeOps).not.toContain("lighter");
+      }
+    }
+  });
+});
+
+describe("V16 Full-Bleed 12-Style Illustrated Scenic Backdrops & Ambient Cover Fusion", () => {
+  it("renders all 12 scenic cinema backdrops (with & without coverPlate) with zero shadowBlur, zero setTransform & Polarity Fuse", () => {
+    const mockCam = {
+      x: 420,
+      y: -180,
+      zoom: 1.0,
+      rotation: 0,
+      skewX: 0,
+      skewY: 0,
+      vx: 0,
+      vy: 0,
+      speedNorm: 0,
+      dirX: 1,
+      dirY: 0,
+      activeNodeIndex: 0,
+      activeTransition: "T1" as const,
+      transitionProgress: 1,
+    };
+    const telemetry = new ArkAudioTelemetry();
+    const audioFrame = telemetry.update(new Uint8Array(64).fill(96), 0.016, 12.4);
+    const fakeCover = { width: 512, height: 512 } as HTMLCanvasElement;
+
+    for (let styleId = 0; styleId < 12; styleId += 1) {
+      const style = resolveArkArtStyle(styleId);
+      const rec = createRecordedMockCtx(1280, 720);
+      let maxShadowBlur = 0;
+      const trackedCtx = new Proxy(rec.ctx, {
+        set(target, prop, value, receiver) {
+          if (prop === "shadowBlur" && typeof value === "number" && value > maxShadowBlur) {
+            maxShadowBlur = value;
+          }
+          return Reflect.set(target, prop, value, receiver);
+        },
+      });
+
+      expect(() =>
+        renderScenicCinemaBackdrop(
+          trackedCtx,
+          1280,
+          720,
+          style,
+          mockCam,
+          audioFrame,
+          12.4,
+          fakeCover,
+          true
+        )
+      ).not.toThrow();
+
+      expect(() =>
+        renderScenicCinemaBackdrop(
+          trackedCtx,
+          1280,
+          720,
+          style,
+          mockCam,
+          audioFrame,
+          12.4,
+          null,
+          false
         )
       ).not.toThrow();
 
