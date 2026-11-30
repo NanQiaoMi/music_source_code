@@ -127,50 +127,73 @@ export const mergeLyrics = (
 
   const FUZZY_WINDOW_SECONDS = 0.4; // 400ms 容差窗口
 
-  // 辅助查找与给定时间最接近的已存在条目
-  const findClosestIndex = (list: BilingualLyricLine[], targetTime: number): number => {
-    let bestIdx = -1;
-    let minDiff = Infinity;
-    for (let i = 0; i < list.length; i++) {
-      const diff = Math.abs(list[i].time - targetTime);
-      if (diff < minDiff && diff <= FUZZY_WINDOW_SECONDS) {
-        minDiff = diff;
-        bestIdx = i;
+  // 双阶段一对一模糊配对：优先 <= 80ms 精确对齐，再在 400ms 内单调消耗未占用行，杜绝相邻两行翻译重复/覆盖
+  const attachTrackOneToOne = (
+    secondary: BilingualLyricLine[],
+    field: "translation" | "transliteration"
+  ) => {
+    if (secondary.length === 0) return;
+    if (original.length === 0) {
+      secondary.forEach((item) => {
+        if (!item.original.trim()) return;
+        merged.push({
+          time: item.time,
+          original: "",
+          [field]: item.original,
+        });
+      });
+      return;
+    }
+
+    const usedMerged = new Uint8Array(merged.length);
+    const usedSec = new Uint8Array(secondary.length);
+
+    // Pass 1: 精确时间锁 (<= 80ms)
+    for (let j = 0; j < secondary.length; j += 1) {
+      const text = secondary[j].original.trim();
+      if (!text) continue;
+      let bestIdx = -1;
+      let minDiff = 0.08;
+      for (let i = 0; i < merged.length; i += 1) {
+        if (usedMerged[i]) continue;
+        const diff = Math.abs(merged[i].time - secondary[j].time);
+        if (diff <= minDiff) {
+          minDiff = diff;
+          bestIdx = i;
+        }
+      }
+      if (bestIdx >= 0) {
+        usedMerged[bestIdx] = 1;
+        usedSec[j] = 1;
+        merged[bestIdx][field] = text;
       }
     }
-    return bestIdx;
+
+    // Pass 2: 400ms 容差窗口一对一未占用匹配
+    for (let j = 0; j < secondary.length; j += 1) {
+      if (usedSec[j]) continue;
+      const text = secondary[j].original.trim();
+      if (!text) continue;
+      let bestIdx = -1;
+      let minDiff = FUZZY_WINDOW_SECONDS;
+      for (let i = 0; i < merged.length; i += 1) {
+        if (usedMerged[i]) continue;
+        const diff = Math.abs(merged[i].time - secondary[j].time);
+        if (diff <= minDiff) {
+          minDiff = diff;
+          bestIdx = i;
+        }
+      }
+      if (bestIdx >= 0) {
+        usedMerged[bestIdx] = 1;
+        usedSec[j] = 1;
+        merged[bestIdx][field] = text;
+      }
+    }
   };
 
-  // 合并翻译
-  translation.forEach((transLine) => {
-    if (!transLine.original.trim()) return;
-    const matchedIdx = findClosestIndex(merged, transLine.time);
-    if (matchedIdx >= 0) {
-      merged[matchedIdx].translation = transLine.original;
-    } else if (original.length === 0) {
-      // 原文不存在时独立成行
-      merged.push({
-        time: transLine.time,
-        original: "",
-        translation: transLine.original,
-      });
-    }
-  });
-
-  // 合并音译
-  transliteration.forEach((translitLine) => {
-    if (!translitLine.original.trim()) return;
-    const matchedIdx = findClosestIndex(merged, translitLine.time);
-    if (matchedIdx >= 0) {
-      merged[matchedIdx].transliteration = translitLine.original;
-    } else if (original.length === 0) {
-      merged.push({
-        time: translitLine.time,
-        original: "",
-        transliteration: translitLine.original,
-      });
-    }
-  });
+  attachTrackOneToOne(translation, "translation");
+  attachTrackOneToOne(transliteration, "transliteration");
 
   return merged.sort((a, b) => a.time - b.time);
 };

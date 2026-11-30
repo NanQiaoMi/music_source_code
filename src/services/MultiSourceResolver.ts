@@ -1638,25 +1638,33 @@ export class MultiSourceResolver {
     songId: string,
     source: string = "netease",
     query?: SongMetadataQuery
-  ): Promise<{ lyrics?: string; translationLyrics?: string }> {
+  ): Promise<{ lyrics?: string; translationLyrics?: string; transliterationLyrics?: string }> {
     if (!songId && !query?.title) return {};
 
-    const effectiveSource = source || "netease";
-
+    const effectiveSource = (source || query?.source || "netease").trim().toLowerCase();
     const numericId = songId ? songId.replace(/^[a-zA-Z_-]+/, "") : "";
     const effectiveId = numericId || songId;
 
     try {
-      let url = `${getApiBase()}/api/lyric?id=${encodeURIComponent(effectiveId)}`;
-      if (query?.title) {
-        url += `&title=${encodeURIComponent(query.title)}&artist=${encodeURIComponent(query.artist || "")}`;
+      const params = new URLSearchParams();
+      params.set("source", effectiveSource);
+      if (effectiveSource === "qq") {
+        if (effectiveId) params.set("mid", effectiveId);
+      } else if (effectiveSource === "kugou") {
+        if (effectiveId) params.set("hash", effectiveId);
+      } else if (songId) {
+        params.set("id", effectiveSource === "netease" ? effectiveId : songId);
       }
-      if (effectiveSource === "qq")
-        url = `${getApiBase()}/api/lyric?mid=${encodeURIComponent(effectiveId)}&title=${encodeURIComponent(query?.title || "")}&artist=${encodeURIComponent(query?.artist || "")}`;
-      else if (effectiveSource === "kugou")
-        url = `${getApiBase()}/api/lyric?hash=${encodeURIComponent(effectiveId)}&title=${encodeURIComponent(query?.title || "")}&artist=${encodeURIComponent(query?.artist || "")}`;
-      else if (effectiveSource === "qishui")
-        url = `${getApiBase()}/api/lyric?id=${encodeURIComponent(effectiveId)}${query?.title ? `&title=${encodeURIComponent(query.title)}&artist=${encodeURIComponent(query.artist || "")}` : ""}`;
+      if (query?.title) params.set("title", query.title);
+      if (query?.artist) params.set("artist", query.artist);
+      if (
+        typeof query?.duration === "number" &&
+        Number.isFinite(query.duration) &&
+        query.duration > 0
+      ) {
+        params.set("duration", String(Math.round(query.duration)));
+      }
+      const url = `${getApiBase()}/api/lyric?${params.toString()}`;
 
       const res = await fetch(url, {
         signal: AbortSignal.timeout(8000),
@@ -1668,6 +1676,7 @@ export class MultiSourceResolver {
           return {
             lyrics: data.lrc?.lyric || data.lyric || "",
             translationLyrics: data.tlyric?.lyric || data.tlyric || "",
+            transliterationLyrics: data.romalrc?.lyric || data.romalrc || "",
           };
         }
       }

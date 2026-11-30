@@ -108,4 +108,19 @@ describe("useBilingualLyricParser pure algorithms", () => {
     // 用户设置了延后 -1.5s 偏移：有效时间 10.5 - 1.5 + 0.18 = 9.18 < 10.0，判定未达该行
     expect(resolveActiveLyricIndex(lines, 10.5, -1.5)).toBe(-1);
   });
+
+  it("enforces one-to-one bilingual alignment so adjacent lines never duplicate or overwrite each other", () => {
+    const originalLrc = `
+[00:10.00] First fast line
+[00:10.30] Second fast line
+`;
+    const translationLrc = `
+[00:10.02] 第一句快速译文
+[00:10.34] 第二句快速译文
+`;
+    const merged = mergeLyrics(parseLRC(originalLrc), parseLRC(translationLrc), []);
+    expect(merged).toHaveLength(2);
+    expect(merged[0]?.translation).toBe("第一句快速译文");
+    expect(merged[1]?.translation).toBe("第二句快速译文");
+  });
 });

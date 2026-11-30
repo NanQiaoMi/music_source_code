@@ -4747,3 +4747,46 @@ describe("V18 Per-Scene 8-Archetype Bespoke Choreography & Dynamic Backdrop Meta
     }
   });
 });
+
+describe("V20 Lyrics Accuracy — One-to-One Bilingual Alignment, Credit Filter & Fast-Rap Reveal", () => {
+  it("aligns translations one-to-one monotonically, filters extended credits, and leaves >=40% reading dwell on fast rap lines", () => {
+    const lyricsText = [
+      "[00:00.00] 制作人 : Someone",
+      "[00:00.50] 翻译：某字幕组",
+      "[00:01.00] 歌词由网易云音乐提供",
+      "[00:10.00] Run it back run it back running man rapid fire bar",
+      "[00:11.20] Second rapid line right after",
+      "[00:12.60] Third line with no translation",
+    ].join("\n");
+
+    const translationText = [
+      "[00:10.05] 第一句快速说唱译文",
+      "[00:11.28] 第二句紧随其后的译文",
+    ].join("\n");
+
+    const res = resolveArknightsLyrics({
+      songId: "rap-sync-test",
+      title: "GIANTS",
+      artist: "True Damage",
+      album: "Worlds",
+      duration: 191,
+      lyricsText,
+      translationLyricsText: translationText,
+    });
+
+    expect(res.hasRealLyrics).toBe(true);
+    expect(res.lines).toHaveLength(3);
+    // Credits filtered out
+    expect(res.lines[0]?.text).toBe("Run it back run it back running man rapid fire bar");
+    // One-to-one alignment: no cross-line theft or duplicate translation on line 3
+    expect(res.lines[0]?.translation).toBe("第一句快速说唱译文");
+    expect(res.lines[1]?.translation).toBe("第二句紧随其后的译文");
+    expect(res.lines[2]?.translation).toBeNull();
+
+    // Fast rap line (1.2s duration) must complete reveal by <=60% duration, leaving >=40% reading dwell
+    const line0 = res.lines[0]!;
+    const lineDur = line0.tEnd - line0.tStart;
+    const revealDur = line0.tRevealEnd - line0.tStart;
+    expect(revealDur / lineDur).toBeLessThanOrEqual(0.6);
+  });
+});

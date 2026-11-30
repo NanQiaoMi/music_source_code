@@ -1379,9 +1379,13 @@ function isMetadataContent(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return true;
   return (
-    /^(作词|作曲|编曲|制作|混音|录音|母带|吉他|贝斯|鼓手|和声|监制|企划|文案|出品|发行|提供|翻唱|原唱|统筹|词曲|制作人|录音室|混音室|OP|SP|Written|Composed|Arranged|Produced|Mixed|Mastered|Vocals|Guitar|Bass|Drums|Engineer|Publisher|Record)[\s:：]/i.test(
+    /^(作词|作曲|编曲|制作|混音|录音|母带|吉他|贝斯|鼓手|鼓|钢琴|弦乐|和声|配唱|人声|监制|企划|文案|出品|发行|提供|翻唱|原唱|统筹|词曲|制作人|录音室|混音室|版权|翻译|润色|校对|OP|SP|Written|Composed|Arranged|Produced|Mixed|Mastered|Vocals?|Lyrics|Music|Guitar|Bass|Drums|Piano|Strings|Engineer|Publisher|Record)[\s:：]/i.test(
       trimmed
-    ) || /^(QQ音乐|网易云音乐|酷狗|酷我|咪咕|Kugou|Netease|TME|纯音乐，请欣赏)$/i.test(trimmed)
+    ) ||
+    /^(QQ音乐|网易云音乐|酷狗|酷我|咪咕|Kugou|Netease|TME|纯音乐[，,]?\s*请欣赏|此歌曲为没有填词的纯音乐[，,]?\s*请欣赏)$/i.test(
+      trimmed
+    ) ||
+    /^(?:歌词|翻译).{0,6}(?:由|来自|提供)/.test(trimmed)
   );
 }
 
@@ -1546,6 +1550,70 @@ export function distributePlainTextLyrics(raw: string, duration: number): Parsed
   });
 }
 
+function attachOneToOneTrack(
+  primary: ParsedEnhancedLine[],
+  secondary: readonly ParsedEnhancedLine[]
+): void {
+  if (primary.length === 0 || secondary.length === 0) return;
+  const usedSec = new Uint8Array(secondary.length);
+  const matchedSecIdx = new Int32Array(primary.length).fill(-1);
+
+  // Pass 1: Exact timestamp lock (<= 80ms) — guarantees zero cross-line theft
+  for (let i = 0; i < primary.length; i += 1) {
+    if (primary[i]!.translation) continue;
+    let bestIdx = -1;
+    let bestDiff = 0.08;
+    for (let j = 0; j < secondary.length; j += 1) {
+      if (usedSec[j]) continue;
+      const diff = Math.abs(secondary[j]!.start - primary[i]!.start);
+      if (diff <= bestDiff) {
+        bestDiff = diff;
+        bestIdx = j;
+      }
+    }
+    if (bestIdx >= 0) {
+      usedSec[bestIdx] = 1;
+      matchedSecIdx[i] = bestIdx;
+      primary[i]!.translation = secondary[bestIdx]!.text;
+    }
+  }
+
+  // Pass 2: One-to-one monotonic fuzzy alignment (<= 450ms) for remaining unmatched lines
+  let minSecIdx = 0;
+  for (let i = 0; i < primary.length; i += 1) {
+    if (matchedSecIdx[i]! >= 0) {
+      minSecIdx = Math.max(minSecIdx, matchedSecIdx[i]! + 1);
+      continue;
+    }
+    if (primary[i]!.translation) continue;
+
+    // Respect next exact-locked upper bound so translations never cross over
+    let maxSecIdx = secondary.length - 1;
+    for (let k = i + 1; k < primary.length; k += 1) {
+      if (matchedSecIdx[k]! >= 0) {
+        maxSecIdx = matchedSecIdx[k]! - 1;
+        break;
+      }
+    }
+
+    let bestIdx = -1;
+    let bestDiff = 0.45;
+    for (let j = minSecIdx; j <= maxSecIdx; j += 1) {
+      if (usedSec[j]) continue;
+      const diff = Math.abs(secondary[j]!.start - primary[i]!.start);
+      if (diff <= bestDiff) {
+        bestDiff = diff;
+        bestIdx = j;
+      }
+    }
+    if (bestIdx >= 0) {
+      usedSec[bestIdx] = 1;
+      minSecIdx = bestIdx + 1;
+      primary[i]!.translation = secondary[bestIdx]!.text;
+    }
+  }
+}
+
 function attachExternalTranslations(
   primary: ParsedEnhancedLine[],
   externalTranslationText: string,
@@ -1554,26 +1622,8 @@ function attachExternalTranslations(
   const transLines = parseEnhancedLrc(externalTranslationText);
   const translitLines = parseEnhancedLrc(externalTranslitText);
 
-  const findNearest = (list: readonly ParsedEnhancedLine[], t: number): string | null => {
-    if (list.length === 0) return null;
-    let best: ParsedEnhancedLine | null = null;
-    let bestDiff = 0.65;
-    for (const item of list) {
-      const diff = Math.abs(item.start - t);
-      if (diff <= bestDiff) {
-        bestDiff = diff;
-        best = item;
-      }
-    }
-    return best?.text ?? null;
-  };
-
-  for (const line of primary) {
-    if (!line.translation) {
-      line.translation =
-        findNearest(transLines, line.start) ?? findNearest(translitLines, line.start);
-    }
-  }
+  attachOneToOneTrack(primary, transLines);
+  attachOneToOneTrack(primary, translitLines);
 }
 
 // ---------------------------------------------------------------------------
@@ -1682,8 +1732,11 @@ export function resolveArknightsLyrics(input: ArkLyricsEngineInput): ArkLyricsRe
   const lines: ArkResolvedLyricLine[] = parsed.map((item, idx) => {
     const nextStart = parsed[idx + 1]?.start ?? safeDuration;
     const tEnd = Math.max(item.start + 0.35, Math.min(safeDuration, nextStart));
+    const lineDur = Math.max(0.35, tEnd - item.start);
     const visibleChars = segmentLyricFilmGraphemes(item.text.replace(/\s+/g, "")).length;
-    const revealSpan = clamp(visibleChars * 0.15, 0.42, Math.max(0.42, (tEnd - item.start) * 0.86));
+    // Complete reveal within <=56% of line duration so fast-paced / rap lines always retain >=44% full-line reading dwell
+    const maxReveal = Math.max(0.28, lineDur * 0.56);
+    const revealSpan = clamp(visibleChars * 0.095, Math.min(0.28, maxReveal), maxReveal);
     const tRevealEnd = Math.min(tEnd, item.start + revealSpan);
 
     const inlineUnits = parseInlineWordUnits(

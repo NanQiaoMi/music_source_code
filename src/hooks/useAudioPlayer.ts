@@ -1695,17 +1695,24 @@ export const useAudioPlayer = () => {
 
         // 4. 歌词与封面：若本地尚未缓存歌词或封面，后台静默拉取并自动持久化固化至本地离线数据库
         if (!currentSong.lyrics && (currentSong.id || currentSong.title)) {
+          const effectiveDur =
+            currentSong.duration || useAudioStore.getState().duration || undefined;
           multiSourceResolver
             .fetchOnlineLyrics(String(currentSong.id || ""), currentSong.source, {
               id: String(currentSong.id || ""),
               title: currentSong.title,
               artist: currentSong.artist,
               album: currentSong.album,
+              duration: effectiveDur,
+              source: currentSong.source,
             })
             .then(async (lrcData) => {
               if (lrcData.lyrics && isCurrentPlaybackRequest(requestId, songId || undefined)) {
                 currentSong.lyrics = lrcData.lyrics;
                 currentSong.translationLyrics = lrcData.translationLyrics;
+                if (lrcData.transliterationLyrics) {
+                  currentSong.transliterationLyrics = lrcData.transliterationLyrics;
+                }
                 useAudioStore
                   .getState()
                   .updateCurrentSongLyrics(lrcData.lyrics, lrcData.translationLyrics);

@@ -254,6 +254,7 @@ function triggerLazyLyricsAndCoverHydration(
     album: string;
     source: string;
     cover?: string;
+    duration?: number;
   },
   needsLyrics: boolean,
   needsCover: boolean
@@ -261,7 +262,7 @@ function triggerLazyLyricsAndCoverHydration(
   if (typeof window === "undefined" || !song.id || (!needsLyrics && !needsCover)) return;
   const nowMs = Date.now();
   const prev = state.hydratedLyricsAttempt.get(song.id);
-  if (prev && (prev.count >= 2 || nowMs - prev.lastAttemptMs < 4000)) return;
+  if (prev && (prev.count >= 3 || nowMs - prev.lastAttemptMs < 3500)) return;
 
   if (state.hydratedLyricsAttempt.size > 40) {
     const oldest = state.hydratedLyricsAttempt.keys().next().value;
@@ -363,6 +364,8 @@ function triggerLazyLyricsAndCoverHydration(
             title: song.title,
             artist: song.artist,
             album: song.album,
+            duration: song.duration,
+            source: song.source || "netease",
           }
         );
         if (online?.lyrics) {
@@ -1747,6 +1750,7 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
           album: currentSong.album || "",
           source: currentSong.source || "netease",
           cover: resolvedRawCoverUrl,
+          duration,
         },
         needsLyrics,
         needsCover
@@ -1887,8 +1891,13 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
       ? (state.ambientTimeSec * 0.85) % Math.max(1, plan.duration)
       : state.smoothMusicTime;
 
-  // Apply lyricOffset to lyric reveal timeline, plus psychoacoustic visual lead for AE camera lock-on
-  const lyricMusicTime = clamp(effectiveMusicTime - lyricOffset, 0, plan.duration);
+  // Apply lyricOffset + 140ms psychoacoustic lyric display lead so vocal onset hits cleanly with zero blank pre-lock gap
+  const lyricDisplayLeadSec = reducedMotion ? 0 : 0.14;
+  const lyricMusicTime = clamp(
+    effectiveMusicTime - lyricOffset + lyricDisplayLeadSec,
+    0,
+    plan.duration
+  );
   const cameraEvalTime = computeCameraEvalTime(
     effectiveMusicTime,
     lyricOffset,
