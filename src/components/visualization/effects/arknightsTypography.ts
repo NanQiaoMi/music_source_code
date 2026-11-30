@@ -1950,14 +1950,22 @@ export function drawWordUnitKineticLine(
         ctx.restore();
 
         if (seg.isHero && p > 0.4) {
-          const boxH = scaledPx * 1.1;
+          // V19 Delicate alpine calligraphic underline + twin diamond frost-sparks (ZERO red rectangular strokeRect box!)
+          const ruleP = smoothstep(0.4, 0.94, p);
           const dwellPulse =
             isSettled && !reducedMotion
               ? 0.72 + 0.28 * (0.5 + 0.5 * Math.sin(t60 * 2.2 + i)) + beatFlare * 0.22
               : 1;
-          ctx.strokeStyle = hexToRgba(palette.accent2, clamp(dwellPulse, 0.6, 1));
-          ctx.lineWidth = 1.4 + (isSettled ? beatFlare * 0.5 : 0);
-          ctx.strokeRect(cursorX - 4, options.y - boxH * 0.5, segW + 8, boxH);
+          drawCalligraphicBrushDivider(
+            ctx,
+            cursorX + segW * 0.5,
+            options.y + scaledPx * 0.52,
+            (segW + 12) * ruleP,
+            palette.accent2,
+            palette.accent,
+            t60,
+            clamp(dwellPulse, 0.55, 0.95) * departAlpha
+          );
         }
       }
       // VIC-09 (9): Gilded velvet curtain wipe + hollow-stroke-to-solid flash + brass filigree underline

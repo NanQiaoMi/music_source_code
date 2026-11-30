@@ -31,6 +31,27 @@ import {
 import { type ArkArtStyleSpec, clamp, hexToRgba } from "./arknightsTheme";
 
 /**
+ * Helper: Soft atmospheric vertical gradient fill so architectural/landscape silhouettes
+ * blend organically into horizon haze instead of looking like flat opaque black cutouts.
+ */
+function createAtmosphericMistFill(
+  ctx: CanvasRenderingContext2D,
+  topY: number,
+  bottomY: number,
+  tintHex: string,
+  topAlpha: number,
+  bottomAlpha: number
+): string | CanvasGradient {
+  if (typeof ctx.createLinearGradient !== "function") {
+    return hexToRgba(tintHex, bottomAlpha);
+  }
+  const grad = ctx.createLinearGradient(0, topY, 0, bottomY);
+  grad.addColorStop(0, hexToRgba(tintHex, topAlpha));
+  grad.addColorStop(1, hexToRgba(tintHex, bottomAlpha));
+  return grad;
+}
+
+/**
  * Draw an ultra-soft, style-harmonized ambient cover-art backdrop wash with subtle Ken Burns drift,
  * followed by a color-grading veil so it enriches the background without ever competing with lyrics.
  */
@@ -172,8 +193,15 @@ export function renderScenicCinemaBackdrop(
         ctx.fill();
       }
 
-      // Dark silhouetted planetary disc
-      ctx.fillStyle = hexToRgba("#050A14", 0.78);
+      // Soft atmospheric shadowed planetary hemisphere (zero harsh flat black cutout)
+      ctx.fillStyle = createAtmosphericMistFill(
+        ctx,
+        planetCy - planetR,
+        height,
+        style.bg,
+        0.16,
+        0.52
+      );
       ctx.beginPath();
       ctx.arc(planetCx, planetCy, planetR * 0.99, 0, Math.PI * 2);
       ctx.fill();
@@ -379,8 +407,15 @@ export function renderScenicCinemaBackdrop(
       ctx.fill();
       ctx.restore();
 
-      // Silhouetted Siracusan cathedral dome (left) & tall Gothic spire belltower (right)
-      ctx.fillStyle = hexToRgba("#050508", 0.78);
+      // Soft smoky atmospheric Siracusan cathedral dome (left) & Gothic spire belltower (right)
+      ctx.fillStyle = createAtmosphericMistFill(
+        ctx,
+        horizonY - height * 0.36,
+        height,
+        style.surface,
+        0.12,
+        0.42
+      );
       // Left baroque dome + lantern cupola
       const domeX = width * 0.22 + px * 0.55;
       const domeR = Math.min(width, height) * 0.16;
@@ -441,7 +476,14 @@ export function renderScenicCinemaBackdrop(
       for (const [fx, fr] of domes) {
         const dx = width * fx + px * 0.55;
         const dr = Math.min(width, height) * fr;
-        ctx.fillStyle = hexToRgba("#041524", 0.72);
+        ctx.fillStyle = createAtmosphericMistFill(
+          ctx,
+          floorY - dr,
+          height,
+          style.surface,
+          0.1,
+          0.38
+        );
         ctx.beginPath();
         ctx.arc(dx, floorY + 16, dr, Math.PI, Math.PI * 2);
         ctx.lineTo(dx + dr, height + 20);
@@ -641,9 +683,9 @@ export function renderScenicCinemaBackdrop(
         ctx.fill();
       }
 
-      // Silhouetted Nordic pine forest ridge across lower horizon
-      ctx.fillStyle = hexToRgba("#030A0D", 0.76);
+      // Misty silhouetted Nordic pine forest ridge across lower horizon
       const ridgeY = height * 0.86 + py * 0.3;
+      ctx.fillStyle = createAtmosphericMistFill(ctx, ridgeY - 80, height, style.bg, 0.14, 0.44);
       ctx.beginPath();
       ctx.moveTo(-20, height + 20);
       const trees = 26;
@@ -730,46 +772,75 @@ export function renderScenicCinemaBackdrop(
     }
 
     case "endfield-industrial": {
-      // EF-04: Colossal Talos-II Orbital Space Elevator tether piercing canyon mesas
+      // V19 EF-04: Sleek Talos-II Orbital Space Elevator light tether + atmospheric orbital ring horizon (ZERO weird black trapezoid cutouts!)
       const elevX = width * 0.72 + px * 0.45;
-      const horizonY = height * 0.78 + py * 0.3;
+      const horizonY = height * 0.82 + py * 0.25;
 
       // Towering orbital elevator energy tether piercing into upper atmosphere
       if (typeof ctx.createLinearGradient === "function") {
-        const tetherGlow = ctx.createLinearGradient(elevX - 36, 0, elevX + 36, 0);
+        const tetherGlow = ctx.createLinearGradient(elevX - 38, 0, elevX + 38, 0);
         tetherGlow.addColorStop(0, hexToRgba(style.accent2, 0));
-        tetherGlow.addColorStop(0.5, hexToRgba(style.accent2, 0.24 + beat * 0.08));
+        tetherGlow.addColorStop(0.5, hexToRgba(style.accent2, 0.22 + beat * 0.08));
         tetherGlow.addColorStop(1, hexToRgba(style.accent2, 0));
         ctx.fillStyle = tetherGlow;
-        ctx.fillRect(elevX - 36, 0, 72, horizonY + 40);
+        ctx.fillRect(elevX - 38, 0, 76, height);
       }
-      ctx.strokeStyle = hexToRgba(style.accent, 0.48);
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = hexToRgba(style.accent, 0.42);
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.moveTo(elevX, 0);
-      ctx.lineTo(elevX, horizonY + 40);
+      ctx.lineTo(elevX, height);
       ctx.stroke();
 
-      // Sweeping Talos-II canyon mesa silhouette
-      ctx.fillStyle = hexToRgba("#090B0E", 0.74);
+      // Ascending orbital relay diamond beacons gliding up the tether
+      for (let b = 0; b < 3; b += 1) {
+        const by =
+          (((height - t60 * (38 + b * 12) + b * height * 0.34) % height) + height) % height;
+        const br = 4.2 + beat * 1.5;
+        ctx.fillStyle = hexToRgba(b % 2 === 0 ? style.accent : style.accent2, 0.65);
+        ctx.beginPath();
+        ctx.moveTo(elevX, by - br);
+        ctx.lineTo(elevX + br * 0.75, by);
+        ctx.lineTo(elevX, by + br);
+        ctx.lineTo(elevX - br * 0.75, by);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Sweeping curved Talos-II atmospheric horizon rings (graceful & airy, zero black cardboard blocks)
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.24 + beat * 0.08);
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(-40, height + 20);
-      ctx.lineTo(width * 0.14, horizonY - height * 0.14);
-      ctx.lineTo(width * 0.3, horizonY - height * 0.14);
-      ctx.lineTo(width * 0.42, horizonY + 12);
-      ctx.lineTo(width * 0.62, horizonY + 8);
-      ctx.lineTo(width * 0.78, horizonY - height * 0.1);
-      ctx.lineTo(width * 0.94, horizonY - height * 0.1);
-      ctx.lineTo(width + 40, height + 20);
-      ctx.closePath();
-      ctx.fill();
+      ctx.ellipse(
+        width * 0.5 + px * 0.35,
+        horizonY + height * 0.38,
+        width * 0.74,
+        height * 0.42,
+        0,
+        Math.PI * 1.08,
+        Math.PI * 1.92
+      );
+      ctx.stroke();
+      ctx.strokeStyle = hexToRgba(style.accent, 0.16);
+      ctx.lineWidth = 0.95;
+      ctx.beginPath();
+      ctx.ellipse(
+        width * 0.5 + px * 0.35,
+        horizonY + height * 0.42,
+        width * 0.66,
+        height * 0.36,
+        0,
+        Math.PI * 1.1,
+        Math.PI * 1.9
+      );
+      ctx.stroke();
       break;
     }
 
     case "prts-tactical":
     default: {
-      // PRTS-01: Iconic Rhodes Island Landship sloped prow silhouette + soaring orbital communication spires
-      const horizonY = height * 0.84 + py * 0.32;
+      // V19 PRTS-01: Translucent holographic Rhodes Island Landship contour silhouette + glowing deck rim (zero harsh opaque black block!)
+      const horizonY = height * 0.86 + py * 0.3;
       const shipX = width * 0.5 + px * 0.5;
 
       // Subtle rising cyan-amber command light veil behind the landship superstructure
@@ -782,15 +853,22 @@ export function renderScenicCinemaBackdrop(
           horizonY,
           width * 0.55
         );
-        shipGlow.addColorStop(0, hexToRgba(style.accent2, 0.2 + beat * 0.07));
-        shipGlow.addColorStop(0.55, hexToRgba(style.accent, 0.06));
+        shipGlow.addColorStop(0, hexToRgba(style.accent2, 0.18 + beat * 0.06));
+        shipGlow.addColorStop(0.55, hexToRgba(style.accent, 0.05));
         shipGlow.addColorStop(1, hexToRgba(style.bg, 0));
         ctx.fillStyle = shipGlow;
         ctx.fillRect(0, 0, width, height);
       }
 
-      // Sculpted Rhodes Island Landship sloped bow & superstructure silhouette
-      ctx.fillStyle = hexToRgba("#07090D", 0.76);
+      // Soft misty translucent landship superstructure (fades gracefully instead of solid black cutout)
+      ctx.fillStyle = createAtmosphericMistFill(
+        ctx,
+        horizonY - height * 0.24,
+        height,
+        style.surface,
+        0.08,
+        0.34
+      );
       ctx.beginPath();
       ctx.moveTo(-40, height + 20);
       ctx.lineTo(shipX - width * 0.36, horizonY);

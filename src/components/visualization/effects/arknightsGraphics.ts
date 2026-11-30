@@ -3441,52 +3441,159 @@ export function drawDendriticSnowCrystal(
   const safeAlpha = clamp(alpha, 0, 1);
   if (safeAlpha <= 0.01) return;
 
+  // V19 Jewel-grade razor-fine crystalline ice filigree (strict stroke cap — NEVER thick cartoon sticks!)
+  const primaryW = clamp(r * 0.011, 0.7, 2.2);
+  const fineW = clamp(r * 0.0065, 0.45, 1.25);
+
   ctx.save();
   ctx.globalCompositeOperation = "source-over";
   ctx.globalAlpha *= safeAlpha;
   ctx.translate(cx, cy);
   ctx.rotate(rotationRad);
-
-  ctx.strokeStyle = color;
-  ctx.lineWidth = Math.max(0.85, r * 0.055);
   ctx.lineCap = "round";
+  ctx.lineJoin = "round";
 
-  // Hexagonal crystal core
-  ctx.beginPath();
-  for (let i = 0; i < 6; i += 1) {
-    const a = (i / 6) * Math.PI * 2;
-    const hx = Math.cos(a) * r * 0.24;
-    const hy = Math.sin(a) * r * 0.24;
-    if (i === 0) ctx.moveTo(hx, hy);
-    else ctx.lineTo(hx, hy);
-  }
-  ctx.closePath();
+  // 1. Translucent frosted hexagonal crystal core plate + dual engraved hexagonal rings
+  const traceHex = (rad: number, rotOffset = 0) => {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i += 1) {
+      const a = (i / 6) * Math.PI * 2 + rotOffset;
+      const hx = Math.cos(a) * rad;
+      const hy = Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(hx, hy);
+      else ctx.lineTo(hx, hy);
+    }
+    ctx.closePath();
+  };
+
+  traceHex(r * 0.16);
+  ctx.fillStyle = hexToRgba(color, 0.12);
+  ctx.fill();
+  ctx.strokeStyle = hexToRgba(color, 0.85);
+  ctx.lineWidth = primaryW * 0.85;
   ctx.stroke();
 
-  // 6 dendritic primary arms + 2 tiers of 60° side branches
+  if (r >= 24) {
+    traceHex(r * 0.3, Math.PI / 6);
+    ctx.strokeStyle = hexToRgba(color, 0.52);
+    ctx.lineWidth = fineW;
+    ctx.stroke();
+
+    // Inner 6-point crystalline prism star connecting core vertices
+    ctx.strokeStyle = hexToRgba(color, 0.42);
+    ctx.lineWidth = fineW * 0.85;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i += 1) {
+      const a0 = (i / 6) * Math.PI * 2;
+      const a2 = ((i + 2) / 6) * Math.PI * 2;
+      ctx.moveTo(Math.cos(a0) * r * 0.24, Math.sin(a0) * r * 0.24);
+      ctx.lineTo(Math.cos(a2) * r * 0.24, Math.sin(a2) * r * 0.24);
+    }
+    ctx.stroke();
+  }
+
+  // 2. 6 primary crystalline spines + diamond arrow tips
+  ctx.strokeStyle = hexToRgba(color, 0.9);
+  ctx.lineWidth = primaryW;
   ctx.beginPath();
   for (let i = 0; i < 6; i += 1) {
     const a = (i / 6) * Math.PI * 2;
     const ca = Math.cos(a);
     const sa = Math.sin(a);
-    ctx.moveTo(0, 0);
+    ctx.moveTo(ca * r * 0.08, sa * r * 0.08);
     ctx.lineTo(ca * r, sa * r);
+  }
+  ctx.stroke();
 
-    for (const [frac, bLen] of [
-      [0.46, r * 0.28],
-      [0.74, r * 0.2],
-    ] as const) {
+  // 3. 3-tier delicate 60° dendritic ice fern branches + tertiary micro-spurs on large crystals
+  ctx.strokeStyle = hexToRgba(color, 0.72);
+  ctx.lineWidth = fineW;
+  ctx.beginPath();
+  const tiers: readonly (readonly [number, number])[] =
+    r >= 36
+      ? [
+          [0.38, r * 0.22],
+          [0.6, r * 0.29],
+          [0.8, r * 0.16],
+        ]
+      : [
+          [0.46, r * 0.26],
+          [0.74, r * 0.18],
+        ];
+
+  for (let i = 0; i < 6; i += 1) {
+    const a = (i / 6) * Math.PI * 2;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const aL = a + Math.PI / 3;
+    const aR = a - Math.PI / 3;
+
+    for (let t = 0; t < tiers.length; t += 1) {
+      const [frac, bLen] = tiers[t]!;
       const bx = ca * r * frac;
       const by = sa * r * frac;
-      const aL = a + Math.PI / 3;
-      const aR = a - Math.PI / 3;
+      const lx = bx + Math.cos(aL) * bLen;
+      const ly = by + Math.sin(aL) * bLen;
+      const rx = bx + Math.cos(aR) * bLen;
+      const ry = by + Math.sin(aR) * bLen;
       ctx.moveTo(bx, by);
-      ctx.lineTo(bx + Math.cos(aL) * bLen, by + Math.sin(aL) * bLen);
+      ctx.lineTo(lx, ly);
       ctx.moveTo(bx, by);
-      ctx.lineTo(bx + Math.cos(aR) * bLen, by + Math.sin(aR) * bLen);
+      ctx.lineTo(rx, ry);
+
+      // Tertiary feathery ice micro-spurs on the longest middle branch for macro crystals
+      if (r >= 44 && t === 1) {
+        const subLen = bLen * 0.36;
+        for (const [sx, sy, baseAng] of [
+          [bx + (lx - bx) * 0.52, by + (ly - by) * 0.52, aL],
+          [bx + (rx - bx) * 0.52, by + (ry - by) * 0.52, aR],
+        ] as const) {
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(
+            sx + Math.cos(baseAng + Math.PI / 3) * subLen,
+            sy + Math.sin(baseAng + Math.PI / 3) * subLen
+          );
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(
+            sx + Math.cos(baseAng - Math.PI / 3) * subLen,
+            sy + Math.sin(baseAng - Math.PI / 3) * subLen
+          );
+        }
+      }
     }
   }
   ctx.stroke();
+
+  // 4. Faceted diamond ice-crystal tips & mid-arm frost jewels (gives true luxury jewelry crispness)
+  if (r >= 22) {
+    const tipR = clamp(r * 0.045, 2.0, 10.5);
+    ctx.fillStyle = hexToRgba(color, 0.24);
+    ctx.strokeStyle = hexToRgba(color, 0.78);
+    ctx.lineWidth = fineW * 0.9;
+    for (let i = 0; i < 6; i += 1) {
+      const a = (i / 6) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const nx = -sa;
+      const ny = ca;
+      const tipX = ca * r;
+      const tipY = sa * r;
+      ctx.beginPath();
+      ctx.moveTo(tipX + ca * tipR * 0.4, tipY + sa * tipR * 0.4);
+      ctx.lineTo(
+        tipX - ca * tipR * 0.45 + nx * tipR * 0.48,
+        tipY - sa * tipR * 0.45 + ny * tipR * 0.48
+      );
+      ctx.lineTo(tipX - ca * tipR * 1.15, tipY - sa * tipR * 1.15);
+      ctx.lineTo(
+        tipX - ca * tipR * 0.45 - nx * tipR * 0.48,
+        tipY - sa * tipR * 0.45 - ny * tipR * 0.48
+      );
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
 
   ctx.restore();
 }
