@@ -20,18 +20,22 @@ import {
   drawArchivalStampAndTape,
   drawBaroqueScrollArch,
   drawBotanicalEtchingVignette,
+  drawCalligraphicBrushDivider,
   drawCelestialPhaseStrip,
   drawChamferRect,
   drawChineseCloudScroll,
+  drawCinematicBokehMotes,
   drawConstellationEphemeris,
   drawCornerBrackets,
   drawDataMatrix2D,
   drawDendriticSnowCrystal,
   drawDiagonalHatchBand,
   drawFlowingSilkRibbon,
+  drawGothicPointedArchTracery,
   drawGothicRoseTracery,
   drawGuillocheRosette,
   drawHeraldicKnightCrest,
+  drawInkWashCloudRibbon,
   drawLiveStatusBeacon,
   drawMicroEqualizer,
   drawOrbitalAstrolabeArc,
@@ -41,10 +45,13 @@ import {
   drawPrecisionGearTrain,
   drawRegistrationCross,
   drawScrollingTickerBand,
+  drawSculptedCornerFlourish,
+  drawShatteredPrismShards,
   drawSonarSweepOverlay,
   drawTraditionalPatternBand,
   drawVelvetProsceniumDrape,
   drawVernierCaliberRail,
+  type SculptedCornerVariant,
 } from "./arknightsGraphics";
 import type { ArkWorldPlan } from "./arknightsPlanner";
 import { drawFactionEmblem } from "./arknightsStyleArtwork";
@@ -920,28 +927,57 @@ function drawStyledActSlate(
     }
 
     case "yan-cartography": {
-      // Right-side vertical ink scroll cartouche inside safe area + top diagonal hatch frieze
+      // Right-side organic deckle ink scroll cartouche (zero rigid nested strokeRect boxes)
       const safeH = Math.max(120, height - topInset - bottomInset);
       const colW = 68;
       const colH = Math.min(234, Math.max(140, safeH * 0.42));
       const rx = width - marginX - colW - 26;
       const ry = Math.min(height - bottomInset - colH - 16, topInset + 58 + slideOffset * 0.4);
 
-      ctx.fillStyle = hexToRgba(s.surface, 0.92);
-      ctx.fillRect(rx, ry, colW, colH);
-      ctx.strokeStyle = hexToRgba(s.accent2, 0.65);
-      ctx.lineWidth = 1.2;
-      ctx.strokeRect(rx, ry, colW, colH);
-      ctx.strokeStyle = hexToRgba(s.accent, 0.52);
-      ctx.lineWidth = 0.8;
-      ctx.strokeRect(rx + 4, ry + 4, colW - 8, colH - 8);
-      drawDiagonalHatchBand(ctx, rx + 6, ry + 6, colW - 12, 5, hexToRgba(s.accent2, 0.42), 6, 0.9);
+      drawOrganicDeckleSilhouette(
+        ctx,
+        rx,
+        ry,
+        colW,
+        colH,
+        hexToRgba(s.surface, 0.9),
+        hexToRgba(s.accent2, 0.52),
+        19,
+        1
+      );
+      drawCalligraphicBrushDivider(
+        ctx,
+        rx + colW * 0.5,
+        ry + 6,
+        colW - 10,
+        s.accent2,
+        s.accent,
+        t60,
+        0.78
+      );
+      drawCalligraphicBrushDivider(
+        ctx,
+        rx + colW * 0.5,
+        ry + colH - 6,
+        colW - 10,
+        s.accent2,
+        s.accent,
+        t60 + 1.2,
+        0.78
+      );
 
-      // Top cinnabar seal square
+      // Top organic carved cinnabar seal medallion
       ctx.fillStyle = s.accent;
-      ctx.fillRect(rx + colW * 0.5 - 14, ry + 14, 28, 28);
+      ctx.beginPath();
+      ctx.arc(rx + colW * 0.5, ry + 28, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = hexToRgba(s.ink, 0.35);
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.arc(rx + colW * 0.5, ry + 28, 11.5, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.fillStyle = s.ink;
-      ctx.font = buildArkFont("CJK_SERIF", 11, 900);
+      ctx.font = buildArkFont("CJK_BRUSH", 12, 400);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(s.sealGlyph, rx + colW * 0.5, ry + 28);
@@ -949,7 +985,7 @@ function drawStyledActSlate(
       // Vertical stacked title characters
       const chars = Array.from(`第${roman}幕·${s.shortName}`).slice(0, 8);
       ctx.fillStyle = s.ink;
-      ctx.font = buildArkFont("CJK_ELEGANT", 14, 400);
+      ctx.font = buildArkFont("CJK_ELEGANT", 14, 500);
       const startY = ry + 56;
       const stepY = Math.min(20, (colH - 70) / Math.max(1, chars.length));
       chars.forEach((ch, idx) => {
@@ -1339,15 +1375,24 @@ function drawStyleOuterCornerCraft(
     }
   };
 
-  // Tactical/industrial inner rule + spandrels ONLY for PRTS / Endfield / Kazimierz technical frames
+  // V14 Open sculpted breathing rules & crystalline corner flourishes (zero closed strokeRect box)
   const drawFrameInnerRuleAndSpandrels = (
     ruleColor: string,
     spandrelColor: string,
-    spandrelLen = 18
+    spandrelLen = 22
   ) => {
+    const gap = Math.min(180, frameW * 0.24);
     ctx.strokeStyle = ruleColor;
-    ctx.lineWidth = 0.6;
-    ctx.strokeRect(marginX + 4, topInset + 4, frameW - 8, safeH - 8);
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    // Broken breathing horizontal rules (leaving center & top-right open)
+    ctx.moveTo(marginX + spandrelLen + 8, topInset + 4);
+    ctx.lineTo(marginX + gap, topInset + 4);
+    ctx.moveTo(marginX + spandrelLen + 8, safeBottomY - 4);
+    ctx.lineTo(marginX + gap, safeBottomY - 4);
+    ctx.moveTo(safeRightX - gap, safeBottomY - 4);
+    ctx.lineTo(safeRightX - spandrelLen - 8, safeBottomY - 4);
+    ctx.stroke();
     drawOpenCornerSpandrels(spandrelColor, spandrelLen);
   };
 
@@ -2243,52 +2288,79 @@ export function drawPrtsViewfinderHud(
       break;
     }
 
-    // 4. LATERANO LITURGICAL: Double-ruled illuminated folio border, pointed Gothic gable crest & 12-tick aureole dial
+    // 4. LATERANO LITURGICAL: Open gilded Gothic filigree arch, volute corner flourishes & 12-tick aureole dial (zero rigid outer box)
     case "laterano-liturgical": {
       const midX = width * 0.5;
       const frameX = marginX + 4;
       const frameW = width - (marginX + 4) * 2;
-      ctx.strokeStyle = hexToRgba(palette.accent, 0.6);
-      ctx.lineWidth = 1.1;
-      ctx.strokeRect(frameX, topInset, frameW, safeH);
-      ctx.strokeStyle = hexToRgba(palette.accent2, 0.34);
-      ctx.lineWidth = 0.6;
-      ctx.strokeRect(frameX + 4, topInset + 4, frameW - 8, safeH - 8);
 
-      // Ornate pointed Gothic filigree gable crest at top center + delicate double ribs
-      ctx.strokeStyle = hexToRgba(palette.accent, 0.72);
-      ctx.lineWidth = 1.05;
-      ctx.beginPath();
-      ctx.moveTo(midX - 74, topInset);
-      ctx.quadraticCurveTo(midX - 24, topInset - 4, midX, topInset - 15);
-      ctx.quadraticCurveTo(midX + 24, topInset - 4, midX + 74, topInset);
-      ctx.stroke();
-      ctx.strokeStyle = hexToRgba(palette.accent2, 0.4);
-      ctx.lineWidth = 0.65;
-      ctx.beginPath();
-      ctx.moveTo(midX - 48, topInset + 4);
-      ctx.lineTo(midX, topInset - 10);
-      ctx.lineTo(midX + 48, topInset + 4);
-      ctx.stroke();
+      // Sculpted Gothic pointed filigree gable crest at top center + delicate double ribs
+      drawGothicPointedArchTracery(
+        ctx,
+        midX,
+        topInset - 12,
+        Math.min(240, frameW * 0.24),
+        Math.min(54, safeH * 0.08),
+        palette.accent,
+        palette.accent2,
+        musicTime,
+        0.58
+      );
+      drawCalligraphicBrushDivider(
+        ctx,
+        midX,
+        height - bottomInset - 2,
+        Math.min(360, frameW * 0.34),
+        palette.accent,
+        palette.accent2,
+        musicTime,
+        0.62
+      );
 
-      // Delicate corner spandrel arcs on bottom & left edges (keeping top-right UI zone untouched)
-      for (const [cx, cy, sx, sy] of [
-        [frameX + 4, topInset + 4, 1, 1],
-        [frameX + 4, height - bottomInset - 4, 1, -1],
-        [frameX + frameW - 4, height - bottomInset - 4, -1, -1],
-      ] as const) {
-        ctx.strokeStyle = hexToRgba(palette.accent, 0.45);
-        ctx.lineWidth = 0.85;
-        ctx.beginPath();
-        ctx.moveTo(cx, cy + sy * 22);
-        ctx.quadraticCurveTo(cx + sx * 10, cy + sy * 10, cx + sx * 22, cy);
-        ctx.stroke();
-      }
+      // Ornate Gothic scroll corner flourishes (keeping top-right UI pill zone clear)
+      drawSculptedCornerFlourish(
+        ctx,
+        frameX,
+        topInset,
+        34,
+        1,
+        1,
+        "gothic-scroll",
+        palette.accent,
+        palette.accent2,
+        musicTime,
+        0.72
+      );
+      drawSculptedCornerFlourish(
+        ctx,
+        frameX,
+        height - bottomInset,
+        34,
+        1,
+        -1,
+        "gothic-scroll",
+        palette.accent,
+        palette.accent2,
+        musicTime,
+        0.72
+      );
+      drawSculptedCornerFlourish(
+        ctx,
+        frameX + frameW,
+        height - bottomInset,
+        34,
+        -1,
+        -1,
+        "gothic-scroll",
+        palette.accent,
+        palette.accent2,
+        musicTime,
+        0.72
+      );
 
-      drawFactionEmblem(ctx, frameX, topInset, 6, style);
-      drawFactionEmblem(ctx, width - frameX, topInset, 6, style);
-      drawFactionEmblem(ctx, frameX, height - bottomInset, 6, style);
-      drawFactionEmblem(ctx, width - frameX, height - bottomInset, 6, style);
+      drawFactionEmblem(ctx, frameX + 4, topInset + 4, 6, style);
+      drawFactionEmblem(ctx, frameX + 4, height - bottomInset - 4, 6, style);
+      drawFactionEmblem(ctx, width - frameX - 4, height - bottomInset - 4, 6, style);
 
       // Top-left liturgical rubric
       ctx.fillStyle = palette.accent2;
@@ -2538,18 +2610,43 @@ export function drawPrtsViewfinderHud(
       break;
     }
 
-    // 7. ENDFIELD INDUSTRIAL: Heavy hazard rail headers, [SEC-XX] block, block energy meter
+    // 7. ENDFIELD INDUSTRIAL: Sculpted crystalline bevel rails, [SEC-XX] tag, kinetic energy meter (zero closed box)
     case "endfield-industrial": {
-      // Heavy industrial horizontal bar rails
-      ctx.fillStyle = hexToRgba(palette.accent, 0.85);
-      ctx.fillRect(marginX, topInset, compact ? 48 : 88, 3);
-      ctx.fillRect(width - marginX - (compact ? 48 : 88), topInset, compact ? 48 : 88, 3);
-      ctx.strokeStyle = hexToRgba(palette.ink, 0.3);
-      ctx.lineWidth = 1;
-      ctx.strokeRect(marginX, topInset, width - marginX * 2, safeH);
+      const railSpan = compact ? 52 : 96;
+      // Tapered chamfered industrial header bars instead of full rectangular frame
+      ctx.fillStyle = hexToRgba(palette.accent, 0.86);
+      ctx.beginPath();
+      ctx.moveTo(marginX, topInset);
+      ctx.lineTo(marginX + railSpan, topInset);
+      ctx.lineTo(marginX + railSpan - 8, topInset + 3.5);
+      ctx.lineTo(marginX, topInset + 3.5);
+      ctx.closePath();
+      ctx.fill();
 
+      drawShatteredPrismShards(
+        ctx,
+        width * 0.5,
+        height * 0.5,
+        width * 0.44,
+        safeH * 0.44,
+        palette.accent,
+        palette.accent2,
+        musicTime,
+        audio.beatPulse,
+        7,
+        43,
+        0.34
+      );
+
+      // Tapered crystalline accent spear on top-left
       ctx.fillStyle = palette.accent;
-      ctx.fillRect(tlX, tlY, 8, compact ? 28 : 40);
+      ctx.beginPath();
+      ctx.moveTo(tlX, tlY);
+      ctx.lineTo(tlX + 6, tlY + 4);
+      ctx.lineTo(tlX + 6, tlY + (compact ? 26 : 38));
+      ctx.lineTo(tlX, tlY + (compact ? 30 : 42));
+      ctx.closePath();
+      ctx.fill();
       ctx.fillStyle = palette.ink;
       ctx.font = buildArkFont("LATIN_TECH", compact ? 11 : 13, 700);
       ctx.textAlign = "left";
@@ -3043,40 +3140,133 @@ export function drawPrtsViewfinderHud(
       ctx.stroke();
     }
 
-    // Beat-sync corner registration brackets (omit rectangular frame on siracusa-noir)
+    // V14 Style-adaptive sculpted organic corner flourishes (replacing boxy L-brackets)
     if (hudFrameKind !== "siracusa-noir" && detail >= 0.4) {
       const expand = beatPulse * 4.5;
-      drawCornerBrackets(
+      const cornerVariant: SculptedCornerVariant =
+        hudFrameKind === "laterano-liturgical" || hudFrameKind === "victoria-brass"
+          ? "gothic-scroll"
+          : hudFrameKind === "apollo-orbital" ||
+              hudFrameKind === "aegir-abyssal" ||
+              hudFrameKind === "sami-aurora"
+            ? "celestial-arc"
+            : hudFrameKind === "yan-cartography" ||
+                hudFrameKind === "babel-folio" ||
+                hudFrameKind === "kjerag-glacier"
+              ? "calligraphy-wave"
+              : "crystalline-facet";
+      const fx = marginX - expand;
+      const fy = topInset - expand;
+      const fw = width - fx * 2;
+      const fh = safeH + expand * 2;
+      const cornerSize = 26 + beatPulse * 5;
+      const cornerAlpha = 0.38 + beatPulse * 0.42;
+      drawSculptedCornerFlourish(
         ctx,
-        marginX - expand,
-        topInset - expand,
-        width - (marginX - expand) * 2,
-        safeH + expand * 2,
-        12,
-        hexToRgba(palette.accent, 0.24 + beatPulse * 0.45),
-        1 + beatPulse * 0.75
+        fx,
+        fy,
+        cornerSize,
+        1,
+        1,
+        cornerVariant,
+        palette.accent,
+        palette.accent2,
+        musicTime,
+        cornerAlpha
       );
+      drawSculptedCornerFlourish(
+        ctx,
+        fx,
+        fy + fh,
+        cornerSize,
+        1,
+        -1,
+        cornerVariant,
+        palette.accent,
+        palette.accent2,
+        musicTime,
+        cornerAlpha
+      );
+      drawSculptedCornerFlourish(
+        ctx,
+        fx + fw,
+        fy + fh,
+        cornerSize,
+        -1,
+        -1,
+        cornerVariant,
+        palette.accent,
+        palette.accent2,
+        musicTime,
+        cornerAlpha
+      );
+
+      // Subtle atmospheric 35mm bokeh motes & ink-wash mist for depth
+      if (detail >= 0.5) {
+        drawCinematicBokehMotes(
+          ctx,
+          width,
+          height,
+          palette.accent2,
+          palette.accent,
+          musicTime,
+          beatPulse,
+          12,
+          style.id * 17 + 7,
+          style.isLight ? 0.34 : 0.44
+        );
+        if (hudFrameKind === "yan-cartography" || hudFrameKind === "kjerag-glacier") {
+          drawInkWashCloudRibbon(
+            ctx,
+            marginX,
+            height - bottomInset - 54,
+            width - marginX * 2,
+            52,
+            palette.accent2,
+            palette.accent,
+            musicTime,
+            style.id + 3,
+            0.34
+          );
+        }
+      }
     }
 
-    // Animated act-chapter pips centered above bottom safe inset
+    // V14 Connected luminous diamond/rhombus act-chapter jewels centered above bottom safe inset
     const acts = plan.styleSchedule.acts;
     if (acts.length > 1) {
       const activeActIdx = activeNode?.actIndex ?? 0;
-      const pipGap = 11;
-      const totalSpan = (acts.length - 1) * pipGap + 14;
+      const pipGap = 15;
+      const totalSpan = (acts.length - 1) * pipGap;
       const pipStartX = width * 0.5 - totalSpan * 0.5;
-      const pipY = height - bottomInset - 14;
+      const pipY = height - bottomInset - 12;
+
+      // Delicate connecting hairline thread
+      ctx.strokeStyle = hexToRgba(palette.muted, 0.28);
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(pipStartX, pipY);
+      ctx.lineTo(pipStartX + totalSpan, pipY);
+      ctx.stroke();
+
       for (let i = 0; i < acts.length; i += 1) {
         const act = acts[i]!;
         const actStyle = resolveArkArtStyle(act.styleId);
         const isCur = i === activeActIdx;
-        const px = pipStartX + i * pipGap + (i > activeActIdx ? 8 : 0);
+        const px = pipStartX + i * pipGap;
+        const r = isCur ? 4.4 + beatPulse * 1.1 : 2.3;
         ctx.fillStyle = isCur
           ? actStyle.accent
           : i < activeActIdx
-            ? hexToRgba(palette.ink, 0.48)
-            : hexToRgba(palette.muted, 0.3);
-        ctx.fillRect(px, pipY, isCur ? 14 : 4, isCur ? 3.5 : 2.5);
+            ? hexToRgba(palette.ink, 0.56)
+            : hexToRgba(palette.muted, 0.35);
+        ctx.beginPath();
+        ctx.moveTo(px, pipY - r);
+        ctx.lineTo(px + r * 1.35, pipY);
+        ctx.lineTo(px, pipY + r);
+        ctx.lineTo(px - r * 1.35, pipY);
+        ctx.closePath();
+        ctx.fill();
       }
     }
 

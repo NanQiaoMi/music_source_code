@@ -41,16 +41,20 @@ import {
   drawBaroqueScrollArch,
   drawBeatImpactAccent,
   drawBotanicalEtchingVignette,
+  drawCalligraphicBrushDivider,
   drawCelestialPhaseStrip,
   drawChineseCloudScroll,
+  drawCinematicBokehMotes,
   drawConstellationEphemeris,
   drawDataMatrix2D,
   drawDendriticSnowCrystal,
   drawDiagonalHatchBand,
   drawFlowingSilkRibbon,
+  drawGothicPointedArchTracery,
   drawGothicRoseTracery,
   drawGuillocheRosette,
   drawHeraldicKnightCrest,
+  drawInkWashCloudRibbon,
   drawKineticSpeedBurst,
   drawLissajousScope,
   drawLiveStatusBeacon,
@@ -62,6 +66,8 @@ import {
   drawPrayerFlagGarland,
   drawPrecisionGearTrain,
   drawScrollingTickerBand,
+  drawSculptedCornerFlourish,
+  drawShatteredPrismShards,
   drawSonarSweepOverlay,
   drawStyleOrnamentDivider,
   drawStyledTrace,
@@ -4457,6 +4463,127 @@ describe("V13 Sculptural & Organic Anti-Box Official MV Overhaul", () => {
       drawCinemaLetterbox(lbRec.ctx, 1280, 720, style, 1.0, style);
       for (const call of lbRec.fillTextCalls) {
         expect(call.x > 1280 - 260 && call.y < 78).toBe(false);
+      }
+    }
+  });
+});
+
+describe("V14 Cinematic Sculptural Ornament, Designer Font & Kinetic Typography Overhaul", () => {
+  it("includes V14 designer CJK/Latin faces while preserving Noto/Playfair heads and zero SimSun", () => {
+    expect(ARK_FONTS.CJK_SERIF).toContain("Shippori Mincho");
+    expect(ARK_FONTS.CJK_ELEGANT).toContain("Shippori Mincho");
+    expect(ARK_FONTS.LATIN_EDITORIAL).toContain("Cormorant SC");
+    expect(ARK_FONTS.LATIN_MONUMENTAL).toContain("Cinzel Decorative");
+    expect(ARK_FONTS.LATIN_COND).toContain("Antonio");
+    for (const stack of Object.values(ARK_FONTS)) {
+      expect(stack.toLowerCase()).not.toContain("simsun");
+    }
+  });
+
+  it("renders all 6 V14 sculptural/organic/cinematic primitives across 0..11 with zero shadowBlur, zero setTransform & Polarity Fuse", () => {
+    const cornerVariants = [
+      "gothic-scroll",
+      "celestial-arc",
+      "calligraphy-wave",
+      "crystalline-facet",
+    ] as const;
+
+    for (let styleId = 0; styleId < 12; styleId += 1) {
+      const style = resolveArkArtStyle(styleId);
+      const rec = createRecordedMockCtx(1280, 720);
+      let maxShadowBlur = 0;
+      const trackedCtx = new Proxy(rec.ctx, {
+        set(target, prop, value, receiver) {
+          if (prop === "shadowBlur" && typeof value === "number" && value > maxShadowBlur) {
+            maxShadowBlur = value;
+          }
+          return Reflect.set(target, prop, value, receiver);
+        },
+      });
+
+      expect(() =>
+        drawGothicPointedArchTracery(
+          trackedCtx,
+          640,
+          80,
+          320,
+          420,
+          style.ink,
+          style.accent,
+          9.2,
+          0.9
+        )
+      ).not.toThrow();
+      expect(() =>
+        drawInkWashCloudRibbon(
+          trackedCtx,
+          60,
+          520,
+          960,
+          120,
+          style.accent2,
+          style.accent,
+          9.2,
+          styleId,
+          0.8
+        )
+      ).not.toThrow();
+      for (const variant of cornerVariants) {
+        expect(() =>
+          drawSculptedCornerFlourish(
+            trackedCtx,
+            80,
+            80,
+            34,
+            1,
+            1,
+            variant,
+            style.accent,
+            style.accent2,
+            9.2,
+            0.85
+          )
+        ).not.toThrow();
+      }
+      expect(() =>
+        drawShatteredPrismShards(
+          trackedCtx,
+          640,
+          360,
+          300,
+          180,
+          style.accent,
+          style.accent2,
+          9.2,
+          0.7,
+          9,
+          styleId + 5,
+          0.8
+        )
+      ).not.toThrow();
+      expect(() =>
+        drawCalligraphicBrushDivider(trackedCtx, 640, 440, 260, style.ink, style.accent, 9.2, 0.85)
+      ).not.toThrow();
+      expect(() =>
+        drawCinematicBokehMotes(
+          trackedCtx,
+          1280,
+          720,
+          style.accent2,
+          style.accent,
+          9.2,
+          0.6,
+          12,
+          styleId,
+          0.5
+        )
+      ).not.toThrow();
+
+      expect(maxShadowBlur).toBe(0);
+      expect(rec.setTransformCalls).toHaveLength(0);
+      if (style.isLight) {
+        expect(rec.compositeOps).not.toContain("screen");
+        expect(rec.compositeOps).not.toContain("lighter");
       }
     }
   });

@@ -15,6 +15,7 @@ import type { ArkAudioFrame } from "./arknightsAudio";
 import type { ArkNodeLifecycle } from "./arknightsCamera";
 import { drawCoverImageCropped } from "./arknightsCoverPlate";
 import {
+  drawCalligraphicBrushDivider,
   drawCornerBrackets,
   drawCropMarks,
   drawDataMatrix2D,
@@ -639,6 +640,12 @@ let activeChorusWaveFn:
   | ((ch: string, charCenterX: number, index: number, total: number) => { dy?: number } | void)
   | undefined;
 
+// Module-scoped render context passed from `drawWordUnitKineticLine` to `drawSeparatedKineticText`
+let activeKineticT60 = 0;
+let activeKineticBeatFlare = 0;
+let activeKineticRevealP = 1;
+let activeKineticReducedMotion = false;
+
 function drawSeparatedKineticText(
   ctx: CanvasRenderingContext2D,
   cache: ArkTextMeasureCache,
@@ -665,18 +672,45 @@ function drawSeparatedKineticText(
   const effectiveHero = isHero || activeKineticSegHero;
   const effectiveTransform = perCharTransform ?? activeChorusWaveFn;
 
-  // Refined 0.65px architectural hairline outline accent under solid fill on hero keywords
+  // V14: Beat-synced optical ghost-echo double-vision on hero keywords (subtle cinema punch)
+  if (
+    effectiveHero &&
+    !activeKineticReducedMotion &&
+    activeKineticBeatFlare > 0.22 &&
+    text.trim().length > 0 &&
+    !effectiveTransform &&
+    Math.abs(trackEm) < 0.035
+  ) {
+    const echoStrength = clamp((activeKineticBeatFlare - 0.22) * 1.15, 0, 0.32);
+    const echoDx = 2.4 + activeKineticBeatFlare * 2.2;
+    const echoDy = -1.1;
+    ctx.save();
+    ctx.font = font;
+    ctx.textAlign = "left";
+    ctx.shadowColor = "transparent";
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha *= echoStrength;
+    ctx.strokeStyle = palette.isLight ? palette.accent2 : palette.accent;
+    ctx.lineWidth = 0.9;
+    ctx.strokeText(text, x + echoDx, y + echoDy);
+    ctx.restore();
+  }
+
+  // V14: Hollow-outline-to-solid morph during entrance + refined hairline outline accent on hero keywords
   if (effectiveHero && text.trim().length > 0 && !effectiveTransform && Math.abs(trackEm) < 0.035) {
+    const morphPhase = !activeKineticReducedMotion
+      ? clamp(1 - smoothstep(0.18, 0.88, activeKineticRevealP), 0, 1)
+      : 0;
     ctx.save();
     ctx.font = font;
     ctx.textAlign = "left";
     ctx.shadowColor = "transparent";
     ctx.shadowBlur = 0;
     ctx.strokeStyle = palette.isLight
-      ? hexToRgba(palette.ink, 0.24)
-      : hexToRgba(palette.accent, 0.36);
-    ctx.lineWidth = 0.65;
-    ctx.strokeText(text, x, y);
+      ? hexToRgba(palette.ink, 0.24 + morphPhase * 0.42)
+      : hexToRgba(palette.accent, 0.36 + morphPhase * 0.48);
+    ctx.lineWidth = 0.65 + morphPhase * 0.85;
+    ctx.strokeText(text, x, y - morphPhase * scaledPx * 0.06);
     ctx.restore();
   }
 
@@ -693,7 +727,32 @@ function drawSeparatedKineticText(
     ctx.shadowOffsetY = 1.5;
   }
 
-  ctx.fillStyle = fillColor;
+  // V14: Luminous metallic/gilded foil sheen sweep across settled hero keywords
+  let effectiveFill: string | CanvasGradient = fillColor;
+  if (
+    effectiveHero &&
+    !activeKineticReducedMotion &&
+    activeKineticRevealP >= 0.72 &&
+    text.trim().length > 1 &&
+    !effectiveTransform &&
+    typeof ctx.createLinearGradient === "function"
+  ) {
+    const textW = Math.max(24, measureCached(ctx, cache, font, text));
+    const sweepCycle = (activeKineticT60 * 0.34) % 1;
+    const bandPos = -0.35 + sweepCycle * 1.7;
+    const gx0 = x + textW * (bandPos - 0.22);
+    const gx1 = x + textW * (bandPos + 0.22);
+    const sheenColor = palette.isLight ? "#FFFDF7" : "#FFFFFF";
+    const grad = ctx.createLinearGradient(gx0, y - scaledPx * 0.45, gx1, y + scaledPx * 0.45);
+    grad.addColorStop(0, fillColor);
+    grad.addColorStop(0.42, fillColor);
+    grad.addColorStop(0.5, hexToRgba(sheenColor, palette.isLight ? 0.92 : 0.96));
+    grad.addColorStop(0.58, fillColor);
+    grad.addColorStop(1, fillColor);
+    effectiveFill = grad;
+  }
+
+  ctx.fillStyle = effectiveFill;
   drawTrackedText(ctx, cache, font, text, x, y, trackEm, scaledPx, "left", effectiveTransform);
   ctx.shadowColor = prevShadowColor ?? "transparent";
   ctx.shadowBlur = prevShadowBlur ?? 0;
@@ -1062,6 +1121,10 @@ export function drawWordUnitKineticLine(
       const segTrack = seg.segTrack;
       const isSettled = reducedMotion || p >= 0.96;
       activeKineticSegHero = seg.isHero;
+      activeKineticT60 = t60;
+      activeKineticBeatFlare = beatFlare;
+      activeKineticRevealP = p;
+      activeKineticReducedMotion = reducedMotion;
       activeChorusWaveFn =
         isSettled && node.section === "chorus" && !reducedMotion && style.id !== 2
           ? (_ch, _cx, gi) => ({ dy: Math.sin(t60 * 2.8 - gi * 0.45) * 1.1 })
@@ -2541,8 +2604,16 @@ export function drawStyleNativeBilingualLockup(
       ctx.font = buildArkFont("LATIN_TECH", ARK_TYPE_SCALE.T5 * 0.94, 700);
       const label = `[SYS:${idxTag}] ${translation.toUpperCase()}`;
       if (align === "left") {
+        // Tapered diamond-bevel spear instead of flat rectangle
+        const spearH = 14 * subP;
         ctx.fillStyle = style.accent;
-        ctx.fillRect(x - 10, drawY - 7, 4, 14 * subP);
+        ctx.beginPath();
+        ctx.moveTo(x - 10, drawY - spearH * 0.5);
+        ctx.lineTo(x - 6, drawY - spearH * 0.28);
+        ctx.lineTo(x - 6, drawY + spearH * 0.28);
+        ctx.lineTo(x - 10, drawY + spearH * 0.5);
+        ctx.closePath();
+        ctx.fill();
       }
       ctx.fillStyle = overrideColor ?? hexToRgba(style.ink, 0.82);
       ctx.fillText(label, x, drawY, maxWidth);
@@ -2591,16 +2662,20 @@ export function drawStyleNativeBilingualLockup(
     }
   }
 
-  // Sliding accent hairline rule (omitted on borderless siracusa-noir & babel-folio which draws top rule)
+  // V14 Tapered calligraphic flourish divider + diamond jewel (replacing flat straight underline rule)
   if (frameKind !== "siracusa-noir" && frameKind !== "babel-folio") {
-    const ruleW = Math.min(maxWidth * 0.42, 160) * subP;
-    const rx0 = align === "center" ? x - ruleW * 0.5 : align === "right" ? x - ruleW : x;
-    ctx.strokeStyle = hexToRgba(style.accent, 0.36 * breathe);
-    ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
-    ctx.beginPath();
-    ctx.moveTo(rx0, drawY + 12);
-    ctx.lineTo(rx0 + ruleW, drawY + 12);
-    ctx.stroke();
+    const ruleW = Math.min(maxWidth * 0.46, 184) * subP;
+    const rcx = align === "center" ? x : align === "right" ? x - ruleW * 0.5 : x + ruleW * 0.5;
+    drawCalligraphicBrushDivider(
+      ctx,
+      rcx,
+      drawY + 13,
+      ruleW,
+      style.accent,
+      style.accent2,
+      activeKineticT60,
+      0.56 * breathe
+    );
   }
   ctx.restore();
 }

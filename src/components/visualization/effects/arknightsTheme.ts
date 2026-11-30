@@ -322,27 +322,27 @@ export const ARK_STYLE_MODE_NAMES: readonly string[] = ["官方多幕导演 (AUT
 
 export const ARK_FONTS = {
   CJK_SERIF:
-    '"Noto Serif SC", "Source Han Serif SC", "FZShuSong-Z01", "STZhongsong", "Songti SC", "STSong", serif',
+    '"Noto Serif SC", "Shippori Mincho", "Source Han Serif SC", "FZYaSong-B-GBK", "FZShuSong-Z01", "STZhongsong", "Songti SC", "STSong", serif',
   CJK_SANS:
     '"Noto Sans SC", "Source Han Sans SC", "HarmonyOS Sans SC", "MiSans", "Alibaba PuHuiTi 3.0", "PingFang SC", "DengXian", "Microsoft YaHei", sans-serif',
   CJK_ELEGANT:
-    '"Noto Serif SC", "Source Han Serif SC", "ZCOOL XiaoWei", "FZShuSong-Z01", "STZhongsong", "Songti SC", serif',
+    '"Noto Serif SC", "Shippori Mincho", "Source Han Serif SC", "ZCOOL XiaoWei", "FZShuSong-Z01", "STZhongsong", "Songti SC", serif',
   CJK_TECH:
     '"Noto Sans SC", "HarmonyOS Sans SC", "MiSans", "Source Han Sans SC", "ZCOOL QingKe HuangYou", "PingFang SC", "DengXian", "Microsoft YaHei", sans-serif',
   CJK_BRUSH:
-    '"Ma Shan Zheng", "Liu Jian Mao Cao", "Noto Serif SC", "STKaiti", "Kaiti SC", "KaiTi", serif',
+    '"Ma Shan Zheng", "Liu Jian Mao Cao", "Shippori Mincho", "Noto Serif SC", "STKaiti", "Kaiti SC", "KaiTi", serif',
   CJK_CURSIVE:
-    '"Long Cang", "Liu Jian Mao Cao", "Ma Shan Zheng", "STKaiti", "Kaiti SC", "KaiTi", serif',
+    '"Long Cang", "Ma Shan Zheng", "Shippori Mincho", "STKaiti", "Kaiti SC", "KaiTi", serif',
   LATIN_EDITORIAL:
-    '"Playfair Display", "Cormorant Garamond", "Bodoni Moda", "Noto Serif", "Didot", "Bodoni MT", "Baskerville", "Baskerville Old Face", "Palatino Linotype", Georgia, serif',
+    '"Playfair Display", "Cormorant Garamond", "Bodoni Moda", "Cormorant SC", "Noto Serif", "Didot", "Bodoni MT", "Baskerville", "Palatino Linotype", Georgia, serif',
   LATIN_MONUMENTAL:
-    '"Cinzel", "Bodoni Moda", "Playfair Display", "Noto Serif", "Didot", "Baskerville", "Palatino Linotype", Georgia, serif',
+    '"Cinzel", "Cinzel Decorative", "Cormorant SC", "Bodoni Moda", "Playfair Display", "Didot", "Baskerville", Georgia, serif',
   LATIN_COND:
-    '"Oswald", "Barlow Condensed", "DIN Alternate", "DIN Condensed", "Bahnschrift", "Arial Narrow", sans-serif',
+    '"Antonio", "Oswald", "Barlow Condensed", "DIN Alternate", "DIN Condensed", "Bahnschrift", "Arial Narrow", sans-serif',
   LATIN_WIDE:
-    '"Space Grotesk", "Syne", "Montserrat", "Segoe UI Variable Display", "Bahnschrift", sans-serif',
+    '"Syne", "Space Grotesk", "Montserrat", "Segoe UI Variable Display", "Bahnschrift", sans-serif',
   LATIN_TECH:
-    '"Rajdhani", "Chakra Petch", "Oswald", "DIN Alternate", "Bahnschrift", "Segoe UI Variable Display", sans-serif',
+    '"Chakra Petch", "Rajdhani", "Antonio", "Oswald", "DIN Alternate", "Bahnschrift", sans-serif',
   MONO_DATA: '"JetBrains Mono", "Cascadia Mono", "Space Mono", ui-monospace, Consolas, monospace',
 } as const;
 
@@ -1024,6 +1024,11 @@ const ARK_PRELOAD_FONT_SPECS: readonly { spec: string; sample?: string }[] = [
   { spec: '600 48px "Cinzel"' },
   { spec: '700 48px "Cinzel"' },
   { spec: '900 48px "Cinzel"' },
+  { spec: '700 48px "Cinzel Decorative"' },
+  { spec: '600 48px "Cormorant SC"' },
+  { spec: '700 48px "Cormorant SC"' },
+  { spec: '600 48px "Antonio"' },
+  { spec: '700 48px "Antonio"' },
   { spec: '500 48px "Oswald"' },
   { spec: '600 48px "Oswald"' },
   { spec: '700 48px "Oswald"' },
@@ -1042,6 +1047,9 @@ const ARK_PRELOAD_FONT_SPECS: readonly { spec: string; sample?: string }[] = [
   { spec: '600 48px "Noto Serif"' },
   { spec: 'italic 600 32px "Noto Serif"' },
   { spec: '700 48px "Noto Serif"' },
+  { spec: '500 48px "Shippori Mincho"', sample: "源石泰拉罗德大炎圣城卡兹戴尔" },
+  { spec: '700 48px "Shippori Mincho"', sample: "源石泰拉罗德大炎圣城卡兹戴尔" },
+  { spec: '800 48px "Shippori Mincho"', sample: "源石泰拉罗德大炎圣城卡兹戴尔" },
   { spec: '300 48px "Noto Serif SC"', sample: "源石泰拉罗德大炎圣城卡兹戴尔" },
   { spec: '400 48px "Noto Serif SC"', sample: "源石泰拉罗德大炎圣城卡兹戴尔" },
   { spec: '500 48px "Noto Serif SC"', sample: "源石泰拉罗德大炎圣城卡兹戴尔" },

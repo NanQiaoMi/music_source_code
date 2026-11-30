@@ -567,16 +567,22 @@ function renderStylePostDepartureSeal(
       break;
     }
     default: {
-      const stampX = hw - 144;
-      const stampY = -hh + 10;
-      ctx.strokeStyle = hexToRgba(palette.muted, 0.72);
-      ctx.lineWidth = 1.1;
-      ctx.strokeRect(stampX, stampY, 134, 20);
+      const stampCx = hw - 76;
+      const stampCy = -hh + 20;
+      // V14 Open calligraphic filigree stamp tag (zero rectangular strokeRect box)
+      ctx.strokeStyle = hexToRgba(palette.muted, 0.58);
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(stampCx - 64, stampCy - 9);
+      ctx.quadraticCurveTo(stampCx, stampCy - 12, stampCx + 64, stampCy - 9);
+      ctx.moveTo(stampCx - 64, stampCy + 9);
+      ctx.quadraticCurveTo(stampCx, stampCy + 12, stampCx + 64, stampCy + 9);
+      ctx.stroke();
       ctx.fillStyle = palette.muted;
       ctx.font = buildArkFont("MONO_DATA", 10, 700);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(style.archivedLabel, stampX + 67, stampY + 10);
+      ctx.fillText(style.archivedLabel, stampCx, stampCy);
       break;
     }
   }
@@ -1251,15 +1257,32 @@ function renderVerticalStele(rc: ArkPrototypeRenderContext, style: ArkArtStyleSp
   ).toUpperCase();
   ctx.fillText(barCopy, -hw + 20, barY, node.w - 40);
 
-  // Style-native square seal (zero hardcoded "泰拉" leak across styles)
+  // V14 Style-native octagonal carved medallion seal (replaces boxy square strokeRect)
+  const scx = hw * 0.68 + 22;
+  const scy = -hh + 42;
+  const sr = 23;
   ctx.strokeStyle = palette.danger;
-  ctx.lineWidth = 2.2;
-  ctx.strokeRect(hw * 0.68, -hh + 20, 44, 44);
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i += 1) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const px = scx + Math.cos(a) * sr;
+    const py = scy + Math.sin(a) * sr;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.stroke();
+  ctx.strokeStyle = hexToRgba(palette.danger, 0.46);
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.arc(scx, scy, sr * 0.8, 0, Math.PI * 2);
+  ctx.stroke();
   ctx.fillStyle = palette.danger;
   ctx.font = buildArkFont(style.fontPrimaryCjk, 18, 900);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(style.sealGlyph, hw * 0.68 + 22, -hh + 42);
+  ctx.fillText(style.sealGlyph, scx, scy);
 }
 
 // ---------------------------------------------------------------------------
@@ -2864,22 +2887,26 @@ function renderTopographicInkStele(rc: ArkPrototypeRenderContext, style: ArkArtS
     ctx.restore();
   }
 
-  // 12fps Living Square Seal Stamp (slight organic press micro-shift)
+  // V14 Living Carved Round Cinnabar Medallion Seal (replaces boxy square fillRect/strokeRect)
   const sealStep = Math.floor(t12 * 12);
   const sealJitX = reducedMotion ? 0 : (hash2D(node.seed + 7, sealStep) - 0.5) * 1.8;
   const sealJitY = reducedMotion ? 0 : (hash2D(node.seed + 19, sealStep) - 0.5) * 1.8;
-  const sealX = -hw + 56 + sealJitX;
-  const sealY = hh - 108 + sealJitY;
+  const sealCx = -hw + 80 + sealJitX;
+  const sealCy = hh - 84 + sealJitY;
   ctx.fillStyle = palette.accent;
-  ctx.fillRect(sealX, sealY, 48, 48);
+  ctx.beginPath();
+  ctx.arc(sealCx, sealCy, 24, 0, Math.PI * 2);
+  ctx.fill();
   ctx.strokeStyle = palette.bg;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(sealX + 4, sealY + 4, 40, 40);
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(sealCx, sealCy, 20.5, 0, Math.PI * 2);
+  ctx.stroke();
   ctx.fillStyle = "#FAF9F6";
   ctx.font = buildArkFont(style.fontPrimaryCjk, 18, 900);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(style.sealGlyph, sealX + 24, sealY + 24);
+  ctx.fillText(style.sealGlyph, sealCx, sealCy);
 
   drawWaxSealStamp(ctx, hw - 68, -hh + 56, 20, style.sealGlyph, palette.accent, palette.bg, 0.1);
   drawStyleNativeMarginOrnament(ctx, style, palette, -hw + 76, -hh + 60, 22, rc.t60, node.seed);

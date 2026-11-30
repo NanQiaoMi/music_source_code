@@ -23,17 +23,19 @@ import {
   drawArchivalStampAndTape,
   drawBaroqueScrollArch,
   drawBotanicalEtchingVignette,
+  drawCalligraphicBrushDivider,
   drawCelestialPhaseStrip,
-  drawChamferRect,
   drawChineseCloudScroll,
   drawConstellationEphemeris,
   drawDendriticSnowCrystal,
   drawDiagonalHatchBand,
   drawFlowingSilkRibbon,
+  drawGothicPointedArchTracery,
   drawGothicRoseTracery,
   drawGuillocheRosette,
   drawHazardStripeBand,
   drawHeraldicKnightCrest,
+  drawInkWashCloudRibbon,
   drawKineticSpeedBurst,
   drawLissajousScope,
   drawLiveStatusBeacon,
@@ -45,6 +47,8 @@ import {
   drawPrayerFlagGarland,
   drawPrecisionGearTrain,
   drawRegistrationCross,
+  drawSculptedCornerFlourish,
+  drawShatteredPrismShards,
   drawSonarSweepOverlay,
   drawStyleOrnamentDivider,
   drawTraditionalPatternBand,
@@ -862,14 +866,27 @@ function renderBabelRedactedFolio(rc: ArkPrototypeRenderContext, style: ArkArtSt
   ctx.stroke();
   ctx.restore();
 
-  // Archival crimson ribbon tab + top folder index ear + diagonal hatch margin
+  // V14 Archival swallowtail crimson bookmark ribbon + calligraphic header rule (zero rigid tab box)
   ctx.fillStyle = hexToRgba(palette.accent, 0.88);
-  ctx.fillRect(-hw + 24, -hh + 16, 10, 26);
-  ctx.fillStyle = hexToRgba(palette.surface, 0.96);
-  ctx.fillRect(-hw + 44, -hh + 6, 132, 12);
-  ctx.strokeStyle = hexToRgba(palette.ink, 0.36);
-  ctx.lineWidth = ARK_LINE_WIDTHS.hairline;
-  ctx.strokeRect(-hw + 44, -hh + 6, 132, 12);
+  ctx.beginPath();
+  ctx.moveTo(-hw + 24, -hh + 14);
+  ctx.lineTo(-hw + 35, -hh + 14);
+  ctx.lineTo(-hw + 35, -hh + 44);
+  ctx.lineTo(-hw + 29.5, -hh + 37);
+  ctx.lineTo(-hw + 24, -hh + 44);
+  ctx.closePath();
+  ctx.fill();
+
+  drawCalligraphicBrushDivider(
+    ctx,
+    -hw + 114,
+    -hh + 14,
+    136,
+    palette.ink,
+    palette.accent,
+    rc.t60,
+    0.58
+  );
   drawDiagonalHatchBand(
     ctx,
     hw - 36,
@@ -1645,6 +1662,20 @@ function renderYanCartographyScroll(rc: ArkPrototypeRenderContext, style: ArkArt
       heroScale: 1.36,
     });
   }
+
+  // V14 Atmospheric sumi-e & celadon mountain mist ribbon along the scroll base
+  drawInkWashCloudRibbon(
+    ctx,
+    -hw + 24,
+    hh - 96,
+    node.w - 48,
+    72,
+    palette.accent2,
+    palette.accent,
+    rc.t60,
+    node.seed + 11,
+    0.52
+  );
 
   // Dual Red / White Carved Seals (白文 + 朱文) at bottom-left of scroll area
   const jx = reducedMotion ? 0 : (hash2D(node.seed, sealStep) - 0.5) * 1.4;
@@ -3227,48 +3258,167 @@ export function renderFlagshipLod(rc: ArkPrototypeRenderContext, style: ArkArtSt
   const secondaryBar = hexToRgba(palette.muted, 0.52);
 
   if (frameKind === "laterano-liturgical") {
-    const wingW = node.w * 0.14;
-    ctx.strokeStyle = primaryBar;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(-hw + 18, -hh + 24, wingW, node.h - 48);
-    ctx.strokeRect(hw - 18 - wingW, -hh + 24, wingW, node.h - 48);
-    ctx.fillStyle = primaryBar;
-    ctx.fillRect(-node.w * 0.24, -22, node.w * 0.48, 28);
-    ctx.fillStyle = secondaryBar;
-    ctx.fillRect(-node.w * 0.16, 18, node.w * 0.32, 10);
+    // V14 Sculpted Gothic pointed arch + calligraphic center ornament (zero blocky wing rects)
+    drawGothicPointedArchTracery(
+      ctx,
+      0,
+      -hh + 20,
+      node.w * 0.72,
+      node.h - 40,
+      primaryBar,
+      palette.accent2,
+      rc.t60,
+      0.84
+    );
+    drawCalligraphicBrushDivider(
+      ctx,
+      0,
+      -4,
+      node.w * 0.44,
+      primaryBar,
+      palette.accent2,
+      rc.t60,
+      0.9
+    );
+    drawCalligraphicBrushDivider(ctx, 0, 22, node.w * 0.28, secondaryBar, primaryBar, rc.t60, 0.65);
   } else if (frameKind === "siracusa-noir") {
     ctx.strokeStyle = palette.accent;
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 3.2;
     ctx.beginPath();
     ctx.moveTo(-hw * 0.7, hh * 0.8);
     ctx.lineTo(hw * 0.6, -hh * 0.8);
     ctx.stroke();
-    ctx.fillStyle = primaryBar;
-    ctx.fillRect(-hw + 32, -20, node.w * 0.52, 26);
+    drawCalligraphicBrushDivider(
+      ctx,
+      -hw * 0.14,
+      -8,
+      node.w * 0.48,
+      primaryBar,
+      palette.accent,
+      rc.t60,
+      0.92
+    );
   } else if (frameKind === "endfield-industrial" || frameKind === "kazimierz-arena") {
-    ctx.fillStyle = hexToRgba(palette.accent, isActive ? 0.3 : 0.14);
-    ctx.fillRect(-hw + 24, -hh + 24, node.w - 48, node.h * 0.36);
-    ctx.fillStyle = primaryBar;
-    ctx.fillRect(-hw + 24, 24, node.w - 48, 36);
+    drawShatteredPrismShards(
+      ctx,
+      0,
+      0,
+      hw * 0.78,
+      hh * 0.68,
+      palette.accent,
+      palette.accent2,
+      rc.t60,
+      rc.audio.beatPulse,
+      7,
+      node.seed,
+      0.72
+    );
+    drawSculptedCornerFlourish(
+      ctx,
+      -hw + 22,
+      -hh + 22,
+      36,
+      1,
+      1,
+      "crystalline-facet",
+      primaryBar,
+      palette.accent2,
+      rc.t60,
+      0.85
+    );
+    drawSculptedCornerFlourish(
+      ctx,
+      hw - 22,
+      hh - 22,
+      36,
+      -1,
+      -1,
+      "crystalline-facet",
+      primaryBar,
+      palette.accent2,
+      rc.t60,
+      0.85
+    );
+    drawCalligraphicBrushDivider(
+      ctx,
+      0,
+      12,
+      node.w * 0.62,
+      primaryBar,
+      palette.accent2,
+      rc.t60,
+      0.88
+    );
   } else if (frameKind === "kjerag-glacier" || frameKind === "sami-aurora") {
-    ctx.strokeStyle = primaryBar;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(-hw + 20, -hh + 24, node.w - 40, node.h - 48);
-    ctx.fillStyle = primaryBar;
-    ctx.fillRect(-hw + 36, -24, node.w * 0.5, 28);
-    ctx.fillStyle = secondaryBar;
-    ctx.fillRect(-hw + 36, 16, node.w * 0.34, 10);
+    drawInkWashCloudRibbon(
+      ctx,
+      -hw + 20,
+      -hh + 24,
+      node.w - 40,
+      node.h * 0.52,
+      palette.accent2,
+      primaryBar,
+      rc.t60,
+      node.seed,
+      0.72
+    );
+    drawCalligraphicBrushDivider(
+      ctx,
+      0,
+      -6,
+      node.w * 0.48,
+      primaryBar,
+      palette.accent2,
+      rc.t60,
+      0.9
+    );
+    drawCalligraphicBrushDivider(ctx, 0, 20, node.w * 0.3, secondaryBar, primaryBar, rc.t60, 0.68);
   } else {
-    drawChamferRect(ctx, hw - node.w * 0.3 - 20, -hh + 24, node.w * 0.28, node.h - 48, {
-      chamfers: style.hudMode === "editorial" ? [0, 0, 0, 0] : [16, 0, 16, 0],
-      fill: hexToRgba(palette.accent, isActive ? 0.25 : 0.1),
-      stroke: isActive ? palette.accent : hexToRgba(palette.muted, 0.45),
-      lineWidth: 2,
-    });
-    ctx.fillStyle = primaryBar;
-    ctx.fillRect(-hw + 28, -26, node.w * 0.54, 28);
-    ctx.fillStyle = secondaryBar;
-    ctx.fillRect(-hw + 28, 16, node.w * 0.36, 10);
+    drawOrbitalAstrolabeArc(
+      ctx,
+      hw * 0.34,
+      0,
+      Math.min(hw * 0.34, hh * 0.68),
+      Math.min(hw * 0.2, hh * 0.44),
+      -0.28,
+      primaryBar,
+      palette.accent2,
+      rc.t60,
+      0.75
+    );
+    drawSculptedCornerFlourish(
+      ctx,
+      -hw + 24,
+      -hh + 24,
+      34,
+      1,
+      1,
+      style.hudMode === "editorial" ? "calligraphy-wave" : "celestial-arc",
+      primaryBar,
+      palette.accent2,
+      rc.t60,
+      0.82
+    );
+    drawCalligraphicBrushDivider(
+      ctx,
+      -hw * 0.14,
+      -10,
+      node.w * 0.5,
+      primaryBar,
+      palette.accent2,
+      rc.t60,
+      0.92
+    );
+    drawCalligraphicBrushDivider(
+      ctx,
+      -hw * 0.22,
+      18,
+      node.w * 0.34,
+      secondaryBar,
+      primaryBar,
+      rc.t60,
+      0.66
+    );
   }
 
   drawFactionEmblem(ctx, 0, -hh + 24, 10, style);

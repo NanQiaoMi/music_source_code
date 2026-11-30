@@ -4937,3 +4937,504 @@ export function drawOrbitalAstrolabeArc(
 
   ctx.restore();
 }
+
+// ===========================================================================
+// V14 CINEMATIC SCULPTURAL, ORGANIC & ATMOSPHERIC PRIMITIVES
+// ===========================================================================
+
+/**
+ * V14 Gothic Pointed Arch (Ogive) with pierced quatrefoil apex tracery,
+ * twin lancet cusp ribs, and glowing keystone starburst. Zero boxy corners.
+ */
+export function drawGothicPointedArchTracery(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  topY: number,
+  width: number,
+  height: number,
+  primaryColor: string,
+  accentColor: string,
+  t60: number,
+  alpha = 1
+): void {
+  if (width <= 16 || height <= 16 || alpha <= 0.005) return;
+  const hw = width * 0.5;
+  const springY = topY + Math.min(height * 0.42, hw * 0.92);
+  const botY = topY + height;
+
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+
+  // Outer pointed ogive silhouette
+  ctx.strokeStyle = hexToRgba(primaryColor, 0.56);
+  ctx.lineWidth = 1.35;
+  ctx.beginPath();
+  ctx.moveTo(cx - hw, botY);
+  ctx.lineTo(cx - hw, springY);
+  ctx.quadraticCurveTo(cx - hw * 0.92, topY + (springY - topY) * 0.22, cx, topY);
+  ctx.quadraticCurveTo(cx + hw * 0.92, topY + (springY - topY) * 0.22, cx + hw, springY);
+  ctx.lineTo(cx + hw, botY);
+  ctx.stroke();
+
+  // Inner concentric filigree molding
+  const inset = Math.min(11, hw * 0.085);
+  const ihw = Math.max(8, hw - inset);
+  ctx.strokeStyle = hexToRgba(accentColor, 0.44);
+  ctx.lineWidth = 0.85;
+  ctx.beginPath();
+  ctx.moveTo(cx - ihw, botY);
+  ctx.lineTo(cx - ihw, springY + inset * 0.3);
+  ctx.quadraticCurveTo(
+    cx - ihw * 0.9,
+    topY + inset * 1.15 + (springY - topY) * 0.24,
+    cx,
+    topY + inset * 1.25
+  );
+  ctx.quadraticCurveTo(
+    cx + ihw * 0.9,
+    topY + inset * 1.15 + (springY - topY) * 0.24,
+    cx + ihw,
+    springY + inset * 0.3
+  );
+  ctx.lineTo(cx + ihw, botY);
+  ctx.stroke();
+
+  // Pierced quatrefoil oculus nestled beneath the apex
+  const oculusR = Math.min(hw * 0.22, (springY - topY) * 0.34, 24);
+  const oculusY = topY + oculusR * 1.65 + inset;
+  if (oculusR >= 6) {
+    ctx.strokeStyle = hexToRgba(accentColor, 0.58);
+    ctx.lineWidth = 0.95;
+    ctx.beginPath();
+    ctx.arc(cx, oculusY, oculusR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const rot = t60 * 0.14;
+    for (let i = 0; i < 4; i += 1) {
+      const a = rot + (i * Math.PI) / 2;
+      const lx = cx + Math.cos(a) * (oculusR * 0.44);
+      const ly = oculusY + Math.sin(a) * (oculusR * 0.44);
+      ctx.beginPath();
+      ctx.arc(lx, ly, oculusR * 0.36, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  // Keystone 4-point starburst finial at apex
+  const pulse = 0.85 + Math.sin(t60 * 1.8) * 0.15;
+  drawStarFinial4(ctx, cx, topY, Math.min(9, hw * 0.06) * pulse, accentColor);
+
+  // Subtle curved springer capitals
+  ctx.strokeStyle = hexToRgba(accentColor, 0.5);
+  ctx.lineWidth = 1.0;
+  for (const side of [-1, 1] as const) {
+    const sx = cx + side * hw;
+    ctx.beginPath();
+    ctx.moveTo(sx - side * 7, springY);
+    ctx.quadraticCurveTo(sx, springY - 5, sx + side * 5, springY + 3);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * V14 Organic Sumi-e / Celadon Ink-Wash Cloud & Mountain Mist Ribbon.
+ * Multi-layered smooth cubic-Bezier crests with luminous gilded contour highlights.
+ */
+export function drawInkWashCloudRibbon(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  inkColor: string,
+  goldEdgeColor: string,
+  t60: number,
+  seed = 1,
+  alpha = 1
+): void {
+  if (width <= 20 || height <= 8 || alpha <= 0.005) return;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+
+  const layers = 3;
+  for (let layer = 0; layer < layers; layer += 1) {
+    const layerFrac = layer / layers;
+    const baseY = y + layerFrac * height * 0.42;
+    const amp = height * (0.36 - layerFrac * 0.08);
+    const drift = t60 * (0.28 + layer * 0.11) + seed * 1.7 + layer * 2.1;
+
+    ctx.beginPath();
+    ctx.moveTo(x, baseY + amp * 1.1);
+    const lobes = 5;
+    const segW = width / lobes;
+    for (let i = 0; i < lobes; i += 1) {
+      const x0 = x + i * segW;
+      const x1 = x0 + segW;
+      const crestH =
+        amp *
+        (0.55 + 0.45 * Math.sin(drift + i * 1.35 + layer * 0.9)) *
+        Math.sin(((i + 0.5) / lobes) * Math.PI);
+      const cp1x = x0 + segW * 0.28;
+      const cp1y = baseY - crestH;
+      const cp2x = x0 + segW * 0.72;
+      const cp2y = baseY - crestH * 0.88;
+      ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, x1, baseY + amp * 0.35);
+    }
+    ctx.lineTo(x + width, y + height);
+    ctx.lineTo(x, y + height);
+    ctx.closePath();
+
+    const grad = ctx.createLinearGradient(x, baseY - amp, x, y + height);
+    grad.addColorStop(0, hexToRgba(inkColor, 0.24 - layer * 0.05));
+    grad.addColorStop(0.55, hexToRgba(inkColor, 0.11 - layer * 0.02));
+    grad.addColorStop(1, hexToRgba(inkColor, 0));
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Fine gilded contour along the topmost mist crest
+    if (layer === 0) {
+      ctx.strokeStyle = hexToRgba(goldEdgeColor, 0.42);
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(x, baseY + amp * 0.4);
+      for (let i = 0; i < lobes; i += 1) {
+        const x0 = x + i * segW;
+        const x1 = x0 + segW;
+        const crestH =
+          amp *
+          (0.55 + 0.45 * Math.sin(drift + i * 1.35)) *
+          Math.sin(((i + 0.5) / lobes) * Math.PI);
+        ctx.bezierCurveTo(
+          x0 + segW * 0.28,
+          baseY - crestH,
+          x0 + segW * 0.72,
+          baseY - crestH * 0.88,
+          x1,
+          baseY + amp * 0.35
+        );
+      }
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+}
+
+export type SculptedCornerVariant =
+  | "gothic-scroll"
+  | "celestial-arc"
+  | "calligraphy-wave"
+  | "crystalline-facet";
+
+/**
+ * V14 Sculpted Organic Corner Flourish — replaces boxy L-brackets & square frame corners
+ * with bespoke volute scrolls, astrolabe arcs, tapered ink waves, or crystalline facet needles.
+ */
+export function drawSculptedCornerFlourish(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  flipX: 1 | -1,
+  flipY: 1 | -1,
+  variant: SculptedCornerVariant,
+  primaryColor: string,
+  accentColor: string,
+  t60: number,
+  alpha = 1
+): void {
+  if (size <= 4 || alpha <= 0.005) return;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.translate(x, y);
+  ctx.scale(flipX, flipY);
+
+  const breathe = 1 + Math.sin(t60 * 1.2) * 0.03;
+  const s = size * breathe;
+
+  if (variant === "gothic-scroll") {
+    // Sweeping Baroque/Gothic volute S-scroll along both axes + trefoil jewel
+    ctx.strokeStyle = hexToRgba(primaryColor, 0.72);
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(0, s);
+    ctx.bezierCurveTo(0, s * 0.35, s * 0.12, s * 0.12, s * 0.35, s * 0.08);
+    ctx.bezierCurveTo(s * 0.65, 0, s * 0.88, s * 0.05, s, 0);
+    ctx.stroke();
+
+    // Inner counter-scroll
+    ctx.strokeStyle = hexToRgba(accentColor, 0.56);
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(s * 0.14, s * 0.68);
+    ctx.quadraticCurveTo(s * 0.16, s * 0.18, s * 0.68, s * 0.14);
+    ctx.stroke();
+
+    // Spiral curl terminals
+    ctx.beginPath();
+    ctx.arc(s * 0.24, s * 0.24, s * 0.09, 0, Math.PI * 1.65);
+    ctx.stroke();
+    drawStarFinial4(ctx, s * 0.08, s * 0.08, Math.max(3.5, s * 0.12), accentColor);
+  } else if (variant === "celestial-arc") {
+    // Astrolabe quarter-ring with radial vernier ticks & orbiting node
+    ctx.strokeStyle = hexToRgba(primaryColor, 0.64);
+    ctx.lineWidth = 1.15;
+    ctx.beginPath();
+    ctx.arc(s * 0.85, s * 0.85, s * 0.85, Math.PI, Math.PI * 1.5);
+    ctx.stroke();
+
+    ctx.strokeStyle = hexToRgba(accentColor, 0.48);
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.arc(s * 0.85, s * 0.85, s * 0.68, Math.PI + 0.1, Math.PI * 1.5 - 0.1);
+    ctx.stroke();
+
+    for (let i = 0; i <= 4; i += 1) {
+      const a = Math.PI + (i / 4) * (Math.PI * 0.5);
+      const r0 = s * 0.78;
+      const r1 = s * (i % 2 === 0 ? 0.93 : 0.89);
+      ctx.beginPath();
+      ctx.moveTo(s * 0.85 + Math.cos(a) * r0, s * 0.85 + Math.sin(a) * r0);
+      ctx.lineTo(s * 0.85 + Math.cos(a) * r1, s * 0.85 + Math.sin(a) * r1);
+      ctx.stroke();
+    }
+    const dotA = Math.PI + (Math.sin(t60 * 0.9) * 0.5 + 0.5) * Math.PI * 0.5;
+    ctx.fillStyle = accentColor;
+    ctx.beginPath();
+    ctx.arc(
+      s * 0.85 + Math.cos(dotA) * s * 0.68,
+      s * 0.85 + Math.sin(dotA) * s * 0.68,
+      2.4,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+  } else if (variant === "calligraphy-wave") {
+    // Organic brush-tapered ink-cloud corner sweep
+    ctx.fillStyle = hexToRgba(primaryColor, 0.62);
+    ctx.beginPath();
+    ctx.moveTo(0, s);
+    ctx.quadraticCurveTo(s * 0.04, s * 0.18, s * 0.22, s * 0.08);
+    ctx.quadraticCurveTo(s * 0.56, 0, s, 0);
+    ctx.quadraticCurveTo(s * 0.52, s * 0.08, s * 0.25, s * 0.17);
+    ctx.quadraticCurveTo(s * 0.12, s * 0.34, 0, s);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = hexToRgba(accentColor, 0.68);
+    ctx.lineWidth = 0.95;
+    ctx.beginPath();
+    ctx.moveTo(s * 0.18, s * 0.54);
+    ctx.bezierCurveTo(s * 0.22, s * 0.26, s * 0.36, s * 0.2, s * 0.58, s * 0.16);
+    ctx.stroke();
+
+    ctx.fillStyle = accentColor;
+    ctx.beginPath();
+    ctx.arc(s * 0.14, s * 0.14, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // "crystalline-facet": Razor-beveled diamond needles & prismatic refraction edge
+    ctx.strokeStyle = hexToRgba(primaryColor, 0.72);
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(0, s);
+    ctx.lineTo(s * 0.06, s * 0.24);
+    ctx.lineTo(s * 0.24, s * 0.06);
+    ctx.lineTo(s, 0);
+    ctx.stroke();
+
+    // Inner faceted shard diamond
+    ctx.fillStyle = hexToRgba(accentColor, 0.26);
+    ctx.strokeStyle = hexToRgba(accentColor, 0.78);
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(s * 0.15, s * 0.06);
+    ctx.lineTo(s * 0.28, s * 0.15);
+    ctx.lineTo(s * 0.15, s * 0.28);
+    ctx.lineTo(s * 0.06, s * 0.15);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * V14 Shattered Prism & Crystal Shards — floating faceted polygonal shards with
+ * dual-tone refraction highlights and subtle beat-reactive specular glint.
+ */
+export function drawShatteredPrismShards(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radiusX: number,
+  radiusY: number,
+  primaryColor: string,
+  accentColor: string,
+  t60: number,
+  beatEnergy: number,
+  count = 9,
+  seed = 17,
+  alpha = 1
+): void {
+  if (radiusX <= 12 || radiusY <= 12 || alpha <= 0.005) return;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+
+  const safeCount = Math.max(3, Math.min(18, Math.round(count)));
+  for (let i = 0; i < safeCount; i += 1) {
+    const u = hash2D(seed * 31 + i * 7, 13);
+    const v = hash2D(seed * 19 + i * 11, 29);
+    const angle = (i / safeCount) * Math.PI * 2 + u * 0.55 + t60 * (0.04 + (i % 3) * 0.015);
+    const dist = 0.72 + v * 0.34;
+    const sx = cx + Math.cos(angle) * radiusX * dist;
+    const sy = cy + Math.sin(angle) * radiusY * dist + Math.sin(t60 * 1.1 + i * 1.7) * 5;
+    const shardLen = (10 + u * 16) * (1 + beatEnergy * 0.16);
+    const shardW = shardLen * (0.28 + v * 0.16);
+    const rot = angle + Math.PI * 0.25 + Math.sin(t60 * 0.7 + i) * 0.14;
+
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(rot);
+
+    // Split two-facet diamond prism
+    ctx.beginPath();
+    ctx.moveTo(0, -shardLen);
+    ctx.lineTo(shardW, 0);
+    ctx.lineTo(0, shardLen * 0.68);
+    ctx.lineTo(-shardW, 0);
+    ctx.closePath();
+    ctx.fillStyle = hexToRgba(i % 2 === 0 ? primaryColor : accentColor, 0.14 + beatEnergy * 0.08);
+    ctx.fill();
+    ctx.strokeStyle = hexToRgba(i % 2 === 0 ? accentColor : primaryColor, 0.56);
+    ctx.lineWidth = 0.85;
+    ctx.stroke();
+
+    // Central specular ridge facet
+    ctx.beginPath();
+    ctx.moveTo(0, -shardLen);
+    ctx.lineTo(0, shardLen * 0.68);
+    ctx.strokeStyle = hexToRgba(accentColor, 0.38 + beatEnergy * 0.22);
+    ctx.lineWidth = 0.65;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * V14 Tapered Calligraphic & Filigree Horizontal Divider — replaces flat straight fillRect rules
+ * with gracefully tapered brush/foil strokes, curved twin tendrils, and a central jewel finial.
+ */
+export function drawCalligraphicBrushDivider(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  width: number,
+  primaryColor: string,
+  accentColor: string,
+  t60: number,
+  alpha = 1
+): void {
+  if (width <= 16 || alpha <= 0.005) return;
+  const hw = width * 0.5;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+
+  // Tapered needle body (thick at center, razor-thin at ends)
+  const midThick = Math.min(2.6, Math.max(1.2, width * 0.0045));
+  ctx.fillStyle = hexToRgba(primaryColor, 0.72);
+  ctx.beginPath();
+  ctx.moveTo(cx - hw, cy);
+  ctx.quadraticCurveTo(cx - hw * 0.35, cy - midThick, cx, cy - midThick * 0.45);
+  ctx.quadraticCurveTo(cx + hw * 0.35, cy - midThick, cx + hw, cy);
+  ctx.quadraticCurveTo(cx + hw * 0.35, cy + midThick, cx, cy + midThick * 0.45);
+  ctx.quadraticCurveTo(cx - hw * 0.35, cy + midThick, cx - hw, cy);
+  ctx.closePath();
+  ctx.fill();
+
+  // Delicate curved filigree wings flanking center
+  const wingSpan = Math.min(48, hw * 0.34);
+  ctx.strokeStyle = hexToRgba(accentColor, 0.58);
+  ctx.lineWidth = 0.9;
+  for (const side of [-1, 1] as const) {
+    ctx.beginPath();
+    ctx.moveTo(cx + side * 9, cy);
+    ctx.bezierCurveTo(
+      cx + side * (wingSpan * 0.45),
+      cy - 7,
+      cx + side * (wingSpan * 0.78),
+      cy + 6,
+      cx + side * wingSpan,
+      cy - 1.5
+    );
+    ctx.stroke();
+  }
+
+  // Central breathing 4-point diamond jewel
+  const r = 4.8 + Math.sin(t60 * 2.2) * 0.7;
+  drawStarFinial4(ctx, cx, cy, r, accentColor);
+
+  ctx.restore();
+}
+
+/**
+ * V14 Cinematic Depth-of-Field Bokeh Motes & Floating Embers — adds subtle 35mm movie
+ * atmospheric depth and organic living particles without expensive shadowBlur.
+ */
+export function drawCinematicBokehMotes(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  primaryColor: string,
+  accentColor: string,
+  t60: number,
+  beatEnergy: number,
+  count = 16,
+  seed = 41,
+  alpha = 0.65
+): void {
+  if (width <= 16 || height <= 16 || alpha <= 0.005) return;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+
+  const safeCount = Math.max(4, Math.min(28, Math.round(count)));
+  for (let i = 0; i < safeCount; i += 1) {
+    const ux = hash2D(seed + i * 17, 5);
+    const uy = hash2D(seed + i * 23, 19);
+    const ur = hash2D(seed + i * 31, 47);
+
+    const speedY = 6 + ur * 14;
+    const driftX = Math.sin(t60 * (0.35 + ur * 0.4) + i * 2.1) * (16 + ur * 26);
+    const px = (((ux * width + driftX) % width) + width) % width;
+    const py = (((uy * height - t60 * speedY) % height) + height) % height;
+
+    const twinkle = 0.45 + 0.55 * Math.sin(t60 * (1.2 + ur * 1.8) + i * 3.1);
+    const radius = (2.2 + ur * 8.5) * (1 + beatEnergy * 0.14);
+    const color = i % 3 === 0 ? accentColor : primaryColor;
+
+    // Soft outer bokeh halo ring
+    ctx.fillStyle = hexToRgba(color, (0.07 + beatEnergy * 0.04) * twinkle);
+    ctx.beginPath();
+    ctx.arc(px, py, radius * 2.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp luminous core mote
+    ctx.fillStyle = hexToRgba(color, (0.34 + beatEnergy * 0.16) * twinkle);
+    ctx.beginPath();
+    ctx.arc(px, py, Math.max(1.1, radius * 0.42), 0, Math.PI * 2);
+    ctx.fill();
+
+    // Occasional 4-point cinema glint on brightest motes
+    if (i % 5 === 0 && twinkle > 0.72) {
+      drawStarFinial4(ctx, px, py, radius * 0.95, accentColor);
+    }
+  }
+
+  ctx.restore();
+}
