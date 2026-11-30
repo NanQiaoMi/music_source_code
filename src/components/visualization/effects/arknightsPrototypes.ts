@@ -20,6 +20,7 @@
  */
 
 import { renderFlagshipLod, renderFlagshipPrototype } from "./arknightsFlagshipPrototypes";
+import { renderPerSceneChoreography } from "./arknightsSceneChoreography";
 import {
   drawAnimatedCalloutLeader,
   drawAnimatedCornerLockBrackets,
@@ -229,6 +230,12 @@ export function renderArknightsNode(rc: ArkPrototypeRenderContext): void {
     renderStylePreLockCue(ctx, node, style, palette, pad, snap);
     ctx.restore();
     return;
+  }
+
+  // V18 Per-Scene 8-Archetype Bespoke Stage Choreography (guarantees every consecutive shot has unique elements!)
+  if (lifecycle.phase === "active") {
+    const enterP = reducedMotion ? 1 : smoothstep(0, 0.55, Math.max(0, lifecycle.elapsed));
+    renderPerSceneChoreography(ctx, node, style, palette, rc.audio, t60, enterP, reducedMotion);
   }
 
   // Active & Post-departure full prototype rendering (21 official MV prototypes)

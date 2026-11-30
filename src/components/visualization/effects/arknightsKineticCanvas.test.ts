@@ -6,6 +6,11 @@ import { ARK_FLAGSHIP_PROTOTYPES, renderFlagshipPrototype } from "./arknightsFla
 import { renderCameraAnchoredFarPlane, renderStyleMidPlane } from "./arknightsStyleArtwork";
 import { renderScenicCinemaBackdrop } from "./arknightsScenicBackdrop";
 import {
+  renderPerSceneChoreography,
+  resolveSceneChoreographyArchetype,
+  SCENE_CHOREOGRAPHY_ARCHETYPES,
+} from "./arknightsSceneChoreography";
+import {
   computeKineticLineSegmentBounds,
   drawApertureMediaPlate,
   drawTypeAsMaskCutout,
@@ -4659,6 +4664,86 @@ describe("V16 Full-Bleed 12-Style Illustrated Scenic Backdrops & Ambient Cover F
         expect(rec.compositeOps).not.toContain("screen");
         expect(rec.compositeOps).not.toContain("lighter");
       }
+    }
+  });
+});
+
+describe("V18 Per-Scene 8-Archetype Bespoke Choreography & Dynamic Backdrop Metamorphosis", () => {
+  it("guarantees adjacent lyric scenes never repeat the same choreography archetype and exercises all 8 archetypes cleanly", () => {
+    const telemetry = new ArkAudioTelemetry();
+    const audioFrame = telemetry.update(new Uint8Array(64).fill(112), 0.016, 15.2);
+
+    for (let styleId = 0; styleId < 12; styleId += 1) {
+      const style = resolveArkArtStyle(styleId);
+      const seen = new Set<string>();
+      let prevArchetype = "";
+
+      for (let idx = 0; idx < 16; idx += 1) {
+        const fakeNode = {
+          id: `v18-${idx}`,
+          index: idx,
+          seed: idx * 31 + styleId * 7,
+          actIndex: 0,
+          styleId,
+          section: idx % 5 === 4 ? ("chorus" as const) : ("verse" as const),
+          prototype: "PRTS_DOSSIER" as const,
+          text: "Test lyric",
+          translation: "",
+          codeTag: "ARK-01",
+          subLabel: "SCENE",
+          x: 0,
+          y: 0,
+          w: 920,
+          h: 420,
+          rot: 0,
+          tStart: idx * 3,
+          tEnd: (idx + 1) * 3,
+          tRevealEnd: idx * 3 + 1.8,
+          heroKeyword: "Test",
+          targetZoom: 1,
+          transitionDuration: 0.45,
+          isShortLine: false,
+          transitionIn: "T1" as const,
+        };
+
+        const archetype = resolveSceneChoreographyArchetype(fakeNode, styleId);
+        expect(archetype).not.toBe(prevArchetype);
+        prevArchetype = archetype;
+        seen.add(archetype);
+
+        const rec = createRecordedMockCtx(1280, 720);
+        let maxShadowBlur = 0;
+        const trackedCtx = new Proxy(rec.ctx, {
+          set(target, prop, value, receiver) {
+            if (prop === "shadowBlur" && typeof value === "number" && value > maxShadowBlur) {
+              maxShadowBlur = value;
+            }
+            return Reflect.set(target, prop, value, receiver);
+          },
+        });
+
+        expect(() =>
+          renderPerSceneChoreography(
+            trackedCtx,
+            fakeNode,
+            style,
+            style,
+            audioFrame,
+            15.2 + idx * 0.4,
+            0.85,
+            false
+          )
+        ).not.toThrow();
+
+        expect(maxShadowBlur).toBe(0);
+        expect(rec.setTransformCalls).toHaveLength(0);
+        if (style.isLight) {
+          expect(rec.compositeOps).not.toContain("screen");
+          expect(rec.compositeOps).not.toContain("lighter");
+        }
+      }
+
+      expect(seen.size).toBe(SCENE_CHOREOGRAPHY_ARCHETYPES.length);
     }
   });
 });

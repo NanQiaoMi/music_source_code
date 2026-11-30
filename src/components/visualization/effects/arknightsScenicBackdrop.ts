@@ -100,7 +100,9 @@ export function renderScenicCinemaBackdrop(
   audio: ArkAudioFrame,
   t60: number,
   coverPlate: HTMLCanvasElement | null,
-  coverArtEnabled: boolean
+  coverArtEnabled: boolean,
+  sceneVariant = 0,
+  section = "verse"
 ): void {
   if (width <= 16 || height <= 16) return;
 
@@ -113,6 +115,8 @@ export function renderScenicCinemaBackdrop(
   const beat = clamp(audio.beatPulse, 0, 1);
   const sub = clamp(audio.subBass, 0, 1);
   const frameKind: string = style.frameKind;
+  const isChorus = section === "chorus";
+  const shotSlot = ((Math.floor(sceneVariant) % 4) + 4) % 4;
 
   ctx.save();
   ctx.globalCompositeOperation = "source-over";
@@ -837,6 +841,77 @@ export function renderScenicCinemaBackdrop(
       ctx.fill();
       break;
     }
+  }
+
+  // V18 Per-Shot Dynamic Sky & Volumetric Accent Metamorphosis (ensures EVERY scene cut shifts backdrop atmosphere!)
+  const chorusMul = isChorus ? 1.38 : 1.0;
+  if (shotSlot === 0) {
+    // Shot 0: Sweeping diagonal celestial god-ray curtain from upper-left
+    ctx.fillStyle = hexToRgba(style.accent, (style.isLight ? 0.042 : 0.055) * chorusMul);
+    ctx.beginPath();
+    ctx.moveTo(width * 0.05 + px * 0.3, -20);
+    ctx.lineTo(width * 0.28 + px * 0.3, -20);
+    ctx.lineTo(width * 0.68, height + 20);
+    ctx.lineTo(width * 0.38, height + 20);
+    ctx.closePath();
+    ctx.fill();
+  } else if (shotSlot === 1) {
+    // Shot 1: Luminous eclipse corona ring floating in upper-right sky
+    const ex = width * 0.8 + px * 0.25;
+    const ey = height * 0.24 + py * 0.25;
+    const er = Math.min(width, height) * 0.12 * (1 + beat * 0.06);
+    ctx.strokeStyle = hexToRgba(style.accent, (style.isLight ? 0.24 : 0.32) * chorusMul);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(ex, ey, er, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = hexToRgba(style.accent2, (style.isLight ? 0.16 : 0.24) * chorusMul);
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.arc(ex, ey, er * 1.32, -0.5 + t60 * 0.08, Math.PI * 0.9 + t60 * 0.08);
+    ctx.stroke();
+  } else if (shotSlot === 2) {
+    // Shot 2: Opposing twin horizon light fans (cinematic concert/opera lighting angle)
+    for (const side of [-1, 1] as const) {
+      ctx.fillStyle = hexToRgba(
+        side < 0 ? style.accent2 : style.accent,
+        (style.isLight ? 0.032 : 0.048) * chorusMul
+      );
+      ctx.beginPath();
+      ctx.moveTo(side < 0 ? 0 : width, height * 0.88);
+      ctx.lineTo(width * 0.5 + side * width * 0.08, -20);
+      ctx.lineTo(width * 0.5 + side * width * 0.26, -20);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else {
+    // Shot 3: Sweeping arched meridian light dome across upper firmament
+    ctx.strokeStyle = hexToRgba(style.accent2, (style.isLight ? 0.18 : 0.26) * chorusMul);
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.ellipse(
+      width * 0.5 + px * 0.25,
+      height * 0.82,
+      width * 0.62,
+      height * 0.66,
+      0,
+      Math.PI * 1.12,
+      Math.PI * 1.88
+    );
+    ctx.stroke();
+    ctx.strokeStyle = hexToRgba(style.accent, (style.isLight ? 0.14 : 0.2) * chorusMul);
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.ellipse(
+      width * 0.5 + px * 0.25,
+      height * 0.84,
+      width * 0.54,
+      height * 0.58,
+      0,
+      Math.PI * 1.15,
+      Math.PI * 1.85
+    );
+    ctx.stroke();
   }
 
   ctx.restore();

@@ -1387,7 +1387,8 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
     ctx.restore();
   }
   renderCinematicAtmosphere(ctx, width, height, style, cam, audioFrame, t60, atmosphereCacheOwner);
-  // V16: Full-bleed 12-style illustrated cinema scenic backdrop + ambient cover-art fusion (zero boxes!)
+  // V16/V18: Full-bleed 12-style illustrated cinema scenic backdrop + per-shot lighting & ambient cover-art fusion
+  const backdropActiveNode = cam.activeNodeIndex >= 0 ? plan.nodes[cam.activeNodeIndex] : undefined;
   renderScenicCinemaBackdrop(
     ctx,
     width,
@@ -1397,7 +1398,9 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
     audioFrame,
     t60,
     coverPlate,
-    settings.coverArtPlate > 0.05
+    settings.coverArtPlate > 0.05,
+    backdropActiveNode?.index ?? 0,
+    backdropActiveNode?.section ?? "verse"
   );
 
   // Plane 0: Camera-Anchored Far Architectural Space (z = +1100 * depthStrength)
