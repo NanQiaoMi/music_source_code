@@ -4790,3 +4790,117 @@ describe("V20 Lyrics Accuracy — One-to-One Bilingual Alignment, Credit Filter 
     expect(revealDur / lineDur).toBeLessThanOrEqual(0.6);
   });
 });
+
+describe("V21 Victoria Opera & 12-style PORTAL_THROUGH_LETTER graphics redesign", () => {
+  it("renders PORTAL_THROUGH_LETTER across all 12 styles without dark fillRect bars or light-safety leaks", () => {
+    const cache = createArkTextMeasureCache(getArkFontEpoch());
+    const audio = new ArkAudioTelemetry().update(new Uint8Array(128).fill(118), 1 / 60, 4.0, true);
+
+    for (let styleId = 0; styleId < 12; styleId += 1) {
+      const style = resolveArkArtStyle(styleId);
+      const rec = createRecordedMockCtx(1280, 720);
+      const fillRectCalls: number[][] = [];
+      const origFillRect = rec.ctx.fillRect.bind(rec.ctx);
+      rec.ctx.fillRect = ((x: number, y: number, w: number, h: number) => {
+        fillRectCalls.push([x, y, w, h]);
+        origFillRect(x, y, w, h);
+      }) as CanvasRenderingContext2D["fillRect"];
+
+      const portalNode: ArkCanvasNode = {
+        id: `v21-portal-${styleId}`,
+        index: styleId + 1,
+        seed: 900 + styleId,
+        actIndex: styleId % 4,
+        styleId,
+        section: "chorus",
+        prototype: "PORTAL_THROUGH_LETTER",
+        tStart: 18,
+        tEnd: 23,
+        tRevealEnd: 20.5,
+        text: "AH! AH! AH! AH!",
+        heroKeyword: "AH!",
+        translation: "啊！啊！啊！啊！",
+        codeTag: `${style.code} // OPERA`,
+        subLabel: style.actTitle,
+        x: 0,
+        y: 0,
+        w: 1120,
+        h: 600,
+        rot: 0,
+        targetZoom: 1,
+        transitionIn: "T4",
+        transitionDuration: 0.6,
+        isShortLine: false,
+      };
+
+      expect(() =>
+        renderArknightsNode({
+          ctx: rec.ctx,
+          node: portalNode,
+          lifecycle: resolveNodeLifecycle(portalNode, 19.2),
+          palette: style,
+          style,
+          audio,
+          t60: 19.2,
+          t12: quantizeStepTime(19.2, 12),
+          camZoom: 1,
+          worldToScreenScale: 1,
+          measureCache: cache,
+          reducedMotion: false,
+          polarityFlashAllowed: false,
+          coverPlate: null,
+          coverArtPlateEnabled: false,
+          musicTime: 19.2,
+        })
+      ).not.toThrow();
+
+      // Zero wide horizontal fillRect lyric bars (> 200px wide & > 40px tall)
+      const hasDarkLyricBar = fillRectCalls.some(([, , w, h]) => w > 200 && h > 40);
+      expect(hasDarkLyricBar).toBe(false);
+      expect(rec.compositeOps).not.toContain("screen");
+      expect(rec.compositeOps).not.toContain("lighter");
+    }
+  });
+
+  it("renders redesigned Victoria Londinium twilight scenic backdrop across all shot variants cleanly", () => {
+    const style = resolveArkArtStyle(9); // VIC-09 Victoria Brass Opera
+    const audio = new ArkAudioTelemetry().update(new Uint8Array(128).fill(110), 1 / 60, 3.0, true);
+    const cam = {
+      x: 200,
+      y: -120,
+      zoom: 1,
+      rotation: 0,
+      skewX: 0,
+      skewY: 0,
+      vx: 0,
+      vy: 0,
+      speedNorm: 0.1,
+      dirX: 1,
+      dirY: 0,
+      activeNodeIndex: 1,
+      activeTransition: "T4" as const,
+      transitionProgress: 1,
+    };
+
+    for (let slot = 0; slot < 4; slot += 1) {
+      const rec = createRecordedMockCtx(1280, 720);
+      expect(() =>
+        renderScenicCinemaBackdrop(
+          rec.ctx,
+          1280,
+          720,
+          style,
+          cam,
+          audio,
+          19.2 + slot,
+          null,
+          false,
+          slot,
+          "chorus"
+        )
+      ).not.toThrow();
+      expect(rec.compositeOps).not.toContain("screen");
+      expect(rec.compositeOps).not.toContain("lighter");
+    }
+  });
+});

@@ -23,7 +23,6 @@ import { renderFlagshipLod, renderFlagshipPrototype } from "./arknightsFlagshipP
 import { renderPerSceneChoreography } from "./arknightsSceneChoreography";
 import {
   drawAnimatedCalloutLeader,
-  drawAnimatedCornerLockBrackets,
   drawArchivalStampAndTape,
   drawBaroqueScrollArch,
   drawBotanicalEtchingVignette,
@@ -56,7 +55,6 @@ import {
   drawSculptedCornerFlourish,
   drawSonarSweepOverlay,
   drawStyleOrnamentDivider,
-  drawVelvetProsceniumDrape,
   drawVernierCaliberRail,
   drawWaxSealStamp,
   fillHalftoneBlock,
@@ -829,21 +827,41 @@ function drawStyleNativeMarginOrnament(
         );
       }
       break;
-    case 9:
-      drawPrecisionGearTrain(ctx, cx, cy, radius * 0.72, palette.muted, palette.accent, t60, 0.45);
-      drawGuillocheRosette(ctx, cx, cy, radius * 0.9, palette.accent2, palette.accent, t60, 0.36);
-      drawVelvetProsceniumDrape(
+    case 9: {
+      // V21 Refined Londinium celestial filigree finial (replaces messy 3-widget gear/rosette/curtain blob)
+      drawOrbitalAstrolabeArc(
         ctx,
-        cx - radius,
-        cy - radius,
-        radius * 2,
-        radius * 0.65,
-        palette.surface,
+        cx,
+        cy,
+        radius * 0.96,
+        radius * 0.56,
+        -0.38,
         palette.accent,
-        t60,
-        0.46
+        palette.accent2,
+        t60 * 0.45,
+        0.52
       );
+      ctx.save();
+      ctx.strokeStyle = hexToRgba(palette.accent, 0.62);
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - radius * 0.65);
+      ctx.lineTo(cx + radius * 0.16, cy - radius * 0.16);
+      ctx.lineTo(cx + radius * 0.65, cy);
+      ctx.lineTo(cx + radius * 0.16, cy + radius * 0.16);
+      ctx.lineTo(cx, cy + radius * 0.65);
+      ctx.lineTo(cx - radius * 0.16, cy + radius * 0.16);
+      ctx.lineTo(cx - radius * 0.65, cy);
+      ctx.lineTo(cx - radius * 0.16, cy - radius * 0.16);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.fillStyle = hexToRgba(palette.accent, 0.78);
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(1.6, radius * 0.09), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
       break;
+    }
     case 11:
       drawKineticSpeedBurst(
         ctx,
@@ -1537,42 +1555,68 @@ function renderPolaritySlam(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpe
 // 5. PORTAL_THROUGH_LETTER — Z-Dive Portal Glyph & Originium Rhombus
 // ---------------------------------------------------------------------------
 
+function drawPortalAmbientAura(
+  ctx: CanvasRenderingContext2D,
+  rx: number,
+  ry: number,
+  palette: ArkPalette,
+  beat: number,
+  coreAlpha?: number
+): void {
+  if (typeof ctx.createRadialGradient !== "function") return;
+  const maxR = Math.max(rx, ry);
+  ctx.save();
+  ctx.scale(rx / Math.max(1, maxR), ry / Math.max(1, maxR));
+  const aura = ctx.createRadialGradient(0, 0, 0, 0, 0, maxR);
+  const centerA = coreAlpha ?? (palette.isLight ? 0.34 : 0.42);
+  aura.addColorStop(0, hexToRgba(palette.surface, centerA));
+  aura.addColorStop(0.52, hexToRgba(palette.accent, (palette.isLight ? 0.06 : 0.09) + beat * 0.04));
+  aura.addColorStop(1, hexToRgba(palette.bg, 0));
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(0, 0, maxR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function renderPortalFrameGeometry(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
   const { ctx, node, palette, audio, t60 } = rc;
   const hw = node.w * 0.5;
   const hh = node.h * 0.5;
-  const portalR = Math.min(hw, hh) * (0.82 + audio.subBass * 0.06);
+  const portalR = Math.min(hw, hh) * (0.84 + audio.subBass * 0.05);
+  const beat = clamp(audio.beatPulse, 0, 1);
 
   switch (style.frameKind) {
     case "apollo-orbital": {
-      // Apollo twin-orbit ring portal
+      // Apollo twin-orbit ring portal + atmospheric halo
+      drawPortalAmbientAura(ctx, portalR * 1.25, portalR * 0.9, palette, beat, 0.3);
       ctx.save();
-      ctx.strokeStyle = hexToRgba(palette.accent, 0.78);
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, portalR * 1.18, portalR * 0.64, t60 * 0.16 + 0.28, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.strokeStyle = hexToRgba(palette.accent2, 0.72);
+      ctx.strokeStyle = hexToRgba(palette.accent, 0.72);
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.ellipse(0, 0, portalR * 0.92, portalR * 0.92, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, portalR * 1.2, portalR * 0.64, t60 * 0.14 + 0.28, 0, Math.PI * 2);
       ctx.stroke();
 
-      const probeAng = t60 * 0.72 + node.seed;
-      const px = Math.cos(probeAng) * portalR * 1.18;
+      ctx.strokeStyle = hexToRgba(palette.accent2, 0.62);
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, portalR * 0.94, portalR * 0.94, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const probeAng = t60 * 0.68 + node.seed;
+      const px = Math.cos(probeAng) * portalR * 1.2;
       const py = Math.sin(probeAng) * portalR * 0.64;
       ctx.fillStyle = palette.accent2;
       ctx.beginPath();
-      ctx.arc(px, py, 5, 0, Math.PI * 2);
+      ctx.arc(px, py, 4.2, 0, Math.PI * 2);
       ctx.fill();
-      drawRegistrationCross(ctx, -hw + 36, -hh + 36, 12, 4, palette.accent, 1.2);
-      drawRegistrationCross(ctx, hw - 36, hh - 36, 12, 4, palette.accent, 1.2);
+      drawRegistrationCross(ctx, -hw + 38, -hh + 38, 11, 3.5, palette.accent, 1.1);
+      drawRegistrationCross(ctx, hw - 38, hh - 38, 11, 3.5, palette.accent, 1.1);
       ctx.restore();
       break;
     }
     case "babel-folio": {
-      // V13 Organic handmade cotton deckle folio (zero rigid rectangular shadow/strokeRect boxes)
+      // V21 Organic handmade cotton deckle folio + flowing silk ribbon (zero rigid box/bookmark rect)
       ctx.save();
       drawOrganicDeckleSilhouette(
         ctx,
@@ -1580,8 +1624,8 @@ function renderPortalFrameGeometry(rc: ArkPrototypeRenderContext, style: ArkArtS
         -hh + 20,
         node.w - 52,
         node.h - 48,
-        hexToRgba(palette.bg, 0.96),
-        hexToRgba(palette.ink, 0.36),
+        hexToRgba(palette.bg, 0.94),
+        hexToRgba(palette.ink, 0.3),
         node.seed + 23,
         0.96
       );
@@ -1597,337 +1641,467 @@ function renderPortalFrameGeometry(rc: ArkPrototypeRenderContext, style: ArkArtS
         t60,
         0.44
       );
-
-      // Precision archival corner ticks
-      const fx0 = -hw + 24;
-      const fy0 = -hh + 20;
-      const fx1 = hw - 28;
-      const fy1 = hh - 28;
-      const tLen = 10;
-      ctx.strokeStyle = palette.accent;
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(fx0 - 5, fy0 + tLen);
-      ctx.lineTo(fx0 - 5, fy0 - 5);
-      ctx.lineTo(fx0 + tLen, fy0 - 5);
-      ctx.moveTo(fx1 - tLen, fy0 - 5);
-      ctx.lineTo(fx1 + 5, fy0 - 5);
-      ctx.lineTo(fx1 + 5, fy0 + tLen);
-      ctx.moveTo(fx0 - 5, fy1 - tLen);
-      ctx.lineTo(fx0 - 5, fy1 + 5);
-      ctx.lineTo(fx0 + tLen, fy1 + 5);
-      ctx.moveTo(fx1 - tLen, fy1 + 5);
-      ctx.lineTo(fx1 + 5, fy1 + 5);
-      ctx.lineTo(fx1 + 5, fy1 - tLen);
-      ctx.stroke();
-
-      // Subtle archival bookmark ribbon & wax-seal crest top-left
-      ctx.fillStyle = hexToRgba(palette.accent, 0.85);
-      ctx.fillRect(fx0 + 26, fy0, 12, 34);
-      ctx.beginPath();
-      ctx.arc(fx0 + 32, fy0 + 44, 11, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = hexToRgba(palette.bg, 0.75);
-      ctx.lineWidth = 0.9;
-      ctx.beginPath();
-      ctx.arc(fx0 + 32, fy0 + 44, 7.5, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Quiet 0.08 folio watermark glyph
-      ctx.fillStyle = hexToRgba(palette.ink, 0.08);
-      ctx.font = buildArkFont(style.fontPrimaryLatin, 120, 700);
+      drawWaxSealStamp(
+        ctx,
+        -hw + 56,
+        -hh + 54,
+        15,
+        style.sealGlyph,
+        palette.accent,
+        palette.bg,
+        -0.08
+      );
+      ctx.fillStyle = hexToRgba(palette.ink, 0.075);
+      ctx.font = buildArkFont(style.fontPrimaryLatin, 116, 700);
       ctx.textAlign = "right";
       ctx.textBaseline = "bottom";
-      ctx.fillText(String(node.index + 1).padStart(2, "0"), fx1 - 18, fy1 - 12);
+      ctx.fillText(String(node.index + 1).padStart(2, "0"), hw - 44, hh - 38);
       ctx.restore();
       break;
     }
     case "kjerag-glacier": {
-      // Stepped alpine woodcut crest portal
+      // V21 Alpine glacial aura + razor-fine dendritic snow filigree + sweeping glacier ridge arc (zero pentagon house!)
+      drawPortalAmbientAura(ctx, portalR * 1.32, portalR * 0.92, palette, beat, 0.28);
       ctx.save();
-      ctx.fillStyle = hexToRgba(palette.surface, 0.45);
-      ctx.strokeStyle = palette.accent;
-      ctx.lineWidth = 2.0;
+      // Sweeping open glacier horizon crown arcs
+      ctx.strokeStyle = hexToRgba(palette.accent, 0.54);
+      ctx.lineWidth = 1.25;
       ctx.beginPath();
-      ctx.moveTo(-hw + 44, hh - 28);
-      ctx.lineTo(-hw + 44, -hh + 130);
-      ctx.lineTo(0, -hh + 22);
-      ctx.lineTo(hw - 44, -hh + 130);
-      ctx.lineTo(hw - 44, hh - 28);
-      ctx.closePath();
-      ctx.fill();
+      ctx.arc(0, hh * 0.36, portalR * 1.18, Math.PI * 1.18, Math.PI * 1.82);
+      ctx.stroke();
+      ctx.strokeStyle = hexToRgba(palette.accent2, 0.34);
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.arc(0, hh * 0.36, portalR * 1.06, Math.PI * 1.22, Math.PI * 1.78);
       ctx.stroke();
 
-      ctx.strokeStyle = hexToRgba(palette.accent2, 0.6);
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(-hw + 62, hh - 42);
-      ctx.lineTo(-hw + 62, -hh + 138);
-      ctx.lineTo(0, -hh + 42);
-      ctx.lineTo(hw - 62, -hh + 138);
-      ctx.lineTo(hw - 62, hh - 42);
-      ctx.stroke();
+      // Delicate crystalline snow filigree flanking the upper stage
+      drawDendriticSnowCrystal(
+        ctx,
+        -hw * 0.62,
+        -hh * 0.42,
+        Math.min(54, portalR * 0.26),
+        palette.accent,
+        t60 * 0.14,
+        0.58
+      );
+      drawDendriticSnowCrystal(
+        ctx,
+        hw * 0.62,
+        hh * 0.34,
+        Math.min(46, portalR * 0.22),
+        palette.accent2,
+        -t60 * 0.12 + 0.5,
+        0.46
+      );
+      drawFlowingSilkRibbon(
+        ctx,
+        -hw * 0.72,
+        hh * 0.54,
+        hw * 0.72,
+        hh * 0.48,
+        10,
+        palette.accent,
+        palette.accent2,
+        t60 * 0.4,
+        0.38
+      );
       ctx.restore();
       break;
     }
     case "victoria-brass": {
-      // Gilded octagonal brass opera medallion
+      // V21 Londinium Royal Opera Proscenium Sanctum:
+      // Zero crude octagon! Sweeping gilded Art-Nouveau Baroque scroll arch + fine horological
+      // astrolabe meridian + 12 Roman diamond indices + twin flowing silk stage drapes.
+      drawPortalAmbientAura(ctx, portalR * 1.48, portalR * 1.05, palette, beat, 0.44);
+
+      // Sweeping open Baroque filigree proscenium arch crowning the stage
+      drawBaroqueScrollArch(
+        ctx,
+        0,
+        -hh * 0.04,
+        Math.min(node.w * 0.86, portalR * 2.55),
+        Math.min(node.h * 0.9, portalR * 1.86),
+        palette.accent,
+        palette.accent2,
+        t60 * 0.55,
+        0.74
+      );
+
+      // Tilted precision celestial brass meridian orbit (replaces clunky stop-sign octagon)
+      drawOrbitalAstrolabeArc(
+        ctx,
+        0,
+        0,
+        portalR * 1.18,
+        portalR * 0.62,
+        -0.18 + Math.sin(t60 * 0.16) * 0.03,
+        palette.accent,
+        palette.accent2,
+        t60 * 0.32,
+        0.48
+      );
+
+      // Hairline gilded horological halo ring + 12 dainty diamond hour indices
       ctx.save();
-      const oct = (rad: number) => {
-        ctx.beginPath();
-        for (let i = 0; i < 8; i += 1) {
-          const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-          const px = Math.cos(a) * rad * 1.18;
-          const py = Math.sin(a) * rad * 0.92;
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-      };
-      oct(portalR);
-      ctx.fillStyle = hexToRgba(palette.surface, 0.56);
-      ctx.fill();
-      ctx.strokeStyle = palette.accent;
-      ctx.lineWidth = 2.4;
+      const ringR = portalR * 0.94;
+      ctx.strokeStyle = hexToRgba(palette.accent, 0.28);
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, -Math.PI * 0.88, -Math.PI * 0.12);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, Math.PI * 0.12, Math.PI * 0.88);
       ctx.stroke();
 
-      oct(portalR * 0.86);
-      ctx.strokeStyle = hexToRgba(palette.accent2, 0.72);
-      ctx.lineWidth = 1.2;
+      ctx.fillStyle = hexToRgba(palette.accent, 0.62);
+      const slowRot = t60 * 0.03;
+      for (let i = 0; i < 12; i += 1) {
+        const a = (i / 12) * Math.PI * 2 + slowRot;
+        const ix = Math.cos(a) * ringR;
+        const iy = Math.sin(a) * ringR;
+        const d = i % 3 === 0 ? 3.2 : 1.7;
+        ctx.beginPath();
+        ctx.moveTo(ix, iy - d);
+        ctx.lineTo(ix + d * 0.72, iy);
+        ctx.lineTo(ix, iy + d);
+        ctx.lineTo(ix - d * 0.72, iy);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Delicate apex opera crown finial jewel
+      const apexY = -Math.min(node.h * 0.45, portalR * 0.93) - 6;
+      ctx.strokeStyle = hexToRgba(palette.accent, 0.76);
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.moveTo(0, apexY - 12);
+      ctx.lineTo(4.5, apexY);
+      ctx.lineTo(0, apexY + 10);
+      ctx.lineTo(-4.5, apexY);
+      ctx.closePath();
       ctx.stroke();
+      ctx.fillStyle = hexToRgba(palette.accent, 0.84);
+      ctx.beginPath();
+      ctx.arc(0, apexY, 2.2 + beat * 0.9, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
+
+      // Graceful lower gilded opera silk ribbon flourish
+      drawFlowingSilkRibbon(
+        ctx,
+        -hw * 0.72,
+        hh * 0.74,
+        hw * 0.72,
+        hh * 0.74,
+        9,
+        palette.accent,
+        palette.accent2,
+        t60 * 0.45,
+        0.44
+      );
       break;
     }
     case "sami-aurora": {
-      // Nordic rune lozenge frame with auroral arcs
-      ctx.save();
-      ctx.fillStyle = hexToRgba(palette.surface, 0.42);
-      ctx.strokeStyle = palette.accent;
-      ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.moveTo(0, -hh + 20);
-      ctx.lineTo(hw - 56, 0);
-      ctx.lineTo(0, hh - 20);
-      ctx.lineTo(-hw + 56, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.strokeStyle = hexToRgba(palette.accent2, 0.65);
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(0, 0, portalR * 0.78, -0.8, 0.8);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(0, 0, portalR * 0.78, Math.PI - 0.8, Math.PI + 0.8);
-      ctx.stroke();
-      ctx.restore();
+      // V21 Flowing boreal silk ribbons + celestial lunar phase crown + open astrolabe halo (zero diamond box!)
+      drawPortalAmbientAura(ctx, portalR * 1.4, portalR * 0.98, palette, beat, 0.36);
+      drawFlowingSilkRibbon(
+        ctx,
+        -hw * 0.84,
+        -hh * 0.48,
+        hw * 0.84,
+        -hh * 0.34,
+        18,
+        palette.accent,
+        palette.accent2,
+        t60 * 0.48,
+        0.54
+      );
+      drawFlowingSilkRibbon(
+        ctx,
+        -hw * 0.84,
+        hh * 0.44,
+        hw * 0.84,
+        hh * 0.56,
+        14,
+        palette.accent2,
+        palette.accent,
+        t60 * 0.42 + 1.6,
+        0.42
+      );
+      drawOrbitalAstrolabeArc(
+        ctx,
+        0,
+        0,
+        portalR * 1.08,
+        portalR * 0.56,
+        0.16,
+        palette.accent,
+        palette.accent2,
+        t60 * 0.35,
+        0.44
+      );
+      drawCelestialPhaseStrip(
+        ctx,
+        0,
+        -hh * 0.68,
+        Math.min(240, node.w * 0.38),
+        palette.ink,
+        palette.accent,
+        t60,
+        0.62
+      );
       break;
     }
     case "kazimierz-arena": {
-      // Skewed neon jumbotron portal with amber/magenta speed rails
+      // V21 Chivalric stadium kinetic burst + open diagonal lance trails + apex knight crest (zero skewed box!)
+      drawPortalAmbientAura(ctx, portalR * 1.4, portalR * 0.95, palette, beat, 0.36);
+      drawKineticSpeedBurst(
+        ctx,
+        0,
+        0,
+        portalR * 0.66,
+        portalR * 1.24,
+        palette.accent,
+        palette.accent2,
+        t60 * 0.65,
+        clamp(beat * 0.7 + audio.snarePulse * 0.3, 0, 1),
+        0.28
+      );
+      drawHeraldicKnightCrest(
+        ctx,
+        0,
+        -hh * 0.62,
+        Math.min(44, portalR * 0.22),
+        palette.accent,
+        palette.accent2,
+        palette.ink,
+        t60,
+        0.56
+      );
       ctx.save();
-      const skew = node.w * 0.08;
-      ctx.fillStyle = hexToRgba(palette.surface, 0.54);
+      ctx.strokeStyle = hexToRgba(palette.accent, 0.66);
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(-hw + 40 + skew, -hh + 26);
-      ctx.lineTo(hw - 40 + skew, -hh + 26);
-      ctx.lineTo(hw - 40 - skew, hh - 26);
-      ctx.lineTo(-hw + 40 - skew, hh - 26);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = palette.accent;
-      ctx.lineWidth = 2.4;
+      ctx.moveTo(-hw * 0.78, hh * 0.58);
+      ctx.lineTo(-hw * 0.32, hh * 0.58);
+      ctx.moveTo(hw * 0.32, -hh * 0.58);
+      ctx.lineTo(hw * 0.78, -hh * 0.58);
       ctx.stroke();
-
-      ctx.fillStyle = palette.accent2;
-      ctx.fillRect(-hw + 54 + skew, -hh + 26, node.w * 0.36, 6);
-      ctx.fillRect(hw - 54 - skew - node.w * 0.36, hh - 32, node.w * 0.36, 6);
       ctx.restore();
       break;
     }
     case "endfield-industrial": {
-      // Endfield hex blast gate
+      // V21 Sleek open orbital aperture ring + precision hairline telemetry arc (zero solid hex box / fillRect!)
+      drawPortalAmbientAura(ctx, portalR * 1.38, portalR * 0.96, palette, beat, 0.34);
+      drawOrbitalAstrolabeArc(
+        ctx,
+        0,
+        0,
+        portalR * 1.16,
+        portalR * 0.78,
+        -0.14,
+        palette.accent,
+        palette.accent2,
+        t60 * 0.4,
+        0.58
+      );
       ctx.save();
-      const traceHex = (rad: number, rotOff: number) => {
-        ctx.beginPath();
-        for (let i = 0; i < 6; i += 1) {
-          const a = (i / 6) * Math.PI * 2 + rotOff;
-          const hx = Math.cos(a) * rad;
-          const hy = Math.sin(a) * rad;
-          if (i === 0) ctx.moveTo(hx, hy);
-          else ctx.lineTo(hx, hy);
-        }
-        ctx.closePath();
-      };
-      traceHex(portalR * 1.06, 0);
-      ctx.fillStyle = hexToRgba(palette.surface, 0.42);
-      ctx.fill();
-      ctx.strokeStyle = palette.accent;
-      ctx.lineWidth = 2.6;
-      ctx.stroke();
-
-      traceHex(portalR * 0.76, Math.PI / 6);
-      ctx.strokeStyle = hexToRgba(palette.accent2, 0.8);
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-
-      // Brutalist corner caution ticks
-      ctx.fillStyle = palette.accent;
-      ctx.fillRect(-hw + 24, -hh + 24, 32, 6);
-      ctx.fillRect(hw - 56, hh - 30, 32, 6);
-      ctx.restore();
-      break;
-    }
-    case "siracusa-noir": {
-      // Siracusa 45° noir slash portal (borderless)
-      ctx.save();
-      const skew = node.w * 0.14;
-      ctx.fillStyle = hexToRgba(palette.surface, 0.36);
-      ctx.beginPath();
-      ctx.moveTo(-hw * 0.56 + skew, -hh + 28);
-      ctx.lineTo(hw * 0.64 + skew, -hh + 28);
-      ctx.lineTo(hw * 0.56 - skew, hh - 28);
-      ctx.lineTo(-hw * 0.64 - skew, hh - 28);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.strokeStyle = palette.accent;
-      ctx.lineWidth = 2.6 + audio.snarePulse * 2.4;
-      ctx.beginPath();
-      ctx.moveTo(-hw * 0.68, hh * 0.82);
-      ctx.lineTo(hw * 0.68, -hh * 0.82);
-      ctx.stroke();
-      ctx.restore();
-      break;
-    }
-    case "yan-cartography": {
-      // Yan moon-gate portal with ice-crackle lattice mullions
-      ctx.save();
-      ctx.fillStyle = hexToRgba(palette.surface, 0.34);
-      ctx.strokeStyle = palette.accent;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(0, 0, portalR * 0.94, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.arc(0, 0, portalR * 0.94, 0, Math.PI * 2);
-      ctx.clip();
-      ctx.strokeStyle = hexToRgba(palette.accent2, 0.34);
+      ctx.strokeStyle = hexToRgba(palette.accent2, 0.52);
       ctx.lineWidth = 1.1;
       ctx.beginPath();
-      ctx.moveTo(-portalR * 0.52, -portalR);
-      ctx.lineTo(-portalR * 0.18, portalR);
-      ctx.moveTo(portalR * 0.44, -portalR);
-      ctx.lineTo(portalR * 0.22, portalR);
-      ctx.moveTo(-portalR, portalR * 0.26);
-      ctx.lineTo(portalR, -portalR * 0.18);
+      ctx.arc(0, 0, portalR * 0.96, -Math.PI * 0.78, -Math.PI * 0.22);
       ctx.stroke();
-      ctx.restore();
-      break;
-    }
-    case "laterano-liturgical": {
-      // Laterano pointed rose window portal (light-safe)
-      ctx.save();
-      const archW = portalR * 1.48;
-      const archHw = archW * 0.5;
-      ctx.fillStyle = hexToRgba(palette.surface, 0.38);
-      ctx.strokeStyle = palette.accent;
-      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.moveTo(-archHw, hh - 24);
-      ctx.lineTo(-archHw, -hh + archHw * 0.72);
-      ctx.quadraticCurveTo(-archHw, -hh + 22, 0, -hh + 14);
-      ctx.quadraticCurveTo(archHw, -hh + 22, archHw, -hh + archHw * 0.72);
-      ctx.lineTo(archHw, hh - 24);
-      ctx.closePath();
-      ctx.fill();
+      ctx.arc(0, 0, portalR * 0.96, Math.PI * 0.22, Math.PI * 0.78);
       ctx.stroke();
-
-      ctx.strokeStyle = hexToRgba(palette.accent2, 0.58);
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.arc(0, 0, portalR * 0.74, 0, Math.PI * 2);
-      ctx.stroke();
-      for (let i = 0; i < 8; i += 1) {
-        const a = (i / 8) * Math.PI * 2 + t60 * 0.08;
+      // Faceted diamond horizon telemetry markers (replacing raw fillRect caution slabs)
+      for (const side of [-1, 1] as const) {
+        const dx = side * hw * 0.76;
+        const dy = side * hh * 0.52;
+        ctx.fillStyle = hexToRgba(palette.accent, 0.78);
         ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(Math.cos(a) * portalR * 0.74, Math.sin(a) * portalR * 0.74);
-        ctx.stroke();
-      }
-      ctx.restore();
-      break;
-    }
-    case "aegir-abyssal": {
-      // Aegir concentric sonar portal
-      ctx.save();
-      ctx.fillStyle = hexToRgba(palette.surface, 0.36);
-      ctx.strokeStyle = palette.accent;
-      ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.arc(0, 0, portalR * 0.96, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.strokeStyle = hexToRgba(palette.accent2, 0.56);
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.arc(0, 0, portalR * 0.66, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.strokeStyle = palette.accent;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(0, 0, portalR * 0.82, t60 * 0.9, t60 * 0.9 + Math.PI * 0.45);
-      ctx.stroke();
-
-      ctx.fillStyle = palette.accent2;
-      for (let k = 0; k < 8; k += 1) {
-        const a = (k / 8) * Math.PI * 2;
-        ctx.beginPath();
-        ctx.arc(
-          Math.cos(a) * (portalR * 0.96 + 8),
-          Math.sin(a) * (portalR * 0.96 + 8),
-          2.6,
-          0,
-          Math.PI * 2
-        );
+        ctx.moveTo(dx, dy - 5);
+        ctx.lineTo(dx + 5, dy);
+        ctx.lineTo(dx, dy + 5);
+        ctx.lineTo(dx - 5, dy);
+        ctx.closePath();
         ctx.fill();
       }
       ctx.restore();
       break;
     }
+    case "siracusa-noir": {
+      // V21 Borderless dramatic Venetian spotlight veil + crimson diagonal sightline (zero solid skewed box!)
+      drawPortalAmbientAura(ctx, portalR * 1.36, portalR * 0.94, palette, beat, 0.38);
+      ctx.save();
+      ctx.strokeStyle = hexToRgba(palette.accent, 0.74);
+      ctx.lineWidth = 1.9 + audio.snarePulse * 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.72, hh * 0.78);
+      ctx.lineTo(hw * 0.72, -hh * 0.78);
+      ctx.stroke();
+      ctx.strokeStyle = hexToRgba(palette.accent2, 0.34);
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.66, hh * 0.84);
+      ctx.lineTo(hw * 0.76, -hh * 0.7);
+      ctx.stroke();
+      ctx.restore();
+      drawFlowingSilkRibbon(
+        ctx,
+        -hw * 0.58,
+        hh * 0.66,
+        hw * 0.58,
+        hh * 0.62,
+        8,
+        palette.accent2,
+        palette.accent,
+        t60 * 0.35,
+        0.34
+      );
+      break;
+    }
+    case "yan-cartography": {
+      // V21 Organic sumi-e open moon halo + auspicious cloud scrolls + botanical etching (zero plain circle + stick lines!)
+      drawPortalAmbientAura(ctx, portalR * 1.32, portalR * 0.98, palette, beat, 0.28);
+      ctx.save();
+      ctx.strokeStyle = hexToRgba(palette.accent, 0.56);
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, portalR * 0.94, -Math.PI * 0.86, Math.PI * 0.68);
+      ctx.stroke();
+      ctx.strokeStyle = hexToRgba(palette.accent2, 0.36);
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.arc(0, 0, portalR * 0.84, Math.PI * 0.14, Math.PI * 1.62);
+      ctx.stroke();
+      ctx.restore();
+      drawChineseCloudScroll(ctx, -hw * 0.66, -hh * 0.44, 1.15, palette.accent2, 0.48, false);
+      drawChineseCloudScroll(ctx, hw * 0.66, hh * 0.44, 1.05, palette.accent, 0.44, true);
+      drawBotanicalEtchingVignette(
+        ctx,
+        hw * 0.56,
+        -hh * 0.42,
+        Math.min(72, portalR * 0.34),
+        palette.ink,
+        palette.accent,
+        node.seed + 11,
+        0.34
+      );
+      break;
+    }
+    case "laterano-liturgical": {
+      // V21 Luminous cathedral rose window tracery + open gilded ogive arch (light-safe, zero boxy closed arch!)
+      drawPortalAmbientAura(ctx, portalR * 1.34, portalR * 1.02, palette, beat, 0.24);
+      drawGothicRoseTracery(
+        ctx,
+        0,
+        0,
+        portalR * 0.86,
+        palette.ink,
+        palette.accent,
+        palette.accent2,
+        t60 * 0.65,
+        0.48
+      );
+      drawBaroqueScrollArch(
+        ctx,
+        0,
+        -hh * 0.04,
+        Math.min(node.w * 0.78, portalR * 2.2),
+        Math.min(node.h * 0.88, portalR * 1.84),
+        palette.accent,
+        palette.accent2,
+        t60 * 0.4,
+        0.52
+      );
+      break;
+    }
+    case "aegir-abyssal": {
+      // V21 Bioluminescent deep-sea halo + open bathymetric sonar arcs + abyssal tendril vignettes
+      drawPortalAmbientAura(ctx, portalR * 1.38, portalR * 1.0, palette, beat, 0.36);
+      ctx.save();
+      ctx.strokeStyle = hexToRgba(palette.accent, 0.52);
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.arc(0, 0, portalR * 0.96, -Math.PI * 0.72, Math.PI * 0.42);
+      ctx.stroke();
+      ctx.strokeStyle = hexToRgba(palette.accent2, 0.44);
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.arc(0, 0, portalR * 0.72, Math.PI * 0.25, Math.PI * 1.55);
+      ctx.stroke();
+      ctx.strokeStyle = palette.accent;
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.arc(0, 0, portalR * 0.84, t60 * 0.75, t60 * 0.75 + Math.PI * 0.38);
+      ctx.stroke();
+      ctx.restore();
+      drawBotanicalEtchingVignette(
+        ctx,
+        -hw * 0.64,
+        hh * 0.46,
+        Math.min(76, portalR * 0.36),
+        palette.accent2,
+        palette.accent,
+        node.seed + 19,
+        0.34
+      );
+      break;
+    }
     case "prts-tactical":
     default: {
-      // Rhodes Originium rhombus portal
-      drawOriginiumRhombus(ctx, 0, 0, portalR, {
-        fill: hexToRgba(palette.surface, 0.36),
-        stroke: palette.accent,
-        innerStroke: hexToRgba(palette.accent2, 0.85),
-        lineWidth: 2.2,
+      // V21 Open luminous Rhodes Originium rhombus + sleek orbital telemetry arc (zero heavy flat fill or boxy corner brackets!)
+      drawPortalAmbientAura(ctx, portalR * 1.32, portalR * 0.96, palette, beat, 0.32);
+      drawOriginiumRhombus(ctx, 0, 0, portalR * 0.94, {
+        fill: hexToRgba(palette.surface, 0.16),
+        stroke: hexToRgba(palette.accent, 0.72),
+        innerStroke: hexToRgba(palette.accent2, 0.66),
+        lineWidth: 1.5,
         hollowCore: true,
-        radarSweepRad: t60 * 0.9,
+        radarSweepRad: t60 * 0.75,
       });
-      drawCornerBrackets(
+      drawOrbitalAstrolabeArc(
         ctx,
-        -hw + 24,
-        -hh + 24,
-        node.w - 48,
-        node.h - 48,
-        28,
-        hexToRgba(palette.ink, 0.5),
-        1.4
+        0,
+        0,
+        portalR * 1.18,
+        portalR * 0.58,
+        0.2,
+        palette.accent2,
+        palette.accent,
+        t60 * 0.35,
+        0.36
       );
       break;
     }
   }
 }
 
+function resolvePortalCornerVariant(
+  frameKind: ArkArtStyleSpec["frameKind"]
+): "gothic-scroll" | "celestial-arc" | "calligraphy-wave" | "crystalline-facet" {
+  switch (frameKind) {
+    case "victoria-brass":
+    case "laterano-liturgical":
+    case "siracusa-noir":
+      return "gothic-scroll";
+    case "yan-cartography":
+    case "babel-folio":
+    case "aegir-abyssal":
+      return "calligraphy-wave";
+    case "kjerag-glacier":
+    case "endfield-industrial":
+    case "kazimierz-arena":
+      return "crystalline-facet";
+    default:
+      return "celestial-arc";
+  }
+}
+
 function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtStyleSpec): void {
-  const { ctx, node, lifecycle, palette, audio, worldToScreenScale, measureCache } = rc;
+  const { ctx, node, lifecycle, palette, worldToScreenScale, measureCache } = rc;
   const hw = node.w * 0.5;
   const hh = node.h * 0.5;
   const enterP = rc.reducedMotion ? 1 : smoothstep(0, 0.42, Math.max(0, lifecycle.elapsed));
@@ -1935,19 +2109,64 @@ function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtS
     resolveStyleTypographyParams(style);
 
   renderPortalFrameGeometry(rc, style);
-  drawStyleNativeMarginOrnament(ctx, style, palette, -hw + 52, -hh + 52, 24, rc.t60, node.seed);
-  drawStyleNativeMarginOrnament(ctx, style, palette, hw - 52, hh - 52, 24, rc.t60, node.seed + 7);
-  drawAnimatedCornerLockBrackets(
+
+  // V21 Sculpted organic corner flourishes (replaces boxy L-brackets & messy floating margin stickers!)
+  const cornerVariant = resolvePortalCornerVariant(style.frameKind);
+  const cornerSize = Math.min(34, Math.min(hw, hh) * 0.14);
+  const cornerAlpha = (palette.isLight ? 0.52 : 0.64) * Math.max(0.25, enterP);
+  const cxOff = hw - 22;
+  const cyOff = hh - 20;
+  drawSculptedCornerFlourish(
     ctx,
-    -hw + 8,
-    -hh + 8,
-    node.w - 16,
-    node.h - 16,
-    18,
-    enterP,
-    audio.beatPulse,
-    hexToRgba(palette.accent, palette.isLight ? 0.65 : 0.78),
-    1.5
+    -cxOff,
+    -cyOff,
+    cornerSize,
+    1,
+    1,
+    cornerVariant,
+    palette.accent,
+    palette.accent2,
+    rc.t60,
+    cornerAlpha
+  );
+  drawSculptedCornerFlourish(
+    ctx,
+    cxOff,
+    -cyOff,
+    cornerSize,
+    -1,
+    1,
+    cornerVariant,
+    palette.accent,
+    palette.accent2,
+    rc.t60,
+    cornerAlpha
+  );
+  drawSculptedCornerFlourish(
+    ctx,
+    -cxOff,
+    cyOff,
+    cornerSize,
+    1,
+    -1,
+    cornerVariant,
+    palette.accent,
+    palette.accent2,
+    rc.t60,
+    cornerAlpha
+  );
+  drawSculptedCornerFlourish(
+    ctx,
+    cxOff,
+    cyOff,
+    cornerSize,
+    -1,
+    -1,
+    cornerVariant,
+    palette.accent,
+    palette.accent2,
+    rc.t60,
+    cornerAlpha
   );
 
   const heroWord = getHeroWord(node);
@@ -1967,8 +2186,8 @@ function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtS
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
-    const fillMul = effFontPx <= 320 ? 0.06 : 0.1;
-    const strokeMul = effFontPx <= 320 ? 0.24 : 0.72;
+    const fillMul = effFontPx <= 320 ? 0.055 : 0.09;
+    const strokeMul = effFontPx <= 320 ? 0.2 : 0.64;
     if (portalState.fillAlpha > 0.005) {
       ctx.fillStyle = hexToRgba(palette.ink, portalState.fillAlpha * fillMul);
       ctx.fillText(heroGlyph, 0, 6);
@@ -1982,7 +2201,7 @@ function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtS
   }
 
   const cjk = isCjkDominant(node.text);
-  const bodySize = ARK_TYPE_SCALE.T2 * 0.9;
+  const bodySize = ARK_TYPE_SCALE.T2 * 0.92;
   const bodyFont = buildArkFont(
     cjk ? style.fontPrimaryCjk : style.fontPrimaryLatin,
     bodySize,
@@ -2005,29 +2224,50 @@ function renderPortalThroughLetter(rc: ArkPrototypeRenderContext, style: ArkArtS
   );
   const startY = -((wrapped.length - 1) * lineH) * 0.5 - (node.translation ? 12 : 0);
 
-  // Translucent readability band + staggered top/bottom rule draw-in behind foreground lyrics
-  const bandH = wrapped.length * lineH + 24;
-  const bandY = startY - lineH * 0.5 - 12;
-  ctx.fillStyle = palette.isLight ? hexToRgba(palette.bg, 0.72) : "rgba(8, 12, 18, 0.52)";
-  ctx.fillRect(-maxBodyW * 0.5 - 16, bandY, maxBodyW + 32, bandH);
-  const ruleHalf = (maxBodyW * 0.5 + 16) * smoothstep(0.08, 0.85, enterP);
-  ctx.strokeStyle = hexToRgba(palette.accent, 0.55);
-  ctx.lineWidth = 1.0;
-  ctx.beginPath();
-  ctx.moveTo(-ruleHalf, bandY);
-  ctx.lineTo(ruleHalf, bandY);
-  ctx.moveTo(-ruleHalf, bandY + bandH);
-  ctx.lineTo(ruleHalf, bandY + bandH);
-  ctx.stroke();
-  drawStyleOrnamentDivider(
-    ctx,
-    -maxBodyW * 0.36,
-    bandY + bandH + 10,
-    maxBodyW * 0.72,
-    style,
-    enterP,
-    rc.t60
-  );
+  // V21 Borderless feathered theatrical stage spotlight glow behind lyrics (ZERO harsh dark fillRect bar!)
+  const bandH = wrapped.length * lineH + 30;
+  const bandY = startY - lineH * 0.5 - 15;
+  const bandCenterY = bandY + bandH * 0.5;
+  if (typeof ctx.createRadialGradient === "function") {
+    ctx.save();
+    const rx = maxBodyW * 0.62;
+    const ry = Math.max(66, bandH * 0.95);
+    ctx.translate(0, bandCenterY);
+    ctx.scale(1, ry / Math.max(1, rx));
+    const softVeil = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+    softVeil.addColorStop(0, hexToRgba(palette.bg, palette.isLight ? 0.68 : 0.62));
+    softVeil.addColorStop(0.58, hexToRgba(palette.bg, palette.isLight ? 0.34 : 0.32));
+    softVeil.addColorStop(1, hexToRgba(palette.bg, 0));
+    ctx.fillStyle = softVeil;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Tapered calligraphic gilded brush filigree dividers framing the lyrics gracefully
+  const dividerSpan = maxBodyW * 0.74 * smoothstep(0.06, 0.84, enterP);
+  if (dividerSpan > 16) {
+    drawCalligraphicBrushDivider(
+      ctx,
+      0,
+      bandY - 2,
+      dividerSpan,
+      palette.accent,
+      palette.accent2,
+      rc.t60,
+      0.56
+    );
+    drawStyleOrnamentDivider(
+      ctx,
+      -dividerSpan * 0.5,
+      bandY + bandH + 4,
+      dividerSpan,
+      style,
+      enterP,
+      rc.t60
+    );
+  }
 
   wrapped.forEach((line, idx) => {
     drawWordUnitKineticLine(rc, style, {

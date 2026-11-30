@@ -42,14 +42,12 @@ import {
   drawOrganicDeckleSilhouette,
   drawOriginiumRhombus,
   drawPrayerFlagGarland,
-  drawPrecisionGearTrain,
   drawRegistrationCross,
   drawScrollingTickerBand,
   drawSculptedCornerFlourish,
   drawShatteredPrismShards,
   drawSonarSweepOverlay,
   drawTraditionalPatternBand,
-  drawVelvetProsceniumDrape,
   drawVernierCaliberRail,
   type SculptedCornerVariant,
 } from "./arknightsGraphics";
@@ -1401,71 +1399,83 @@ function drawStyleOuterCornerCraft(
 
   switch (frameKind) {
     case "victoria-brass": {
-      // Open Art-Nouveau opera proscenium (zero closed box) + Baroque scroll arch + flowing brass ribbon + gears + guilloché
-      drawOpenCornerSpandrels(hexToRgba(palette.accent, 0.64), 22);
-      drawBaroqueScrollArch(
+      // V21 Clean Royal Opera Playbill Frame: sculpted gothic-scroll corner flourishes + centered
+      // Baroque filigree crest + hairline silk ribbon (zero miniature red curtain or cluttered corner gears!)
+      const flourishSize = Math.min(28, Math.max(16, Math.min(frameW, safeH) * 0.036));
+      drawSculptedCornerFlourish(
         ctx,
-        Math.min(width * 0.5, width - 300),
-        topInset + 18,
-        Math.min(260, frameW * 0.28),
-        24,
+        marginX + 6,
+        topInset + 6,
+        flourishSize,
+        1,
+        1,
+        "gothic-scroll",
         palette.accent,
         palette.accent2,
-        t60 * 0.6,
-        0.54
+        t60 * 0.5,
+        0.62
+      );
+      drawSculptedCornerFlourish(
+        ctx,
+        safeRightX - 6,
+        topInset + 6,
+        flourishSize,
+        -1,
+        1,
+        "gothic-scroll",
+        palette.accent,
+        palette.accent2,
+        t60 * 0.5,
+        0.62
+      );
+      drawSculptedCornerFlourish(
+        ctx,
+        marginX + 6,
+        safeBottomY - 6,
+        flourishSize,
+        1,
+        -1,
+        "gothic-scroll",
+        palette.accent,
+        palette.accent2,
+        t60 * 0.5,
+        0.62
+      );
+      drawSculptedCornerFlourish(
+        ctx,
+        safeRightX - 6,
+        safeBottomY - 6,
+        flourishSize,
+        -1,
+        -1,
+        "gothic-scroll",
+        palette.accent,
+        palette.accent2,
+        t60 * 0.5,
+        0.62
+      );
+      drawBaroqueScrollArch(
+        ctx,
+        width * 0.5,
+        topInset + 16,
+        Math.min(240, frameW * 0.24),
+        20,
+        palette.accent,
+        palette.accent2,
+        t60 * 0.5,
+        0.46
       );
       drawFlowingSilkRibbon(
         ctx,
-        marginX + 18,
-        safeBottomY - 12,
-        Math.min(width - 278, width * 0.58),
-        safeBottomY - 10,
-        6.5,
-        palette.accent,
-        palette.accent2,
-        t60 * 0.6,
-        0.36
-      );
-      drawVelvetProsceniumDrape(
-        ctx,
-        marginX + 4,
-        topInset,
-        Math.min(260, frameW * 0.24),
-        Math.min(54, safeH * 0.12),
-        palette.accent2,
-        palette.accent,
-        t60,
-        0.55
-      );
-      drawPrecisionGearTrain(
-        ctx,
-        safeRightX - 38,
-        safeBottomY - 38,
-        15,
-        hexToRgba(palette.accent, 0.72),
-        palette.accent2,
-        t60,
-        0.72
-      );
-      drawPrecisionGearTrain(
-        ctx,
-        marginX + 22,
-        safeTopY + 56,
-        10,
-        hexToRgba(palette.accent, 0.56),
-        palette.accent2,
-        -t60 * 0.85,
-        0.52
-      );
-      drawGuillocheRosette(
-        ctx,
         marginX + 36,
-        safeBottomY - 68,
-        16,
+        safeBottomY - 10,
+        Math.min(width - 280, width * 0.56),
+        safeBottomY - 10,
+        5,
         palette.accent,
         palette.accent2,
-        t60 * 0.55,
-        0.54
+        t60 * 0.5,
+        0.26
       );
       break;
     }
@@ -2792,64 +2802,54 @@ export function drawPrtsViewfinderHud(
       break;
     }
 
-    // 9. VICTORIA BRASS: Proscenium brass brackets, opera act rubric, escapement tick arc
+    // 9. VICTORIA BRASS: Clean Royal Opera playbill typography + delicate top escapement hairline (sculpted corners handled by outer ornament layer)
     case "victoria-brass": {
-      drawCornerBrackets(
-        ctx,
-        marginX,
-        topInset,
-        width - marginX * 2,
-        safeH,
-        compact ? 14 : 22,
-        hexToRgba(palette.accent, 0.62),
-        1.2
-      );
       if (!compact && detail >= 0.5) {
         const midX = width * 0.5;
-        ctx.strokeStyle = hexToRgba(palette.accent, 0.42);
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = hexToRgba(palette.accent, 0.34);
+        ctx.lineWidth = 0.9;
         ctx.beginPath();
-        for (let t = -6; t <= 6; t += 1) {
+        for (let t = -5; t <= 5; t += 1) {
           const tx = midX + t * 14;
           ctx.moveTo(tx, topInset);
-          ctx.lineTo(tx, topInset + (t % 3 === 0 ? 8 : 4));
+          ctx.lineTo(tx, topInset + (t % 5 === 0 ? 7 : 3.5));
         }
         ctx.stroke();
       }
 
-      drawFactionEmblem(ctx, tlX + 10, tlY + 14, 6.5, style);
+      drawFactionEmblem(ctx, tlX + 12, tlY + 14, 6.2, style);
       ctx.fillStyle = palette.accent;
       ctx.font = buildArkFont(style.fontPrimaryLatin, compact ? 11 : 13, 700);
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
       ctx.fillText(
         `ACTUS ${toRomanNumeral((activeNode?.actIndex ?? 0) + 1)}  ·  ${style.actTitle}`,
-        tlX + 24,
+        tlX + 26,
         tlY + 3
       );
       ctx.fillStyle = palette.muted;
       ctx.font = buildArkFont("MONO_DATA", 9.5, 500);
       ctx.fillText(
         `${style.code} // CHRONO x${camera.zoom.toFixed(2)} // ${isPlaying ? "OPERA" : "PAUSE"}`,
-        tlX + 24,
+        tlX + 26,
         tlY + 20
       );
 
       ctx.fillStyle = palette.ink;
       ctx.font = buildArkFont("MONO_DATA", compact ? 10 : 12, 700);
       ctx.textAlign = "right";
-      ctx.fillText(smpte, trX - 8, trY + 3);
+      ctx.fillText(smpte, trX - 10, trY + 3);
       ctx.fillStyle = palette.accent2;
       ctx.font = buildArkFont("LATIN_EDITORIAL", 10.5, 600, true);
-      ctx.fillText(`[${sectionLabel}] · ROYAL STAGE`, trX - 8, trY + 20);
+      ctx.fillText(`[${sectionLabel}] · ROYAL STAGE`, trX - 10, trY + 20);
 
       ctx.textAlign = "left";
       ctx.fillStyle = hexToRgba(palette.ink, 0.88);
       ctx.font = buildArkFont(style.fontPrimaryCjk, compact ? 11 : 13, 600);
-      ctx.fillText(songLabel, blX + 8, blY, Math.max(160, width * 0.48));
+      ctx.fillText(songLabel, blX + 10, blY, Math.max(160, width * 0.48));
       ctx.fillStyle = palette.muted;
       ctx.font = buildArkFont("MONO_DATA", 9.5, 500);
-      ctx.fillText(`BRASS OPERA · ${modeTag}`, blX + 8, blY + 17);
+      ctx.fillText(`BRASS OPERA · ${modeTag}`, blX + 10, blY + 17);
       break;
     }
 

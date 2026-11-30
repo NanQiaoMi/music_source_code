@@ -584,69 +584,163 @@ export function renderScenicCinemaBackdrop(
     }
 
     case "victoria-brass": {
-      // VIC-09: Londinium Gothic clocktower silhouette + monumental glowing clockface halo + billowing golden steam
-      const clockX = width * 0.76 + px * 0.45;
-      const clockY = height * 0.38 + py * 0.3;
-      const clockR = Math.min(width, height) * 0.22;
+      // V21 VIC-09: Londinium Royal Opera Twilight — soft theatrical spotlight shafts,
+      // ethereal Gothic rose-clock halo in mist, illustrated cathedral spire skyline & velvety footlight haze
+      const skylineBaseY = height * 0.86 + py * 0.22;
 
-      // Glowing golden Londinium great clockface dial in the mist
+      // 1. Soft theatrical opera gallery light shafts (feathered gradients, zero hard polygon edges)
+      if (typeof ctx.createLinearGradient === "function") {
+        for (const beam of [
+          {
+            topX: width * 0.18 + px * 0.25,
+            botX: width * 0.36 + px * 0.12,
+            spread: width * 0.14,
+            a: 0.085,
+          },
+          {
+            topX: width * 0.82 + px * 0.25,
+            botX: width * 0.64 + px * 0.12,
+            spread: width * 0.15,
+            a: 0.075,
+          },
+        ]) {
+          const beamGrad = ctx.createLinearGradient(beam.topX, 0, beam.botX, skylineBaseY);
+          beamGrad.addColorStop(0, hexToRgba(style.accent, beam.a + beat * 0.025));
+          beamGrad.addColorStop(0.55, hexToRgba(style.accent, beam.a * 0.38));
+          beamGrad.addColorStop(1, hexToRgba(style.bg, 0));
+          ctx.fillStyle = beamGrad;
+          ctx.beginPath();
+          ctx.moveTo(beam.topX - beam.spread * 0.28, -10);
+          ctx.lineTo(beam.topX + beam.spread * 0.28, -10);
+          ctx.lineTo(beam.botX + beam.spread, skylineBaseY);
+          ctx.lineTo(beam.botX - beam.spread, skylineBaseY);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      // 2. Ethereal gilded Gothic cathedral rose-clock halo floating in upper-right London mist
+      const clockX = width * 0.8 + px * 0.4;
+      const clockY = height * 0.32 + py * 0.28;
+      const clockR = Math.min(width, height) * 0.19;
       if (typeof ctx.createRadialGradient === "function") {
-        const dialGlow = ctx.createRadialGradient(clockX, clockY, 0, clockX, clockY, clockR * 1.45);
-        dialGlow.addColorStop(0, hexToRgba(style.accent, 0.22 + beat * 0.07));
-        dialGlow.addColorStop(0.65, hexToRgba(style.accent2, 0.08));
+        const dialGlow = ctx.createRadialGradient(clockX, clockY, 0, clockX, clockY, clockR * 1.55);
+        dialGlow.addColorStop(0, hexToRgba(style.accent, 0.16 + beat * 0.05));
+        dialGlow.addColorStop(0.55, hexToRgba(style.accent2, 0.05));
         dialGlow.addColorStop(1, hexToRgba(style.bg, 0));
         ctx.fillStyle = dialGlow;
         ctx.beginPath();
-        ctx.arc(clockX, clockY, clockR * 1.45, 0, Math.PI * 2);
+        ctx.arc(clockX, clockY, clockR * 1.55, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.strokeStyle = hexToRgba(style.accent, 0.32);
-      ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.arc(clockX, clockY, clockR, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = hexToRgba(style.accent, 0.22);
-      ctx.lineWidth = 1.0;
-      ctx.beginPath();
-      ctx.arc(clockX, clockY, clockR * 0.84, 0, Math.PI * 2);
-      ctx.stroke();
-      // 12 Roman dial ticks + slowly sweeping hands
-      for (let i = 0; i < 12; i += 1) {
-        const a = (i / 12) * Math.PI * 2;
-        ctx.beginPath();
-        ctx.moveTo(clockX + Math.cos(a) * clockR * 0.84, clockY + Math.sin(a) * clockR * 0.84);
-        ctx.lineTo(clockX + Math.cos(a) * clockR * 0.98, clockY + Math.sin(a) * clockR * 0.98);
-        ctx.stroke();
-      }
-      const handA = t60 * 0.09 - Math.PI * 0.3;
-      ctx.strokeStyle = hexToRgba(style.accent, 0.44);
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(clockX, clockY);
-      ctx.lineTo(
-        clockX + Math.cos(handA) * clockR * 0.72,
-        clockY + Math.sin(handA) * clockR * 0.72
-      );
-      ctx.moveTo(clockX, clockY);
-      ctx.lineTo(
-        clockX + Math.cos(handA * 0.15 + 1.2) * clockR * 0.46,
-        clockY + Math.sin(handA * 0.15 + 1.2) * clockR * 0.46
-      );
-      ctx.stroke();
-
-      // Billowing golden-amber London steam mist at base
-      drawInkWashCloudRibbon(
+      drawGothicRoseTracery(
         ctx,
-        -40,
-        height * 0.74,
-        width + 80,
-        height * 0.26,
+        clockX,
+        clockY,
+        clockR * 0.92,
+        style.accent,
         style.accent,
         style.accent2,
-        t60 * 0.38,
-        31,
-        0.38
+        t60 * 0.28,
+        0.22
       );
+
+      // 3. Multi-layered misty Londinium Gothic cathedral spires & arched viaduct skyline
+      const leftSpireX = width * 0.14 + px * 0.35;
+      const towerX = width * 0.83 + px * 0.42;
+      ctx.fillStyle = createAtmosphericMistFill(
+        ctx,
+        height * 0.48,
+        height,
+        style.surface,
+        0.1,
+        0.44
+      );
+      ctx.beginPath();
+      ctx.moveTo(-40, height + 20);
+      ctx.lineTo(-40, skylineBaseY - height * 0.04);
+      // Left cathedral nave & twin Gothic lancet spires
+      ctx.lineTo(leftSpireX - width * 0.06, skylineBaseY - height * 0.06);
+      ctx.lineTo(leftSpireX - width * 0.045, skylineBaseY - height * 0.21);
+      ctx.lineTo(leftSpireX - width * 0.032, skylineBaseY - height * 0.32);
+      ctx.lineTo(leftSpireX - width * 0.018, skylineBaseY - height * 0.21);
+      ctx.lineTo(leftSpireX, skylineBaseY - height * 0.16);
+      ctx.lineTo(leftSpireX + width * 0.014, skylineBaseY - height * 0.26);
+      ctx.lineTo(leftSpireX + width * 0.028, skylineBaseY - height * 0.16);
+      ctx.lineTo(leftSpireX + width * 0.07, skylineBaseY - height * 0.08);
+      // Gentle arched opera house dome & Thames viaduct bridge across center
+      ctx.quadraticCurveTo(
+        width * 0.36 + px * 0.3,
+        skylineBaseY - height * 0.12,
+        width * 0.48 + px * 0.3,
+        skylineBaseY - height * 0.05
+      );
+      ctx.quadraticCurveTo(
+        width * 0.62 + px * 0.35,
+        skylineBaseY - height * 0.09,
+        towerX - width * 0.075,
+        skylineBaseY - height * 0.08
+      );
+      // Right Londinium Great Clocktower stepped Gothic pinnacle
+      ctx.lineTo(towerX - width * 0.042, skylineBaseY - height * 0.28);
+      ctx.lineTo(towerX - width * 0.032, skylineBaseY - height * 0.31);
+      ctx.lineTo(towerX, skylineBaseY - height * 0.43);
+      ctx.lineTo(towerX + width * 0.032, skylineBaseY - height * 0.31);
+      ctx.lineTo(towerX + width * 0.042, skylineBaseY - height * 0.28);
+      ctx.lineTo(towerX + width * 0.07, skylineBaseY - height * 0.07);
+      ctx.lineTo(width + 40, skylineBaseY - height * 0.04);
+      ctx.lineTo(width + 40, height + 20);
+      ctx.closePath();
+      ctx.fill();
+
+      // Delicate gilded rim-light tracing the Londinium spires & pointed viaduct arches
+      ctx.strokeStyle = hexToRgba(style.accent, 0.26 + beat * 0.08);
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.moveTo(leftSpireX - width * 0.045, skylineBaseY - height * 0.21);
+      ctx.lineTo(leftSpireX - width * 0.032, skylineBaseY - height * 0.32);
+      ctx.lineTo(leftSpireX - width * 0.018, skylineBaseY - height * 0.21);
+      ctx.moveTo(towerX - width * 0.032, skylineBaseY - height * 0.31);
+      ctx.lineTo(towerX, skylineBaseY - height * 0.43);
+      ctx.lineTo(towerX + width * 0.032, skylineBaseY - height * 0.31);
+      ctx.stroke();
+
+      // Warm golden stained-glass oculus & lancet window glints inside spires
+      const towerWinY = skylineBaseY - height * 0.24;
+      ctx.fillStyle = hexToRgba(style.accent, 0.42 + beat * 0.18);
+      ctx.beginPath();
+      ctx.arc(towerX, towerWinY, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      for (let w = -1; w <= 1; w += 1) {
+        ctx.fillStyle = hexToRgba(style.accent, 0.34 + beat * 0.12);
+        ctx.beginPath();
+        ctx.ellipse(
+          leftSpireX - width * 0.032 + w * 6,
+          skylineBaseY - height * 0.15,
+          1.3,
+          4.2,
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      }
+
+      // 4. Silky golden-amber stage footlight haze along bottom horizon (replaces lumpy wave hill!)
+      if (typeof ctx.createLinearGradient === "function") {
+        const footMist = ctx.createLinearGradient(0, height * 0.72, 0, height);
+        footMist.addColorStop(0, hexToRgba(style.accent, 0));
+        footMist.addColorStop(0.55, hexToRgba(style.accent, 0.09 + beat * 0.03));
+        footMist.addColorStop(1, hexToRgba(style.bg, 0.24));
+        ctx.fillStyle = footMist;
+        ctx.fillRect(0, height * 0.72, width, height * 0.28);
+      }
+      ctx.strokeStyle = hexToRgba(style.accent, 0.18);
+      ctx.lineWidth = 0.75;
+      ctx.beginPath();
+      ctx.moveTo(width * 0.08, skylineBaseY + 6);
+      ctx.lineTo(width * 0.92, skylineBaseY + 6);
+      ctx.stroke();
       break;
     }
 

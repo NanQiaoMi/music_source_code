@@ -2202,68 +2202,45 @@ export function renderCameraAnchoredFarPlane(
     }
 
     case "clockwork-cathedral": {
-      // VIC-09: Counter-rotating toothed brass gear trains + V13 Baroque scroll arch + velvet proscenium curtains
+      // V21 VIC-09: Londinium Grand Opera Colonnade — soaring distant Gothic arch bays,
+      // delicate celestial brass meridian arcs & Art-Nouveau scroll proscenium (zero harsh red curtain void or spoked wheels!)
       for (let gx = baseCellX - 1; gx <= baseCellX + 1; gx += 1) {
-        for (let gy = baseCellY - 1; gy <= baseCellY + 1; gy += 1) {
-          if ((gx + gy) % 2 !== 0) continue;
-          const cx = (gx + 0.5) * tile;
-          const cy = (gy + 0.5) * tile;
-          const rad = 580 * breath;
-          ctx.strokeStyle = hexToRgba(style.accent, 0.2);
-          ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.arc(cx, cy, rad * 0.62, 0, Math.PI * 2);
-          ctx.stroke();
-          const spin = t60 * 0.08 * ((gx + gy) % 4 === 0 ? 1 : -1);
-          ctx.beginPath();
-          for (let i = 0; i < 16; i += 1) {
-            const a = (i / 16) * Math.PI * 2 + spin;
-            ctx.moveTo(cx + Math.cos(a) * rad * 0.88, cy + Math.sin(a) * rad * 0.88);
-            ctx.lineTo(cx + Math.cos(a) * rad * 1.06, cy + Math.sin(a) * rad * 1.06);
-          }
-          ctx.stroke();
-          // Meshing secondary counter-rotating brass pinion with gear teeth
-          const pinX = cx + rad * 1.32;
-          const pinY = cy - rad * 0.42;
-          const pinR = rad * 0.36;
-          ctx.strokeStyle = hexToRgba(style.accent, 0.16);
-          ctx.beginPath();
-          ctx.arc(pinX, pinY, pinR, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.beginPath();
-          for (let i = 0; i < 10; i += 1) {
-            const a = (i / 10) * Math.PI * 2 - spin * 2.2;
-            ctx.moveTo(pinX + Math.cos(a) * pinR * 0.84, pinY + Math.sin(a) * pinR * 0.84);
-            ctx.lineTo(pinX + Math.cos(a) * pinR * 1.12, pinY + Math.sin(a) * pinR * 1.12);
-          }
-          ctx.stroke();
-        }
+        const archCx = (gx + 0.5) * tile;
+        const archCy = cam.y + 40;
+        drawGothicPointedArchTracery(
+          ctx,
+          archCx,
+          archCy,
+          tile * 0.78 * breath,
+          1480 * breath,
+          style.accent,
+          style.accent2,
+          t60 * 0.25,
+          0.16
+        );
       }
-      // Monumental Art-Nouveau Baroque scroll arch & royal opera velvet proscenium drape
+      drawOrbitalAstrolabeArc(
+        ctx,
+        cam.x,
+        cam.y - 60,
+        1420 * breath,
+        740 * breath,
+        -0.14 + Math.sin(t60 * 0.08) * 0.03,
+        style.accent,
+        style.accent2,
+        t60 * 0.16,
+        0.16
+      );
       drawBaroqueScrollArch(
         ctx,
         cam.x,
         cam.y - 40,
-        2800 * breath,
-        2100 * breath,
+        2600 * breath,
+        1960 * breath,
         style.accent,
         style.accent2,
-        t60,
-        0.22
-      );
-      drawVelvetProsceniumDrape(
-        ctx,
-        cam.x - 2400,
-        cam.y - 1450,
-        4800,
-        2900,
-        style.accent2,
-        style.accent,
-        t60,
-        0.24
+        t60 * 0.35,
+        0.18
       );
       break;
     }
@@ -2647,31 +2624,53 @@ export function renderStyleMidPlane(
     }
 
     case "victoria-brass": {
-      // V15 VIC-09: Ornate Art-Nouveau Baroque scroll arch + guilloché engraving rosette + meshing brass gear silhouette
-      const tile = 1300;
+      // V21 VIC-09: Breathable Art-Nouveau gilded silk ribbons & fine botanical filigree (zero giant spiky rosette/gear clutter!)
+      const tile = 1360;
       const cx0 = Math.round(cam.x / tile) * tile;
       const cy0 = Math.round(cam.y / tile) * tile;
-      drawGuillocheRosette(ctx, cx0, cy0, 260, style.accent, style.accent2, 0, 0.2 * density);
-      drawPrecisionGearTrain(
+      drawFlowingSilkRibbon(
         ctx,
-        cx0 + 380,
+        cx0 - 620,
+        cy0 - 240,
+        cx0 + 620,
         cy0 - 180,
-        140,
+        36,
         style.accent,
         style.accent2,
-        0,
-        0.16 * density
-      );
-      drawBaroqueScrollArch(
-        ctx,
-        cx0,
-        cy0,
-        880,
-        620,
-        style.accent,
-        style.accent2,
-        0,
+        0.4,
         0.14 * density
+      );
+      drawFlowingSilkRibbon(
+        ctx,
+        cx0 - 620,
+        cy0 + 260,
+        cx0 + 620,
+        cy0 + 200,
+        32,
+        style.accent2,
+        style.accent,
+        1.8,
+        0.11 * density
+      );
+      drawBotanicalEtchingVignette(
+        ctx,
+        cx0 - 460,
+        cy0 - 210,
+        150,
+        style.accent,
+        style.accent2,
+        17,
+        0.12 * density
+      );
+      drawBotanicalEtchingVignette(
+        ctx,
+        cx0 + 460,
+        cy0 + 210,
+        150,
+        style.accent2,
+        style.accent,
+        29,
+        0.11 * density
       );
       break;
     }
