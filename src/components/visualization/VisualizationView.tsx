@@ -68,9 +68,25 @@ NextIcon.displayName = "NextIcon";
 // 填充面积成倍增长（与 Shelf3DView、V8 渲染引擎的上限一致）
 const MAX_RENDER_DPR = 2;
 
-// 效果之间交叉淡化的时长。切换瞬间把上一效果的最后一帧抓下来，再按这个时长淡出，
-// 避免两个效果之间直接硬切
-const EFFECT_SWITCH_FADE_MS = 450;
+// 效果之间交叉淡化的时长与抓帧上限：降采样至 <=960×540，避免高分屏切换瞬间拷贝 800 万像素导致卡顿
+const EFFECT_SWITCH_FADE_MS = 280;
+const EFFECT_SWITCH_FADE_MAX_W = 960;
+const EFFECT_SWITCH_FADE_MAX_H = 540;
+
+const VisualizationFooterProgress = memo(({ onSeek }: { onSeek: (time: number) => void }) => {
+  const currentTime = useAudioStore((state) => state.currentTime);
+  const duration = useAudioStore((state) => state.duration);
+  const bufferedRanges = useAudioStore((state) => state.bufferedRanges);
+  return (
+    <VisualizationProgressBar
+      currentTime={currentTime}
+      duration={duration}
+      bufferedRanges={bufferedRanges}
+      onSeek={onSeek}
+    />
+  );
+});
+VisualizationFooterProgress.displayName = "VisualizationFooterProgress";
 
 const EFFECTS_LIST: { id: VisualizationEffect; name: string }[] = [
   { id: "arknightsKineticCanvas", name: "泰拉无限画布" },
@@ -104,9 +120,6 @@ export function VisualizationView() {
   const _isDynamicTheme = useUIStore((state) => state.isDynamicTheme);
   const isFullscreen = useUIStore((state) => state.isFullscreen);
   const toggleFullscreen = useUIStore((state) => state.toggleFullscreen);
-  const currentTime = useAudioStore((state) => state.currentTime);
-  const duration = useAudioStore((state) => state.duration);
-  const bufferedRanges = useAudioStore((state) => state.bufferedRanges);
   const prevSong = useAudioStore((state) => state.prevSong);
   const nextSong = useAudioStore((state) => state.nextSong);
   const { currentEffect, setCurrentEffect, effectSettings } = useVisualizationStore();
@@ -276,13 +289,6 @@ export function VisualizationView() {
     };
   }, [currentView]);
 
-  const currentTimeRef = useRef(currentTime);
-
-  // Sync music time for shaders
-  useEffect(() => {
-    currentTimeRef.current = currentTime;
-  }, [currentTime]);
-
   const vizTargetHues = useRef({ primary: 280, secondary: 320, accent: 150 });
   const vizActiveHues = useRef({ primary: 280, secondary: 320, accent: 150 });
 
@@ -383,21 +389,32 @@ export function VisualizationView() {
       if (lastEffectRef.current !== currentEff) {
         // 先把上一效果的最后一帧抓进离屏画布（此刻画布上还是旧效果，尚未被清屏覆盖），
         // 之后按 EFFECT_SWITCH_FADE_MS 把它淡出叠在新效果上，避免硬切。
-        if (lastEffectRef.current !== null) {
+        if (lastEffectRef.current !== null && canvas.width > 0 && canvas.height > 0) {
           if (!effectFadeCanvasRef.current) {
             effectFadeCanvasRef.current = document.createElement("canvas");
           }
           const fadeCanvas = effectFadeCanvasRef.current;
-          if (fadeCanvas.width !== canvas.width || fadeCanvas.height !== canvas.height) {
-            fadeCanvas.width = canvas.width;
-            fadeCanvas.height = canvas.height;
+          const aspect = canvas.width / Math.max(1, canvas.height);
+          let fadeW = Math.max(1, Math.round(canvas.width * 0.5));
+          let fadeH = Math.max(1, Math.round(canvas.height * 0.5));
+          if (fadeW > EFFECT_SWITCH_FADE_MAX_W) {
+            fadeW = EFFECT_SWITCH_FADE_MAX_W;
+            fadeH = Math.max(1, Math.round(fadeW / aspect));
+          }
+          if (fadeH > EFFECT_SWITCH_FADE_MAX_H) {
+            fadeH = EFFECT_SWITCH_FADE_MAX_H;
+            fadeW = Math.max(1, Math.round(fadeH * aspect));
+          }
+          if (fadeCanvas.width !== fadeW || fadeCanvas.height !== fadeH) {
+            fadeCanvas.width = fadeW;
+            fadeCanvas.height = fadeH;
           }
           const fadeCtx = fadeCanvas.getContext("2d");
           if (fadeCtx) {
-            // 用单位变换 1:1 拷贝设备像素，不能带上本帧的 dpr 缩放
+            // 降采样拷贝至轻量离屏画布，避免全 4K 纹理分配与拷贝卡顿
             fadeCtx.setTransform(1, 0, 0, 1, 0, 0);
-            fadeCtx.clearRect(0, 0, fadeCanvas.width, fadeCanvas.height);
-            fadeCtx.drawImage(canvas, 0, 0);
+            fadeCtx.clearRect(0, 0, fadeW, fadeH);
+            fadeCtx.drawImage(canvas, 0, 0, fadeW, fadeH);
             effectFadeStartRef.current = timestamp;
           }
         }
@@ -462,7 +479,7 @@ export function VisualizationView() {
           height: cssHeight,
           data: frameData,
           time: timestamp,
-          musicTime: currentTimeRef.current,
+          musicTime: useAudioStore.getState().currentTime,
           params: settings[currentEff] || settings.spatialMesh,
 
           refs: {
@@ -578,10 +595,10 @@ export function VisualizationView() {
             effectFadeStartRef.current = null;
           } else {
             ctx.save();
-            // 单位变换：离屏画布已是设备像素尺寸，直接 1:1 覆盖
+            // 单位变换：将半分辨率离屏帧平滑铺满主画布
             ctx.setTransform(1, 0, 0, 1, 0, 0);
             ctx.globalAlpha = Math.max(0, 1 - elapsed / EFFECT_SWITCH_FADE_MS);
-            ctx.drawImage(effectFadeCanvasRef.current, 0, 0);
+            ctx.drawImage(effectFadeCanvasRef.current, 0, 0, canvas.width, canvas.height);
             ctx.restore();
           }
         }
@@ -602,7 +619,6 @@ export function VisualizationView() {
           Number.isFinite(activeAudio.currentTime) &&
           activeAudio.currentTime >= 0
         ) {
-          currentTimeRef.current = activeAudio.currentTime;
           useAudioStore.getState().setCurrentTime(activeAudio.currentTime);
         }
         if (activeAudio && Number.isFinite(activeAudio.duration) && activeAudio.duration > 0) {
@@ -719,11 +735,7 @@ export function VisualizationView() {
         willChange: "opacity",
       }}
     >
-      <canvas
-        ref={canvasRef}
-        className="absolute inset-0 w-full h-full transition-[filter,transform,opacity] duration-1000 ease-out"
-        style={getCanvasStyle()}
-      />
+      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" style={getCanvasStyle()} />
 
       {/* Album Art floating in center */}
       <AnimatePresence>
@@ -840,7 +852,7 @@ export function VisualizationView() {
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
               className="absolute bottom-8 left-1/2 -translate-x-1/2 w-[90%] max-w-4xl z-10 pointer-events-auto"
             >
-              <div className="relative overflow-hidden rounded-[32px] bg-[#0a0c14]/65 backdrop-blur-[60px] border border-white/[0.14] shadow-[0_24px_80px_rgba(0,0,0,0.75),inset_0_1px_1px_rgba(255,230,180,0.18)] p-8 md:p-10">
+              <div className="relative overflow-hidden rounded-[32px] bg-[#0a0c14]/70 backdrop-blur-2xl border border-white/[0.14] shadow-[0_24px_80px_rgba(0,0,0,0.75),inset_0_1px_1px_rgba(255,230,180,0.18)] p-8 md:p-10">
                 {/* Subtle highlight gradient matching silk warmth */}
                 <div className="absolute inset-0 bg-gradient-to-tr from-amber-500/[0.04] via-purple-500/[0.03] to-transparent opacity-80 pointer-events-none" />
 
@@ -886,12 +898,7 @@ export function VisualizationView() {
                   )}
 
                   <div className="w-full px-2">
-                    <VisualizationProgressBar
-                      currentTime={currentTime}
-                      duration={duration}
-                      bufferedRanges={bufferedRanges}
-                      onSeek={seek}
-                    />
+                    <VisualizationFooterProgress onSeek={seek} />
                   </div>
                 </div>
               </div>

@@ -144,12 +144,14 @@ interface ArknightsRuntimeState {
   smoothMusicTime: number | null;
   audio: ArkAudioTelemetry;
   postFxBuffers: ArkPostFxBuffers;
-  atmosphereCache: { key: string; canvas: HTMLCanvasElement } | null;
+  /** Multi-slot atmosphere cache keyed by style.id so dual-clip transitions never thrash. */
+  atmosphereCaches: Map<string, HTMLCanvasElement>;
   measureCache: ArkTextMeasureCache;
   coverPlates: ArknightsCoverPlateCache;
   typeMaskCanvas: HTMLCanvasElement | null;
   songIdentity: string | null;
   songKey: string | null;
+  lastFontPreloadedTextKey: string | null;
   plan: ArkWorldPlan | null;
   lastFrameTimeMs: number;
   ambientTimeSec: number;
@@ -157,7 +159,7 @@ interface ArknightsRuntimeState {
   refillCut: SeamlessRefillCutState | null;
   /** Precomputed polarity-flash allow-list indices respecting >=1.5s cooldown. */
   allowedPolarityNodeIndices: Set<number>;
-  /** Bounded lazy hydrator attempt tracking per songId (max 2 tries, >=4s gap). */
+  /** Bounded lazy hydrator attempt tracking per songId (max 3 tries, >=3.5s gap). */
   hydratedLyricsAttempt: Map<string, LyricHydrationAttempt>;
 }
 
@@ -227,12 +229,13 @@ function getRuntimeState(ctx: CanvasRenderingContext2D): ArknightsRuntimeState {
     smoothMusicTime: null,
     audio: new ArkAudioTelemetry(),
     postFxBuffers: createArkPostFxBuffers(),
-    atmosphereCache: null,
+    atmosphereCaches: new Map(),
     measureCache: createArkTextMeasureCache(getArkFontEpoch()),
     coverPlates: new ArknightsCoverPlateCache(),
     typeMaskCanvas,
     songIdentity: null,
     songKey: null,
+    lastFontPreloadedTextKey: null,
     plan: null,
     lastFrameTimeMs: 0,
     ambientTimeSec: 0,
@@ -491,7 +494,7 @@ function renderCinematicAtmosphere(
   audioFrame: ArkAudioFrame,
   t60: number,
   atmosphereCacheOwner?: {
-    atmosphereCache: { key: string; canvas: HTMLCanvasElement } | null;
+    atmosphereCaches: Map<string, HTMLCanvasElement>;
   }
 ): void {
   const canUseOffscreen =
@@ -502,11 +505,11 @@ function renderCinematicAtmosphere(
 
   if (canUseOffscreen) {
     const cacheKey = `${style.id}`;
-    let cached = atmosphereCacheOwner.atmosphereCache;
-    if (!cached || cached.key !== cacheKey) {
+    let cachedCanvas = atmosphereCacheOwner.atmosphereCaches.get(cacheKey);
+    if (!cachedCanvas) {
       const offW = 256;
       const offH = 144;
-      const offCanvas = cached?.canvas ?? document.createElement("canvas");
+      const offCanvas = document.createElement("canvas");
       offCanvas.width = offW;
       offCanvas.height = offH;
       const offCtx = offCanvas.getContext("2d");
@@ -527,15 +530,19 @@ function renderCinematicAtmosphere(
           beatPulse: 0.16,
         };
         renderCinematicAtmosphereDirect(offCtx, offW, offH, style, refCam, refAudio, 0);
-        cached = { key: cacheKey, canvas: offCanvas };
-        atmosphereCacheOwner.atmosphereCache = cached;
+        if (atmosphereCacheOwner.atmosphereCaches.size >= 12) {
+          const oldest = atmosphereCacheOwner.atmosphereCaches.keys().next().value;
+          if (oldest !== undefined) atmosphereCacheOwner.atmosphereCaches.delete(oldest);
+        }
+        atmosphereCacheOwner.atmosphereCaches.set(cacheKey, offCanvas);
+        cachedCanvas = offCanvas;
       }
     }
-    if (cached && cached.key === cacheKey) {
+    if (cachedCanvas) {
       ctx.save();
       ctx.globalCompositeOperation = "source-over";
       ctx.globalAlpha = 1;
-      ctx.drawImage(cached.canvas, 0, 0, width, height);
+      ctx.drawImage(cachedCanvas, 0, 0, width, height);
       ctx.restore();
       return;
     }
@@ -1351,7 +1358,7 @@ interface WorldSceneRenderParams {
   coverCrossfadeAlpha?: number;
   typeMaskCanvas: HTMLCanvasElement | null;
   atmosphereCacheOwner?: {
-    atmosphereCache: { key: string; canvas: HTMLCanvasElement } | null;
+    atmosphereCaches: Map<string, HTMLCanvasElement>;
   };
   skipBackgroundFill?: boolean;
 }
@@ -1827,15 +1834,29 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
       duration,
     });
     state.allowedPolarityNodeIndices = computeAllowedPolarityNodes(state.plan);
-    state.measureCache = createArkTextMeasureCache(getArkFontEpoch());
-
-    // Preload exact CJK/Latin web-font subsets for 100% of this song's characters
-    const fontSampleParts: string[] = [songTitle, songArtist];
-    for (const node of state.plan.nodes) {
-      if (node.text) fontSampleParts.push(node.text);
-      if (node.translation) fontSampleParts.push(node.translation);
+    // Keep warm text measurement cache across pure styleMode switches on the same song!
+    if (!isSameSongAsyncRefill) {
+      state.measureCache = createArkTextMeasureCache(getArkFontEpoch());
     }
-    preloadArkFontsForText(fontSampleParts.join(""));
+
+    // Defer per-song font subset preloading out of the synchronous switch frame & skip if lyrics didn't change
+    const fontTextKey = `${songIdentity}|${hashString(lyricsText)}|${hashString(translationLyricsText)}`;
+    if (state.lastFontPreloadedTextKey !== fontTextKey) {
+      state.lastFontPreloadedTextKey = fontTextKey;
+      const fontSampleParts: string[] = [songTitle, songArtist];
+      for (const node of state.plan.nodes) {
+        if (node.text) fontSampleParts.push(node.text);
+        if (node.translation) fontSampleParts.push(node.translation);
+      }
+      const sampleText = fontSampleParts.join("");
+      if (typeof setTimeout === "function") {
+        setTimeout(() => {
+          preloadArkFontsForText(sampleText);
+        }, 80);
+      } else {
+        preloadArkFontsForText(sampleText);
+      }
+    }
 
     // Seamless async lyrics refill: trigger a crisp W1 cut into the real-lyrics world without resetting clock!
     if (isSameSongAsyncRefill && prevWasInstrumental && !state.plan.instrumental) {

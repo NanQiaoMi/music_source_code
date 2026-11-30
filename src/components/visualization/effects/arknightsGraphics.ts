@@ -978,11 +978,11 @@ function getOrCreateFilmGrainTile(isLight: boolean): HTMLCanvasElement | null {
   if (isLight && filmGrainLightTile) return filmGrainLightTile;
   if (!isLight && filmGrainDarkTile) return filmGrainDarkTile;
 
-  const size = 256;
+  const size = 128;
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
-  const tctx = canvas.getContext("2d");
+  const tctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!tctx || typeof tctx.fillRect !== "function") return null;
 
   tctx.clearRect(0, 0, size, size);
@@ -1042,11 +1042,11 @@ function getOrCreateCottonPaperTile(): HTMLCanvasElement | null {
   if (typeof document === "undefined") return null;
   if (cottonPaperTile) return cottonPaperTile;
 
-  const size = 256;
+  const size = 128;
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
-  const tctx = canvas.getContext("2d");
+  const tctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!tctx || typeof tctx.beginPath !== "function") return null;
 
   tctx.clearRect(0, 0, size, size);
@@ -1079,11 +1079,11 @@ function getOrCreateXuanPaperTile(): HTMLCanvasElement | null {
   if (typeof document === "undefined") return null;
   if (xuanPaperTile) return xuanPaperTile;
 
-  const size = 256;
+  const size = 128;
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
-  const tctx = canvas.getContext("2d");
+  const tctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!tctx || typeof tctx.fillRect !== "function") return null;
 
   tctx.clearRect(0, 0, size, size);
@@ -1138,11 +1138,11 @@ function getOrCreateGildedVellumTile(): HTMLCanvasElement | null {
   if (typeof document === "undefined") return null;
   if (gildedVellumTile) return gildedVellumTile;
 
-  const size = 256;
+  const size = 128;
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
-  const tctx = canvas.getContext("2d");
+  const tctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!tctx || typeof tctx.fillRect !== "function") return null;
 
   tctx.clearRect(0, 0, size, size);
@@ -1190,11 +1190,11 @@ function getOrCreateCausticEtchTile(): HTMLCanvasElement | null {
   if (typeof document === "undefined") return null;
   if (causticEtchTile) return causticEtchTile;
 
-  const size = 256;
+  const size = 128;
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
-  const tctx = canvas.getContext("2d");
+  const tctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!tctx || typeof tctx.fillRect !== "function") return null;
 
   tctx.clearRect(0, 0, size, size);

@@ -4904,3 +4904,59 @@ describe("V21 Victoria Opera & 12-style PORTAL_THROUGH_LETTER graphics redesign"
     }
   });
 });
+
+describe("V22 Switching Performance — Zero-Readback Progressive Cover Bake & Multi-Slot Cache", () => {
+  it("returns an instant <=256px preview from ArknightsCoverPlateCache without synchronous getImageData stall", async () => {
+    const cache = new ArknightsCoverPlateCache();
+    let getImageDataCalls = 0;
+
+    const origCreate = document.createElement.bind(document);
+    const spy = vi.spyOn(document, "createElement").mockImplementation(((tagName: string) => {
+      const el = origCreate(tagName);
+      if (tagName.toLowerCase() === "canvas") {
+        const fakeCanvas = el as HTMLCanvasElement;
+        fakeCanvas.getContext = (() => ({
+          drawImage: () => undefined,
+          fillRect: () => undefined,
+          getImageData: (_x: number, _y: number, w: number, h: number) => {
+            getImageDataCalls += 1;
+            return { data: new Uint8ClampedArray(Math.max(1, w * h * 4)), width: w, height: h };
+          },
+          putImageData: () => undefined,
+        })) as unknown as HTMLCanvasElement["getContext"];
+      }
+      return el;
+    }) as typeof document.createElement);
+
+    try {
+      const fakeImg = { naturalWidth: 1024, naturalHeight: 1024 } as HTMLImageElement;
+      const status = cache.registerImageForTest("https://fast-cover.example.com/a.jpg", fakeImg);
+      expect(status).toBe("clean");
+
+      // Reset count after initial 1x1 CORS probe
+      getImageDataCalls = 0;
+
+      // Calling getStylizedPlate in a render frame MUST NOT synchronously call getImageData!
+      const preview = cache.getStylizedPlate(
+        "https://fast-cover.example.com/a.jpg",
+        resolveArkArtStyle(9)
+      );
+      expect(preview).not.toBeNull();
+      expect(preview!.width).toBeLessThanOrEqual(256);
+      expect(preview!.height).toBeLessThanOrEqual(256);
+      expect(getImageDataCalls).toBe(0);
+
+      // Once async idle bake runs, the full stylized plate upgrades cleanly
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      expect(getImageDataCalls).toBeGreaterThanOrEqual(1);
+      const baked = cache.getStylizedPlate(
+        "https://fast-cover.example.com/a.jpg",
+        resolveArkArtStyle(9)
+      );
+      expect(baked).not.toBeNull();
+      expect(baked!.width).toBeLessThanOrEqual(256);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});

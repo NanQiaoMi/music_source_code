@@ -37,8 +37,8 @@ import {
   smoothstep,
 } from "./arknightsTheme";
 
-const MAX_BAKE_SIZE = 512;
-const MAX_LRU_PLATES = 18;
+const MAX_BAKE_SIZE = 256;
+const MAX_LRU_PLATES = 36;
 
 export type CoverSourceStatus = "loading" | "clean" | "tainted" | "error";
 
@@ -129,7 +129,7 @@ function bakeStylizedPlateCanvas(
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
-  const bctx = canvas.getContext("2d");
+  const bctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!bctx || typeof bctx.drawImage !== "function") return null;
 
   try {
@@ -835,11 +835,73 @@ export function drawCoverImageCropped(
   ctx.drawImage(source, sx, sy, sw, sh, dx, dy, dw, dh);
 }
 
+/**
+ * Zero-readback GPU-fast tinted preview plate (~0.3ms, zero `getImageData` CPU stall) used
+ * immediately on song/style switch while the full mezzotint Sobel bake runs on an idle slice.
+ */
+function buildFastTintedPreviewCanvas(
+  img: HTMLImageElement,
+  style: ArkArtStyleSpec
+): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  const natW = Math.max(1, img.naturalWidth || img.width || MAX_BAKE_SIZE);
+  const natH = Math.max(1, img.naturalHeight || img.height || MAX_BAKE_SIZE);
+  const scale = Math.min(1, MAX_BAKE_SIZE / Math.max(natW, natH));
+  const w = Math.max(16, Math.round(natW * scale));
+  const h = Math.max(16, Math.round(natH * scale));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const pctx = canvas.getContext("2d");
+  if (!pctx || typeof pctx.drawImage !== "function") return null;
+  try {
+    pctx.drawImage(img, 0, 0, w, h);
+    const [bgR, bgG, bgB] = parseHexRgb(style.bg);
+    const [accR, accG, accB] = parseHexRgb(style.accent);
+    pctx.fillStyle = `rgba(${bgR}, ${bgG}, ${bgB}, ${style.isLight ? 0.22 : 0.34})`;
+    pctx.fillRect(0, 0, w, h);
+    pctx.fillStyle = `rgba(${accR}, ${accG}, ${accB}, ${style.isLight ? 0.08 : 0.12})`;
+    pctx.fillRect(0, 0, w, h);
+    return canvas;
+  } catch {
+    return null;
+  }
+}
+
+function scheduleIdleBake(task: () => void): void {
+  if (typeof window !== "undefined") {
+    const ric = (
+      window as unknown as {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      }
+    ).requestIdleCallback;
+    if (typeof ric === "function") {
+      ric(task, { timeout: 140 });
+      return;
+    }
+  }
+  setTimeout(task, 24);
+}
+
 export class ArknightsCoverPlateCache {
   private readonly sources = new Map<string, CoverSourceEntry>();
   private readonly plates = new Map<string, HTMLCanvasElement>();
+  private readonly previews = new Map<string, HTMLCanvasElement>();
+  private readonly pendingBakeKeys = new Set<string>();
+  private readonly bakeQueue: Array<{
+    plateKey: string;
+    entry: CoverSourceEntry;
+    style: ArkArtStyleSpec;
+  }> = [];
+  private bakeWorkerScheduled = false;
 
-  /** Request a stylized CORS-verified 512px plate canvas for `(url, style)`. Returns `null` if unavailable or tainted. */
+  /**
+   * Request a stylized CORS-verified plate canvas for `(url, style)`.
+   * Returns `null` if unavailable or tainted.
+   * V22 Performance: Never stalls `requestAnimationFrame` with synchronous `getImageData` pixel loops —
+   * returns an instant GPU-tinted preview immediately and upgrades seamlessly once idle bake finishes.
+   */
   getStylizedPlate(url: string | null, style: ArkArtStyleSpec): HTMLCanvasElement | null {
     if (!url) return null;
 
@@ -860,21 +922,57 @@ export class ArknightsCoverPlateCache {
       return cached;
     }
 
-    const baked = bakeStylizedPlateCanvas(entry.image, style);
-    if (!baked) {
-      entry.status = "tainted";
-      entry.image = null;
-      return null;
-    }
-
-    if (this.plates.size >= MAX_LRU_PLATES) {
-      const oldestKey = this.plates.keys().next().value;
-      if (oldestKey !== undefined) {
-        this.plates.delete(oldestKey);
+    // Return instant zero-readback GPU preview and queue full mezzotint bake asynchronously
+    let preview = this.previews.get(plateKey);
+    if (!preview) {
+      const built = buildFastTintedPreviewCanvas(entry.image, style);
+      if (built) {
+        if (this.previews.size >= MAX_LRU_PLATES) {
+          const oldestPreview = this.previews.keys().next().value;
+          if (oldestPreview !== undefined) this.previews.delete(oldestPreview);
+        }
+        this.previews.set(plateKey, built);
+        preview = built;
       }
     }
-    this.plates.set(plateKey, baked);
-    return baked;
+
+    if (!this.pendingBakeKeys.has(plateKey)) {
+      this.pendingBakeKeys.add(plateKey);
+      this.bakeQueue.push({ plateKey, entry, style });
+      this.pumpBakeQueue();
+    }
+
+    return preview ?? null;
+  }
+
+  private pumpBakeQueue(): void {
+    if (this.bakeWorkerScheduled || this.bakeQueue.length === 0) return;
+    this.bakeWorkerScheduled = true;
+    scheduleIdleBake(() => {
+      this.bakeWorkerScheduled = false;
+      // Process at most ONE plate per idle slice so main thread never drops a frame
+      const job = this.bakeQueue.shift();
+      if (job) {
+        this.pendingBakeKeys.delete(job.plateKey);
+        if (job.entry.status === "clean" && job.entry.image && !this.plates.has(job.plateKey)) {
+          const baked = bakeStylizedPlateCanvas(job.entry.image, job.style);
+          if (baked) {
+            if (this.plates.size >= MAX_LRU_PLATES) {
+              const oldestKey = this.plates.keys().next().value;
+              if (oldestKey !== undefined) this.plates.delete(oldestKey);
+            }
+            this.plates.set(job.plateKey, baked);
+            this.previews.delete(job.plateKey);
+          } else {
+            job.entry.status = "tainted";
+            job.entry.image = null;
+          }
+        }
+      }
+      if (this.bakeQueue.length > 0) {
+        this.pumpBakeQueue();
+      }
+    });
   }
 
   getSourceStatus(url: string): CoverSourceStatus | null {
