@@ -48,8 +48,8 @@ function renderAmbientCoverBackdrop(
 
   ctx.save();
   ctx.globalCompositeOperation = "source-over";
-  // Softly blend song artwork into the deep backdrop with gentle parallax pan
-  ctx.globalAlpha = style.isLight ? 0.085 : 0.145;
+  // V17 Luminous soft-graded album-art backdrop with gentle Ken Burns drift & palette glaze
+  ctx.globalAlpha = style.isLight ? 0.16 : 0.28;
   const focalX = clamp(
     0.5 + Math.sin(t60 * 0.07) * 0.05 + clamp(cam.x * 0.000015, -0.06, 0.06),
     0.25,
@@ -63,23 +63,23 @@ function renderAmbientCoverBackdrop(
   drawCoverImageCropped(ctx, coverPlate, 0, 0, width, height, {
     focalX,
     focalY,
-    zoom: 1.16 + Math.sin(t60 * 0.11) * 0.03,
+    zoom: 1.18 + Math.sin(t60 * 0.11) * 0.035,
   });
 
-  // Style-native atmospheric glaze veil ensuring crisp palette identity & high lyric legibility
+  // Balanced cinema tonal color-grade veil (keeps center lyric contrast razor-sharp while letting rich imagery breathe)
   ctx.globalAlpha = 1;
   if (typeof ctx.createRadialGradient === "function") {
     const glaze = ctx.createRadialGradient(
       width * 0.5,
-      height * 0.48,
+      height * 0.46,
       0,
       width * 0.5,
       height * 0.5,
-      Math.hypot(width, height) * 0.62
+      Math.hypot(width, height) * 0.64
     );
-    glaze.addColorStop(0, hexToRgba(style.bg, style.isLight ? 0.52 : 0.48));
-    glaze.addColorStop(0.68, hexToRgba(style.bg, style.isLight ? 0.76 : 0.74));
-    glaze.addColorStop(1, hexToRgba(style.bg, style.isLight ? 0.9 : 0.92));
+    glaze.addColorStop(0, hexToRgba(style.bg, style.isLight ? 0.36 : 0.32));
+    glaze.addColorStop(0.58, hexToRgba(style.bg, style.isLight ? 0.56 : 0.54));
+    glaze.addColorStop(1, hexToRgba(style.bg, style.isLight ? 0.8 : 0.82));
     ctx.fillStyle = glaze;
     ctx.fillRect(0, 0, width, height);
   }
@@ -316,30 +316,30 @@ export function renderScenicCinemaBackdrop(
         ctx.fill();
       }
 
-      // Monumental cathedral pointed nave arcade flanking left and right edges
-      const archW = width * 0.26;
-      const archH = height * 0.88;
+      // Monumental cathedral pointed nave arcade flanking left and right edges (crisp sculptural presence)
+      const archW = width * 0.28;
+      const archH = height * 0.9;
       drawGothicPointedArchTracery(
         ctx,
         width * 0.14 + px * 0.55,
-        height * 0.08 + py * 0.3,
+        height * 0.06 + py * 0.3,
         archW,
         archH,
         style.accent,
         style.accent2,
         t60 * 0.25,
-        0.24
+        0.38
       );
       drawGothicPointedArchTracery(
         ctx,
         width * 0.86 + px * 0.55,
-        height * 0.08 + py * 0.3,
+        height * 0.06 + py * 0.3,
         archW,
         archH,
         style.accent,
         style.accent2,
         t60 * 0.25 + 1.1,
-        0.24
+        0.38
       );
       // Central translucent rose window filigree watermark
       drawGothicRoseTracery(
@@ -351,7 +351,7 @@ export function renderScenicCinemaBackdrop(
         style.accent,
         style.accent2,
         t60 * 0.12,
-        0.16
+        0.26
       );
       break;
     }
@@ -801,8 +801,8 @@ export function renderScenicCinemaBackdrop(
       ctx.fill();
 
       // Luminous contour rim along the landship deck crest
-      ctx.strokeStyle = hexToRgba(style.accent2, 0.36 + beat * 0.12);
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = hexToRgba(style.accent2, 0.52 + beat * 0.16);
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(shipX - width * 0.36, horizonY);
       ctx.lineTo(shipX - width * 0.24, horizonY - height * 0.12);
@@ -813,13 +813,28 @@ export function renderScenicCinemaBackdrop(
       ctx.lineTo(shipX + width * 0.38, horizonY);
       ctx.stroke();
 
-      // Soaring antenna comm needle spire
-      ctx.strokeStyle = hexToRgba(style.accent, 0.44);
-      ctx.lineWidth = 1.2;
+      // Warm glowing command bridge viewport pips & beacon spire along Rhodes Island deck
+      for (let w = 0; w < 6; w += 1) {
+        const wx = shipX - width * 0.16 + w * width * 0.055;
+        const wy = horizonY - height * (w >= 3 ? 0.17 : 0.09);
+        ctx.fillStyle = hexToRgba(w % 2 === 0 ? style.accent : style.accent2, 0.45 + beat * 0.2);
+        ctx.beginPath();
+        ctx.arc(wx, wy, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Soaring antenna comm needle spire + pulsing beacon star
+      const spireTopY = horizonY - height * 0.42;
+      ctx.strokeStyle = hexToRgba(style.accent, 0.56);
+      ctx.lineWidth = 1.3;
       ctx.beginPath();
       ctx.moveTo(shipX + width * 0.08, horizonY - height * 0.23);
-      ctx.lineTo(shipX + width * 0.08, horizonY - height * 0.42);
+      ctx.lineTo(shipX + width * 0.08, spireTopY);
       ctx.stroke();
+      ctx.fillStyle = hexToRgba(style.accent, 0.72 + beat * 0.24);
+      ctx.beginPath();
+      ctx.arc(shipX + width * 0.08, spireTopY, 3.2 + beat * 1.6, 0, Math.PI * 2);
+      ctx.fill();
       break;
     }
   }

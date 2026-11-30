@@ -16,10 +16,8 @@ import type { ArkNodeLifecycle } from "./arknightsCamera";
 import { drawCoverImageCropped } from "./arknightsCoverPlate";
 import {
   drawCalligraphicBrushDivider,
-  drawCornerBrackets,
-  drawCropMarks,
-  drawDataMatrix2D,
   drawRegistrationCross,
+  drawSculptedCornerFlourish,
 } from "./arknightsGraphics";
 import { drawArchitecturalStyleArtwork } from "./arknightsStyleArtwork";
 import type { ArkCanvasNode } from "./arknightsPlanner";
@@ -3109,24 +3107,34 @@ export function drawApertureMediaPlate(
     frameKind === "endfield-industrial" ||
     frameKind === "kazimierz-arena"
   ) {
-    drawCornerBrackets(ctx, x - 5, y - 5, w + 10, h + 10, 14, hexToRgba(style.accent, 0.78), 1.3);
-    drawCropMarks(ctx, x, y, w, h, 4, 9, hexToRgba(style.muted, 0.55), 0.9);
-    if (
-      (frameKind === "endfield-industrial" || frameKind === "kazimierz-arena") &&
-      w >= 96 &&
-      h >= 72
-    ) {
-      drawDataMatrix2D(
-        ctx,
-        x + w - 24,
-        y + h - 24,
-        18,
-        rc.node.seed + 23,
-        style.ink,
-        style.accent,
-        Math.floor(rc.t12 * 12)
-      );
-    }
+    // V17 Sculpted crystalline facet corner flourishes (replaces boxy corner brackets, crop marks & QR square block!)
+    const fSize = Math.min(26, Math.min(w, h) * 0.22);
+    drawSculptedCornerFlourish(
+      ctx,
+      x - 4,
+      y - 4,
+      fSize,
+      1,
+      1,
+      "crystalline-facet",
+      style.accent,
+      style.accent2,
+      rc.t60,
+      0.84
+    );
+    drawSculptedCornerFlourish(
+      ctx,
+      x + w + 4,
+      y + h + 4,
+      fSize,
+      -1,
+      -1,
+      "crystalline-facet",
+      style.accent,
+      style.accent2,
+      rc.t60,
+      0.84
+    );
   } else if (frameKind === "siracusa-noir") {
     ctx.fillStyle = hexToRgba(style.accent, 0.88);
     ctx.font = buildArkFont("MONO_DATA", 9.5, 700);
@@ -3206,7 +3214,32 @@ export function drawCollageStripMediaPlate(
     frameKind === "endfield-industrial" ||
     frameKind === "kazimierz-arena"
   ) {
-    drawCornerBrackets(ctx, x - 6, y - 6, w + 12, h + 12, 14, hexToRgba(style.accent, 0.72), 1.2);
+    drawSculptedCornerFlourish(
+      ctx,
+      x - 5,
+      y - 5,
+      22,
+      1,
+      1,
+      "crystalline-facet",
+      style.accent,
+      style.accent2,
+      rc.t60,
+      0.8
+    );
+    drawSculptedCornerFlourish(
+      ctx,
+      x + w + 5,
+      y + h + 5,
+      22,
+      -1,
+      -1,
+      "crystalline-facet",
+      style.accent,
+      style.accent2,
+      rc.t60,
+      0.8
+    );
   }
 }
 
