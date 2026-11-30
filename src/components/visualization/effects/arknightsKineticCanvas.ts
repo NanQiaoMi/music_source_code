@@ -567,57 +567,91 @@ function renderCinematicAtmosphereDirect(
   ctx.globalAlpha = 1;
 
   if (style.isLight) {
-    // Strictly light-safe source-over radial paper/sky luminescence (ZERO screen/lighter!)
-    const lightBase = ctx.createRadialGradient(cx, cy * 0.85, 0, width * 0.5, height * 0.5, maxR);
-    const centerAlpha = clamp(0.52 + audioFrame.beatPulse * 0.06, 0.5, 0.62);
+    // V15 Multi-layer light-safe museum/cathedral/alpine daylight grading (strictly source-over, ZERO screen/lighter!)
+    const lightBase = ctx.createRadialGradient(
+      cx,
+      cy * 0.72,
+      0,
+      width * 0.5,
+      height * 0.5,
+      maxR * 1.05
+    );
+    const centerAlpha = clamp(0.58 + audioFrame.beatPulse * 0.08, 0.54, 0.72);
     if (frameKind === "kjerag-glacier") {
-      lightBase.addColorStop(0, `rgba(244, 249, 255, ${centerAlpha.toFixed(3)})`);
-      lightBase.addColorStop(0.65, "rgba(210, 224, 238, 0.22)");
-      lightBase.addColorStop(1, "rgba(162, 188, 212, 0.24)");
+      lightBase.addColorStop(0, `rgba(248, 252, 255, ${centerAlpha.toFixed(3)})`);
+      lightBase.addColorStop(0.55, "rgba(218, 232, 246, 0.34)");
+      lightBase.addColorStop(1, "rgba(156, 184, 214, 0.32)");
     } else if (frameKind === "laterano-liturgical") {
       lightBase.addColorStop(
         0,
-        `rgba(255, 250, 236, ${Math.min(0.64, centerAlpha + 0.02).toFixed(3)})`
+        `rgba(255, 251, 240, ${Math.min(0.72, centerAlpha + 0.04).toFixed(3)})`
       );
-      lightBase.addColorStop(0.65, "rgba(236, 224, 198, 0.24)");
-      lightBase.addColorStop(1, "rgba(206, 186, 148, 0.24)");
+      lightBase.addColorStop(0.55, "rgba(240, 226, 196, 0.32)");
+      lightBase.addColorStop(1, "rgba(204, 178, 134, 0.3)");
     } else {
-      lightBase.addColorStop(0, `rgba(252, 248, 238, ${centerAlpha.toFixed(3)})`);
-      lightBase.addColorStop(0.68, "rgba(224, 216, 198, 0.22)");
-      lightBase.addColorStop(1, "rgba(190, 178, 156, 0.24)");
+      lightBase.addColorStop(0, `rgba(254, 250, 240, ${centerAlpha.toFixed(3)})`);
+      lightBase.addColorStop(0.58, "rgba(226, 216, 196, 0.3)");
+      lightBase.addColorStop(1, "rgba(186, 172, 148, 0.3)");
     }
     ctx.fillStyle = lightBase;
+    ctx.fillRect(0, 0, width, height);
+
+    // Secondary diagonal clerestory / warm paper sunlit sweep + opposing cool rim wash
+    const sunWash = ctx.createLinearGradient(0, 0, width, height);
+    if (frameKind === "laterano-liturgical") {
+      sunWash.addColorStop(0, hexToRgba(style.accent, 0.12 * beatBoost));
+      sunWash.addColorStop(0.45, "rgba(255, 248, 230, 0.04)");
+      sunWash.addColorStop(1, hexToRgba(style.accent2, 0.11));
+    } else if (frameKind === "kjerag-glacier") {
+      sunWash.addColorStop(0, hexToRgba(style.accent, 0.11 * beatBoost));
+      sunWash.addColorStop(0.5, "rgba(240, 248, 255, 0.04)");
+      sunWash.addColorStop(1, hexToRgba(style.accent2, 0.08));
+    } else {
+      sunWash.addColorStop(0, hexToRgba(style.accent, 0.085 * beatBoost));
+      sunWash.addColorStop(0.5, "rgba(245, 238, 224, 0.04)");
+      sunWash.addColorStop(1, hexToRgba(style.ink, 0.08));
+    }
+    ctx.fillStyle = sunWash;
     ctx.fillRect(0, 0, width, height);
     ctx.restore();
     return;
   }
 
+  // V15 Base vertical cinema sky/horizon tonal gradient for deep atmospheric grounding
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+  skyGrad.addColorStop(0, hexToRgba(style.surface, 0.38));
+  skyGrad.addColorStop(0.52, hexToRgba(style.bg, 0.08));
+  skyGrad.addColorStop(1, hexToRgba("#030406", 0.52));
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, width, height);
+
   switch (frameKind) {
     case "apollo-orbital": {
-      // Deep-space cyan upper-left bloom + warm amber lower-right orbital horizon arc
+      // Deep-space sapphire nebula upper-left bloom + warm amber lower-right planetary limb glow
       const g1 = ctx.createRadialGradient(
-        width * 0.24,
+        width * 0.22 + Math.sin(t60 * 0.18) * width * 0.04,
         height * 0.2,
         0,
         width * 0.24,
-        height * 0.2,
-        maxR * 0.72 * pulse
+        height * 0.22,
+        maxR * 0.84 * pulse
       );
-      g1.addColorStop(0, hexToRgba(style.accent, clamp(0.14 * beatBoost, 0, 0.24)));
-      g1.addColorStop(0.55, hexToRgba(style.surface, 0.28));
+      g1.addColorStop(0, hexToRgba(style.accent, clamp(0.24 * beatBoost, 0, 0.36)));
+      g1.addColorStop(0.45, hexToRgba(style.surface, 0.36));
       g1.addColorStop(1, hexToRgba(style.bg, 0));
       ctx.fillStyle = g1;
       ctx.fillRect(0, 0, width, height);
 
       const g2 = ctx.createRadialGradient(
         width * 0.82,
-        height * 0.9,
+        height * 0.92,
         0,
-        width * 0.82,
-        height * 0.9,
-        maxR * 0.65
+        width * 0.8,
+        height * 0.88,
+        maxR * 0.78
       );
-      g2.addColorStop(0, hexToRgba(style.accent2, clamp(0.14 * beatBoost, 0, 0.24)));
+      g2.addColorStop(0, hexToRgba(style.accent2, clamp(0.24 * beatBoost, 0, 0.36)));
+      g2.addColorStop(0.5, hexToRgba(style.danger, 0.09));
       g2.addColorStop(1, hexToRgba(style.bg, 0));
       ctx.fillStyle = g2;
       ctx.fillRect(0, 0, width, height);
@@ -625,82 +659,140 @@ function renderCinematicAtmosphereDirect(
     }
 
     case "aegir-abyssal": {
-      // Underwater bioluminescent descending light cone + deep abyssal trench gradient
+      // Bioluminescent surface caustic canopy descending into deep cerulean abyss
       const cone = ctx.createRadialGradient(
-        width * 0.5 + Math.sin(t60 * 0.22) * width * 0.08,
-        -height * 0.08,
+        width * 0.5 + Math.sin(t60 * 0.22) * width * 0.1,
+        -height * 0.06,
         10,
         width * 0.5,
-        height * 0.45,
-        maxR * 0.82 * pulse
+        height * 0.48,
+        maxR * 0.95 * pulse
       );
-      cone.addColorStop(0, hexToRgba(style.accent, clamp(0.16 * beatBoost, 0, 0.26)));
-      cone.addColorStop(0.5, hexToRgba("#0D2B3E", 0.35));
-      cone.addColorStop(1, hexToRgba("#02080E", 0.45));
+      cone.addColorStop(0, hexToRgba(style.accent, clamp(0.28 * beatBoost, 0, 0.4)));
+      cone.addColorStop(0.38, hexToRgba("#0F3952", 0.44));
+      cone.addColorStop(0.75, hexToRgba("#071C2B", 0.36));
+      cone.addColorStop(1, hexToRgba("#02080E", 0.55));
       ctx.fillStyle = cone;
+      ctx.fillRect(0, 0, width, height);
+
+      const bioRim = ctx.createRadialGradient(
+        width * 0.16,
+        height * 0.84,
+        0,
+        width * 0.18,
+        height * 0.84,
+        maxR * 0.52
+      );
+      bioRim.addColorStop(0, hexToRgba(style.accent2, clamp(0.16 * beatBoost, 0, 0.24)));
+      bioRim.addColorStop(1, hexToRgba(style.bg, 0));
+      ctx.fillStyle = bioRim;
       ctx.fillRect(0, 0, width, height);
       break;
     }
 
     case "siracusa-noir": {
-      const g = ctx.createRadialGradient(cx * 0.9, cy * 0.85, 0, cx, cy, maxR * 0.88);
-      g.addColorStop(0, hexToRgba(style.surface, 0.42));
-      g.addColorStop(0.6, hexToRgba(style.accent, clamp(0.075 * beatBoost, 0, 0.14)));
-      g.addColorStop(1, hexToRgba("#040406", 0.48));
+      // 35mm neo-noir smoky key spotlight + crimson velvet rim flare
+      const g = ctx.createRadialGradient(cx * 0.88, cy * 0.78, 0, cx, cy, maxR * 0.96);
+      g.addColorStop(0, hexToRgba(style.surface, 0.54));
+      g.addColorStop(0.52, hexToRgba(style.accent, clamp(0.14 * beatBoost, 0, 0.24)));
+      g.addColorStop(1, hexToRgba("#030305", 0.62));
       ctx.fillStyle = g;
+      ctx.fillRect(0, 0, width, height);
+
+      const goldRim = ctx.createRadialGradient(
+        width * 0.86,
+        height * 0.18,
+        0,
+        width * 0.86,
+        height * 0.18,
+        maxR * 0.48
+      );
+      goldRim.addColorStop(0, hexToRgba(style.accent2, clamp(0.14 * beatBoost, 0, 0.22)));
+      goldRim.addColorStop(1, hexToRgba(style.bg, 0));
+      ctx.fillStyle = goldRim;
       ctx.fillRect(0, 0, width, height);
       break;
     }
 
     case "yan-cartography": {
-      const g = ctx.createRadialGradient(cx, cy * 0.92, 0, width * 0.5, height * 0.5, maxR * 0.85);
-      g.addColorStop(0, hexToRgba(style.accent2, clamp(0.095 * beatBoost, 0, 0.16)));
-      g.addColorStop(0.55, hexToRgba(style.surface, 0.36));
-      g.addColorStop(1, hexToRgba("#0A0F0D", 0.42));
+      // Painterly celadon jade mountain mist dome + warm cinnabar lantern horizon glow
+      const g = ctx.createRadialGradient(cx, cy * 0.84, 0, width * 0.5, height * 0.5, maxR * 0.95);
+      g.addColorStop(0, hexToRgba(style.accent2, clamp(0.19 * beatBoost, 0, 0.3)));
+      g.addColorStop(0.5, hexToRgba(style.surface, 0.44));
+      g.addColorStop(1, hexToRgba("#080E0B", 0.56));
       ctx.fillStyle = g;
+      ctx.fillRect(0, 0, width, height);
+
+      const cinnabarGlow = ctx.createRadialGradient(
+        width * 0.8,
+        height * 0.24,
+        0,
+        width * 0.8,
+        height * 0.24,
+        maxR * 0.52
+      );
+      cinnabarGlow.addColorStop(0, hexToRgba(style.accent, clamp(0.15 * beatBoost, 0, 0.24)));
+      cinnabarGlow.addColorStop(1, hexToRgba(style.bg, 0));
+      ctx.fillStyle = cinnabarGlow;
       ctx.fillRect(0, 0, width, height);
       break;
     }
 
     case "victoria-brass": {
+      // Royal opera golden stage footlight + deep burgundy velvet upper canopy
       const g = ctx.createRadialGradient(
         width * 0.5,
-        height * 0.86,
+        height * 0.92,
         0,
         width * 0.5,
-        height * 0.5,
-        maxR * 0.9
+        height * 0.55,
+        maxR * 0.98
       );
-      g.addColorStop(0, hexToRgba(style.accent, clamp(0.12 * beatBoost, 0, 0.2)));
-      g.addColorStop(0.5, hexToRgba(style.accent2, 0.09));
-      g.addColorStop(1, hexToRgba("#090305", 0.45));
+      g.addColorStop(0, hexToRgba(style.accent, clamp(0.24 * beatBoost, 0, 0.34)));
+      g.addColorStop(0.45, hexToRgba(style.accent2, 0.16));
+      g.addColorStop(1, hexToRgba("#090305", 0.58));
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, width, height);
       break;
     }
 
     case "sami-aurora": {
+      // Vivid dual-band boreal emerald & violet aurora sky curtain
       const g = ctx.createLinearGradient(0, 0, width, height);
-      g.addColorStop(0, hexToRgba(style.accent, clamp(0.14 * beatBoost, 0, 0.24)));
-      g.addColorStop(0.45, hexToRgba(style.accent2, clamp(0.1 * beatBoost, 0, 0.18)));
-      g.addColorStop(1, hexToRgba("#040A0B", 0.42));
+      g.addColorStop(0, hexToRgba(style.accent, clamp(0.24 * beatBoost, 0, 0.36)));
+      g.addColorStop(0.46, hexToRgba(style.accent2, clamp(0.19 * beatBoost, 0, 0.3)));
+      g.addColorStop(1, hexToRgba("#03090B", 0.54));
       ctx.fillStyle = g;
+      ctx.fillRect(0, 0, width, height);
+
+      const zenith = ctx.createRadialGradient(
+        width * 0.5 + Math.sin(t60 * 0.25) * width * 0.12,
+        height * 0.16,
+        0,
+        width * 0.5,
+        height * 0.25,
+        maxR * 0.7
+      );
+      zenith.addColorStop(0, hexToRgba(style.accent, clamp(0.18 * beatBoost, 0, 0.28)));
+      zenith.addColorStop(1, hexToRgba(style.bg, 0));
+      ctx.fillStyle = zenith;
       ctx.fillRect(0, 0, width, height);
       break;
     }
 
     case "kazimierz-arena": {
+      // Dramatic twin neon stadium floods (amber-gold zenith + electric magenta flank)
       const g = ctx.createRadialGradient(
         width * 0.5,
-        height * 0.18,
+        height * 0.14,
         0,
         width * 0.5,
         height * 0.5,
-        maxR * 0.88 * pulse
+        maxR * 0.94 * pulse
       );
-      g.addColorStop(0, hexToRgba(style.accent, clamp(0.14 * beatBoost, 0, 0.24)));
-      g.addColorStop(0.55, hexToRgba(style.accent2, clamp(0.09 * beatBoost, 0, 0.16)));
-      g.addColorStop(1, hexToRgba("#06040C", 0.45));
+      g.addColorStop(0, hexToRgba(style.accent, clamp(0.24 * beatBoost, 0, 0.36)));
+      g.addColorStop(0.48, hexToRgba(style.accent2, clamp(0.15 * beatBoost, 0, 0.24)));
+      g.addColorStop(1, hexToRgba("#05030B", 0.58));
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, width, height);
       break;
@@ -709,11 +801,25 @@ function renderCinematicAtmosphereDirect(
     case "endfield-industrial":
     case "prts-tactical":
     default: {
-      const g = ctx.createRadialGradient(cx, cy, 0, width * 0.5, height * 0.5, maxR * 0.86);
-      g.addColorStop(0, hexToRgba(style.surface, 0.48));
-      g.addColorStop(0.65, hexToRgba(style.accent2, clamp(0.055 * beatBoost, 0, 0.12)));
-      g.addColorStop(1, hexToRgba("#07090B", 0.42));
+      // Sculpted cold-steel monolith spotlight + cyan/volt industrial rim bounce
+      const g = ctx.createRadialGradient(cx, cy * 0.86, 0, width * 0.5, height * 0.5, maxR * 0.94);
+      g.addColorStop(0, hexToRgba(style.surface, 0.6));
+      g.addColorStop(0.5, hexToRgba(style.accent2, clamp(0.12 * beatBoost, 0, 0.22)));
+      g.addColorStop(1, hexToRgba("#05070A", 0.58));
       ctx.fillStyle = g;
+      ctx.fillRect(0, 0, width, height);
+
+      const accentBounce = ctx.createRadialGradient(
+        width * 0.84,
+        height * 0.86,
+        0,
+        width * 0.84,
+        height * 0.86,
+        maxR * 0.54
+      );
+      accentBounce.addColorStop(0, hexToRgba(style.accent, clamp(0.14 * beatBoost, 0, 0.22)));
+      accentBounce.addColorStop(1, hexToRgba(style.bg, 0));
+      ctx.fillStyle = accentBounce;
       ctx.fillRect(0, 0, width, height);
       break;
     }
@@ -857,9 +963,15 @@ function renderMacroPosterSkeleton(
       ctx.closePath();
       ctx.stroke();
 
-      // Volt-yellow terminal anchor blocks
+      // V15 Faceted diamond crystal anchor core (replacing raw square fillRect)
       ctx.fillStyle = hexToRgba(style.accent, 0.35);
-      ctx.fillRect(chorusHub.x - 16, chorusHub.y - 16, 32, 32);
+      ctx.beginPath();
+      ctx.moveTo(chorusHub.x, chorusHub.y - 20);
+      ctx.lineTo(chorusHub.x + 20, chorusHub.y);
+      ctx.lineTo(chorusHub.x, chorusHub.y + 20);
+      ctx.lineTo(chorusHub.x - 20, chorusHub.y);
+      ctx.closePath();
+      ctx.fill();
       break;
     }
 
@@ -907,11 +1019,18 @@ function renderMacroPosterSkeleton(
         ctx.stroke();
       }
 
-      // Flanking stone stele plinths
-      ctx.strokeStyle = hexToRgba(style.accent, 0.34);
+      // V15 Flanking carved circular seal medallions (replacing rectangular plinth strokeRect)
+      ctx.strokeStyle = hexToRgba(style.accent, 0.36);
       ctx.lineWidth = 1.4;
-      ctx.strokeRect(chorusHub.x - chorusHub.radius * 0.9, chorusHub.y - 38, 18, 76);
-      ctx.strokeRect(chorusHub.x + chorusHub.radius * 0.9 - 18, chorusHub.y - 38, 18, 76);
+      for (const side of [-1, 1] as const) {
+        const mx = chorusHub.x + side * chorusHub.radius * 0.88;
+        ctx.beginPath();
+        ctx.arc(mx, chorusHub.y, 20, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(mx, chorusHub.y, 13, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       break;
     }
 
@@ -1082,8 +1201,19 @@ function renderMacroPosterSkeleton(
       ctx.beginPath();
       ctx.arc(chorusHub.x, chorusHub.y, chorusHub.radius * 1.05, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = hexToRgba(style.accent2, 0.26);
-      ctx.fillRect(chorusHub.x - 14, chorusHub.y - 14, 28, 28);
+      // V15 Luminous 4-point arena starburst core (replacing raw square fillRect)
+      ctx.fillStyle = hexToRgba(style.accent2, 0.34);
+      ctx.beginPath();
+      ctx.moveTo(chorusHub.x, chorusHub.y - 22);
+      ctx.lineTo(chorusHub.x + 7, chorusHub.y - 7);
+      ctx.lineTo(chorusHub.x + 22, chorusHub.y);
+      ctx.lineTo(chorusHub.x + 7, chorusHub.y + 7);
+      ctx.lineTo(chorusHub.x, chorusHub.y + 22);
+      ctx.lineTo(chorusHub.x - 7, chorusHub.y + 7);
+      ctx.lineTo(chorusHub.x - 22, chorusHub.y);
+      ctx.lineTo(chorusHub.x - 7, chorusHub.y - 7);
+      ctx.closePath();
+      ctx.fill();
       break;
     }
 

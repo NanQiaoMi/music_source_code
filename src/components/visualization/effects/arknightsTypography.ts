@@ -727,29 +727,36 @@ function drawSeparatedKineticText(
     ctx.shadowOffsetY = 1.5;
   }
 
-  // V14: Luminous metallic/gilded foil sheen sweep across settled hero keywords
+  // V14/V15: Luminous metallic/gilded foil sheen sweep on hero keywords + subtle embossed vertical luster on active text
   let effectiveFill: string | CanvasGradient = fillColor;
   if (
-    effectiveHero &&
     !activeKineticReducedMotion &&
-    activeKineticRevealP >= 0.72 &&
-    text.trim().length > 1 &&
+    text.trim().length > 0 &&
     !effectiveTransform &&
     typeof ctx.createLinearGradient === "function"
   ) {
-    const textW = Math.max(24, measureCached(ctx, cache, font, text));
-    const sweepCycle = (activeKineticT60 * 0.34) % 1;
-    const bandPos = -0.35 + sweepCycle * 1.7;
-    const gx0 = x + textW * (bandPos - 0.22);
-    const gx1 = x + textW * (bandPos + 0.22);
-    const sheenColor = palette.isLight ? "#FFFDF7" : "#FFFFFF";
-    const grad = ctx.createLinearGradient(gx0, y - scaledPx * 0.45, gx1, y + scaledPx * 0.45);
-    grad.addColorStop(0, fillColor);
-    grad.addColorStop(0.42, fillColor);
-    grad.addColorStop(0.5, hexToRgba(sheenColor, palette.isLight ? 0.92 : 0.96));
-    grad.addColorStop(0.58, fillColor);
-    grad.addColorStop(1, fillColor);
-    effectiveFill = grad;
+    if (effectiveHero && activeKineticRevealP >= 0.72 && text.trim().length > 1) {
+      const textW = Math.max(24, measureCached(ctx, cache, font, text));
+      const sweepCycle = (activeKineticT60 * 0.34) % 1;
+      const bandPos = -0.35 + sweepCycle * 1.7;
+      const gx0 = x + textW * (bandPos - 0.22);
+      const gx1 = x + textW * (bandPos + 0.22);
+      const sheenColor = palette.isLight ? "#FFFDF7" : "#FFFFFF";
+      const grad = ctx.createLinearGradient(gx0, y - scaledPx * 0.45, gx1, y + scaledPx * 0.45);
+      grad.addColorStop(0, fillColor);
+      grad.addColorStop(0.42, fillColor);
+      grad.addColorStop(0.5, hexToRgba(sheenColor, palette.isLight ? 0.92 : 0.96));
+      grad.addColorStop(0.58, fillColor);
+      grad.addColorStop(1, fillColor);
+      effectiveFill = grad;
+    } else if (!effectiveHero && scaledPx >= 26 && !palette.isLight) {
+      // Subtle top-lit metallic/editorial sheen on dark-mode primary lyrics (never washes out readability)
+      const vGrad = ctx.createLinearGradient(x, y - scaledPx * 0.55, x, y + scaledPx * 0.52);
+      vGrad.addColorStop(0, "#FFFFFF");
+      vGrad.addColorStop(0.32, fillColor);
+      vGrad.addColorStop(1, fillColor);
+      effectiveFill = vGrad;
+    }
   }
 
   ctx.fillStyle = effectiveFill;
@@ -1016,14 +1023,19 @@ function drawStaggeredCharReveal(
         ctx.globalAlpha = entryAlpha;
       }
 
-      // Pass 2: Primary crisp character reveal with subtle baseline elastic pop on lock-on
+      // Pass 2: Primary crisp character reveal with V15 Hypergryph tracking-settle breathe-in & elastic lock-on
+      const centerIdx = (graphemes.length - 1) * 0.5;
+      const settleDx =
+        !reducedMotion && charP < 0.94 && graphemes.length > 1
+          ? clamp((gi - centerIdx) * (1 - charEase) * Math.min(4.2, scaledPx * 0.085), -14, 14)
+          : 0;
       const lockPopDy =
         !reducedMotion && charP > 0.62 && charP < 0.99
           ? -Math.sin(((charP - 0.62) / 0.37) * Math.PI) * Math.min(3.2, scaledPx * 0.075)
           : 0;
-      if (lockPopDy !== 0) {
+      if (lockPopDy !== 0 || settleDx !== 0) {
         ctx.save();
-        ctx.translate(0, lockPopDy);
+        ctx.translate(settleDx, lockPopDy);
       }
       perCharDraw({
         ch,
@@ -1034,7 +1046,29 @@ function drawStaggeredCharReveal(
         charP,
         charEase,
       });
-      if (lockPopDy !== 0) {
+      // V15 Per-character micro 4-point star glint at exact ascender lock-on peak
+      if (!reducedMotion && charP > 0.68 && charP < 0.96 && ch.trim().length > 0 && gi % 2 === 0) {
+        const sparkEnv = Math.sin(((charP - 0.68) / 0.28) * Math.PI);
+        const sparkR = Math.min(4.4, scaledPx * 0.095) * sparkEnv;
+        const sx = gx + slotW * 0.86;
+        const sy = y - scaledPx * 0.36;
+        ctx.save();
+        ctx.globalAlpha = entryAlpha * sparkEnv * 0.72;
+        ctx.fillStyle = palette.accent;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - sparkR);
+        ctx.lineTo(sx + sparkR * 0.26, sy - sparkR * 0.26);
+        ctx.lineTo(sx + sparkR, sy);
+        ctx.lineTo(sx + sparkR * 0.26, sy + sparkR * 0.26);
+        ctx.lineTo(sx, sy + sparkR);
+        ctx.lineTo(sx - sparkR * 0.26, sy + sparkR * 0.26);
+        ctx.lineTo(sx - sparkR, sy);
+        ctx.lineTo(sx - sparkR * 0.26, sy - sparkR * 0.26);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      if (lockPopDy !== 0 || settleDx !== 0) {
         ctx.restore();
       }
     }
