@@ -775,7 +775,7 @@ export function VisualizationView() {
             >
               <button
                 onClick={() => setCurrentView("player")}
-                className="w-12 h-12 rounded-full bg-black/20 backdrop-blur-xl border border-white/10 flex items-center justify-center hover:bg-white/10 hover:scale-105 transition-all duration-300 shrink-0"
+                className="w-12 h-12 rounded-full bg-black/45 backdrop-blur-sm border border-white/10 flex items-center justify-center hover:bg-white/10 hover:scale-105 transition-all duration-300 shrink-0"
               >
                 <X className="w-5 h-5 text-white/90" />
               </button>
@@ -802,14 +802,14 @@ export function VisualizationView() {
               <div className="flex items-center gap-3">
                 <button
                   onClick={() => setShowSettings(!showSettings)}
-                  className="w-12 h-12 rounded-full bg-black/30 backdrop-blur-xl border border-white/[0.12] flex items-center justify-center hover:bg-white/[0.12] hover:scale-105 transition-all duration-300 shadow-sm"
+                  className="w-12 h-12 rounded-full bg-black/45 backdrop-blur-sm border border-white/[0.12] flex items-center justify-center hover:bg-white/[0.12] hover:scale-105 transition-all duration-300 shadow-sm"
                 >
                   <Settings className="w-5 h-5 text-white/90" />
                 </button>
 
                 <button
                   onClick={() => setShowRecording(!showRecording)}
-                  className="w-12 h-12 rounded-full bg-black/30 backdrop-blur-xl border border-white/[0.12] flex items-center justify-center hover:bg-white/[0.12] hover:scale-105 transition-all duration-300 shadow-sm"
+                  className="w-12 h-12 rounded-full bg-black/45 backdrop-blur-sm border border-white/[0.12] flex items-center justify-center hover:bg-white/[0.12] hover:scale-105 transition-all duration-300 shadow-sm"
                 >
                   <Video className="w-5 h-5 text-white/90" />
                 </button>
@@ -817,7 +817,7 @@ export function VisualizationView() {
                 <button
                   onClick={handleToggleFullscreen}
                   title={isFullscreen ? "退出全屏 (F)" : "进入全屏 (F)"}
-                  className="w-12 h-12 rounded-full bg-black/30 backdrop-blur-xl border border-white/[0.12] flex items-center justify-center hover:bg-white/[0.12] hover:scale-105 transition-all duration-300 shadow-sm"
+                  className="w-12 h-12 rounded-full bg-black/45 backdrop-blur-sm border border-white/[0.12] flex items-center justify-center hover:bg-white/[0.12] hover:scale-105 transition-all duration-300 shadow-sm"
                 >
                   {isFullscreen ? (
                     <Minimize2 className="w-5 h-5 text-white/90" />

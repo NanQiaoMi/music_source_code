@@ -160,6 +160,7 @@ interface ArknightsRuntimeState {
   /** V23 Half-res composited backdrop cache (bg + atmosphere + cover glaze + scenic skyline), refreshed ~20fps or immediately on shot/style/cover change. */
   backdropCaches: Map<string, CompositedBackdropCacheEntry>;
   frameCounter: number;
+  smoothedFps: number;
   measureCache: ArkTextMeasureCache;
   coverPlates: ArknightsCoverPlateCache;
   typeMaskCanvas: HTMLCanvasElement | null;
@@ -246,6 +247,7 @@ function getRuntimeState(ctx: CanvasRenderingContext2D): ArknightsRuntimeState {
     atmosphereCaches: new Map(),
     backdropCaches: new Map(),
     frameCounter: 0,
+    smoothedFps: 60,
     measureCache: createArkTextMeasureCache(getArkFontEpoch()),
     coverPlates: new ArknightsCoverPlateCache(),
     typeMaskCanvas,
@@ -1868,6 +1870,8 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
   state.lastFrameTimeMs = frameTimeMs;
   state.ambientTimeSec += dtSec;
   state.frameCounter += 1;
+  const instFps = clamp(1 / Math.max(0.004, dtSec), 1, 240);
+  state.smoothedFps = state.smoothedFps * 0.88 + instFps * 0.12;
 
   // Read live store state across audio, player, queue, playlist, lyricsSearch, lyricsCover, lyricSettings
   const audioStore = useAudioStore.getState();
@@ -2470,6 +2474,7 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
       style: styleFrame.effectiveStyle,
       letterbox: settings.letterbox,
       lyricSourceMode,
+      measuredFps: state.smoothedFps,
       actSlate:
         styleFrame.actSlateAlpha > 0.02
           ? {

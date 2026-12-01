@@ -723,9 +723,17 @@ function bakeStylizedPlateCanvas(
       bctx.putImageData(imgData, 0, 0);
     }
 
-    // V12: Zero edge-locked baked borders/sprockets/bars on the square plate canvas so
-    // `drawCoverImageCropped` can crop cleanly to tall lancets, tilted strips, or wide banners
-    // without unevenly clipping rim ornaments (perimeter trim is drawn post-crop in apertures).
+    // V26 GPU-resident handoff: upload the software-baked pixels ONCE onto a standard GPU-backed canvas
+    // so every 60fps `drawImage(coverPlate, ...)` is pure VRAM-to-VRAM with zero CPU->GPU transfer!
+    const gpuCanvas = document.createElement("canvas");
+    gpuCanvas.width = w;
+    gpuCanvas.height = h;
+    const gctx = gpuCanvas.getContext("2d");
+    if (gctx && typeof gctx.drawImage === "function") {
+      gctx.drawImage(canvas, 0, 0);
+      return gpuCanvas;
+    }
+
     return canvas;
   } catch {
     return null;

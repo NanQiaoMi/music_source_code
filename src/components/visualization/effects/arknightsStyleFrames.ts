@@ -76,6 +76,7 @@ export interface ArkHudOptions {
   letterbox?: number;
   actSlate?: ArkActSlateInfo | null;
   lyricSourceMode?: ArkLyricSourceMode;
+  measuredFps?: number;
 }
 
 export function computeLetterboxBarHeight(
@@ -3434,7 +3435,8 @@ export function drawPrtsViewfinderHud(
         ctx.font = buildArkFont("MONO_DATA", 8.5, 600);
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        ctx.fillText(`24FPS ${formatSmpte24FpsTimecode(musicTime)}`, cursorX, railCy + 0.5);
+        const fpsLabel = `${Math.round(clamp(options?.measuredFps ?? 60, 1, 240))}FPS`;
+        ctx.fillText(`${fpsLabel} ${formatSmpte24FpsTimecode(musicTime)}`, cursorX, railCy + 0.5);
         cursorX += 92;
 
         drawMicroEqualizer(

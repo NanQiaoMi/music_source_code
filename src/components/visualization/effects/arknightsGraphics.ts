@@ -982,7 +982,7 @@ function getOrCreateFilmGrainTile(isLight: boolean): HTMLCanvasElement | null {
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
-  const tctx = canvas.getContext("2d", { willReadFrequently: true });
+  const tctx = canvas.getContext("2d");
   if (!tctx || typeof tctx.fillRect !== "function") return null;
 
   tctx.clearRect(0, 0, size, size);
@@ -1046,7 +1046,7 @@ function getOrCreateCottonPaperTile(): HTMLCanvasElement | null {
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
-  const tctx = canvas.getContext("2d", { willReadFrequently: true });
+  const tctx = canvas.getContext("2d");
   if (!tctx || typeof tctx.beginPath !== "function") return null;
 
   tctx.clearRect(0, 0, size, size);
@@ -1083,7 +1083,7 @@ function getOrCreateXuanPaperTile(): HTMLCanvasElement | null {
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
-  const tctx = canvas.getContext("2d", { willReadFrequently: true });
+  const tctx = canvas.getContext("2d");
   if (!tctx || typeof tctx.fillRect !== "function") return null;
 
   tctx.clearRect(0, 0, size, size);
@@ -1142,7 +1142,7 @@ function getOrCreateGildedVellumTile(): HTMLCanvasElement | null {
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
-  const tctx = canvas.getContext("2d", { willReadFrequently: true });
+  const tctx = canvas.getContext("2d");
   if (!tctx || typeof tctx.fillRect !== "function") return null;
 
   tctx.clearRect(0, 0, size, size);
@@ -1194,7 +1194,7 @@ function getOrCreateCausticEtchTile(): HTMLCanvasElement | null {
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
-  const tctx = canvas.getContext("2d", { willReadFrequently: true });
+  const tctx = canvas.getContext("2d");
   if (!tctx || typeof tctx.fillRect !== "function") return null;
 
   tctx.clearRect(0, 0, size, size);
