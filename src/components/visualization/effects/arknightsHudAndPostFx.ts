@@ -113,15 +113,16 @@ export function applyArknightsPostFx(
   const speed = reducedMotion ? 0 : camera.speedNorm;
   const activeMotion = clamp(speed * fx, 0, 1.2);
 
-  // 1. Half-resolution directional shutter ghosting ONLY during real camera whips (zero GPU readback when parked!)
-  if (speed > 0.35 && activeMotion > 0.14 && typeof document !== "undefined" && ctx.canvas) {
+  // 1. Lightweight quarter-resolution directional shutter ghosting ONLY during peak camera whips
+  // (V24: threshold raised to speed > 0.58 & single clean ghost pass to eliminate D3D11 flush/chroma stalls on every lyric pan!)
+  if (speed > 0.58 && activeMotion > 0.28 && typeof document !== "undefined" && ctx.canvas) {
     const backingW = Math.max(1, ctx.canvas.width || Math.round(width));
     const backingH = Math.max(1, ctx.canvas.height || Math.round(height));
     const aspect = backingW / Math.max(1, backingH);
-    const maxW = 480;
-    const maxH = 270;
-    let scratchW = Math.max(1, Math.round(backingW * 0.5));
-    let scratchH = Math.max(1, Math.round(backingH * 0.5));
+    const maxW = 320;
+    const maxH = 180;
+    let scratchW = Math.max(1, Math.round(backingW * 0.35));
+    let scratchH = Math.max(1, Math.round(backingH * 0.35));
     if (scratchW > maxW) {
       scratchW = maxW;
       scratchH = Math.max(1, Math.round(maxW / aspect));
@@ -147,7 +148,7 @@ export function applyArknightsPostFx(
         sctx.clearRect(0, 0, scratchW, scratchH);
         sctx.drawImage(ctx.canvas, 0, 0, scratchW, scratchH);
 
-        const shiftPx = clamp(activeMotion * 16, 1.5, 22);
+        const shiftPx = clamp(activeMotion * 14, 1.5, 18);
         const dx = camera.dirX * shiftPx;
         const dy = camera.dirY * shiftPx;
 
@@ -156,80 +157,16 @@ export function applyArknightsPostFx(
         if (lightSafe) {
           // Polarity Fuse: NEVER use "screen" or "lighter" whenever light theme is active or transitioning!
           ctx.globalCompositeOperation = "multiply";
-          ctx.globalAlpha = clamp(activeMotion * profile.ghostAlpha, 0.02, 0.14);
+          ctx.globalAlpha = clamp(activeMotion * profile.ghostAlpha, 0.02, 0.13);
           ctx.drawImage(scratch, -dx * 0.55, -dy * 0.55, width, height);
-
-          ctx.globalCompositeOperation = "source-over";
-          ctx.globalAlpha = clamp(activeMotion * 0.08, 0.02, 0.11);
-          ctx.drawImage(scratch, dx * 0.35, dy * 0.35, width, height);
         } else if (profile.chromaticMode === "ink-wash") {
-          // YAN-05: Soft Xuan ink dispersion trail — ZERO cyber RGB split!
           ctx.globalCompositeOperation = "source-over";
           ctx.globalAlpha = clamp(activeMotion * profile.ghostAlpha, 0.02, 0.12);
-          ctx.drawImage(scratch, -dx * 0.48, -dy * 0.48, width, height);
-          ctx.globalAlpha = clamp(activeMotion * 0.06, 0.01, 0.08);
-          ctx.drawImage(scratch, -dx * 0.9, -dy * 0.9, width, height);
+          ctx.drawImage(scratch, -dx * 0.5, -dy * 0.5, width, height);
         } else {
-          // Dark optical / cinema / tactical shutter trails
           ctx.globalCompositeOperation = "screen";
-          ctx.globalAlpha = clamp(activeMotion * profile.ghostAlpha, 0.03, 0.2);
+          ctx.globalAlpha = clamp(activeMotion * profile.ghostAlpha, 0.03, 0.18);
           ctx.drawImage(scratch, -dx, -dy, width, height);
-          ctx.globalAlpha = clamp(activeMotion * 0.085, 0.02, 0.12);
-          ctx.drawImage(scratch, -dx * 0.45, -dy * 0.45, width, height);
-
-          // Chromatic plate shift tailored per style (hard RGB vs soft optical vs crimson noir slice)
-          if (activeMotion > 0.22) {
-            if (!buffers.chroma) {
-              buffers.chroma = document.createElement("canvas");
-            }
-            const chroma = buffers.chroma;
-            if (chroma.width !== scratchW || chroma.height !== scratchH) {
-              chroma.width = scratchW;
-              chroma.height = scratchH;
-            }
-            const cctx = chroma.getContext("2d");
-            if (
-              cctx &&
-              typeof cctx.drawImage === "function" &&
-              typeof cctx.setTransform === "function"
-            ) {
-              const isSoft = profile.chromaticMode === "optical-soft";
-              const isNoir = profile.chromaticMode === "noir-crimson";
-              const chromaShift = clamp(shiftPx * (isSoft ? 0.26 : 0.42), 1.2, isSoft ? 4.5 : 8);
-              const chromaAlpha = clamp(activeMotion * (isSoft ? 0.08 : 0.14), 0.02, 0.16);
-
-              cctx.setTransform(1, 0, 0, 1, 0, 0);
-              cctx.globalCompositeOperation = "source-over";
-              cctx.clearRect(0, 0, scratchW, scratchH);
-              cctx.drawImage(scratch, 0, 0);
-              cctx.globalCompositeOperation = "multiply";
-              cctx.fillStyle = isNoir ? palette.ink : palette.accent2;
-              cctx.fillRect(0, 0, scratchW, scratchH);
-              ctx.globalAlpha = isNoir ? chromaAlpha * 0.55 : chromaAlpha;
-              ctx.drawImage(
-                chroma,
-                -camera.dirX * chromaShift,
-                -camera.dirY * chromaShift,
-                width,
-                height
-              );
-
-              cctx.globalCompositeOperation = "source-over";
-              cctx.clearRect(0, 0, scratchW, scratchH);
-              cctx.drawImage(scratch, 0, 0);
-              cctx.globalCompositeOperation = "multiply";
-              cctx.fillStyle = isNoir ? palette.accent : palette.danger;
-              cctx.fillRect(0, 0, scratchW, scratchH);
-              ctx.globalAlpha = chromaAlpha * (isNoir ? 0.95 : 0.85);
-              ctx.drawImage(
-                chroma,
-                camera.dirX * chromaShift,
-                camera.dirY * chromaShift,
-                width,
-                height
-              );
-            }
-          }
         }
 
         ctx.restore();

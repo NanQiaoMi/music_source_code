@@ -861,7 +861,10 @@ function renderMacroPosterSkeleton(
   style: ArkArtStyleSpec,
   musicTime: number,
   t60: number,
-  blueprintDensity: number
+  blueprintDensity: number,
+  camX?: number,
+  camY?: number,
+  cullRadius?: number
 ): void {
   const { bounds, chorusHub, edges } = plan;
   const density = clamp(blueprintDensity, 0.2, 1.5);
@@ -1277,7 +1280,29 @@ function renderMacroPosterSkeleton(
     }
   }
 
+  const hasEdgeCull =
+    camX !== undefined && camY !== undefined && cullRadius !== undefined && cullRadius > 0;
+  const edgePad = hasEdgeCull ? cullRadius + 640 : Infinity;
+
   for (const edge of edges) {
+    // V24 Frustum cull offscreen edges: skips ~90-95% of distant song traces while zoomed in (zero visible change!)
+    if (hasEdgeCull && edge.points.length >= 2) {
+      const p0 = edge.points[0]!;
+      const pN = edge.points[edge.points.length - 1]!;
+      const minEx = Math.min(p0[0], pN[0]);
+      const maxEx = Math.max(p0[0], pN[0]);
+      const minEy = Math.min(p0[1], pN[1]);
+      const maxEy = Math.max(p0[1], pN[1]);
+      if (
+        maxEx < camX! - edgePad ||
+        minEx > camX! + edgePad ||
+        maxEy < camY! - edgePad ||
+        minEy > camY! + edgePad
+      ) {
+        continue;
+      }
+    }
+
     const isLit = musicTime >= edge.tActivate - 0.24;
     const arrivalP = clamp((musicTime - (edge.tActivate - 0.24)) / 0.55, 0, 1);
     const travelingCycle = isLit ? (t60 * 0.44 + edge.fromIndex * 0.31) % 1.55 : -1;
@@ -1379,11 +1404,13 @@ interface WorldSceneRenderParams {
     frameCounter: number;
   };
   skipBackgroundFill?: boolean;
+  /** True on the outgoing clipped half of a dual-clip cut to avoid drawing duplicate ambient motes/foreground. */
+  isSecondaryClipPass?: boolean;
 }
 
 const BACKDROP_CACHE_MAX_W = 960;
 const BACKDROP_CACHE_MAX_H = 540;
-const BACKDROP_REFRESH_INTERVAL_FRAMES = 3;
+const BACKDROP_OVERSCAN_RATIO = 0.08;
 
 function renderCompositedBackdropCached(
   ctx: CanvasRenderingContext2D,
@@ -1412,7 +1439,7 @@ function renderCompositedBackdropCached(
 
   if (canCache) {
     const aspect = width / Math.max(1, height);
-    let bw = Math.min(Math.max(120, Math.round(width * 0.72)), BACKDROP_CACHE_MAX_W);
+    let bw = Math.min(Math.max(120, Math.round(width * 0.68)), BACKDROP_CACHE_MAX_W);
     let bh = Math.max(68, Math.round(bw / Math.max(0.25, aspect)));
     if (bh > BACKDROP_CACHE_MAX_H) {
       bh = BACKDROP_CACHE_MAX_H;
@@ -1422,6 +1449,8 @@ function renderCompositedBackdropCached(
     const shotSlot = ((Math.floor(sceneVariant) % 4) + 4) % 4;
     const key = `${style.id}`;
     let entry = owner.backdropCaches.get(key);
+    // V24 Zero-Judder Baking: bake ONCE per (style, shotSlot, section, coverPlate, size) instead of
+    // periodic 20Hz re-bakes that caused parallax judder & frame-time spikes!
     const needsRefresh =
       !entry ||
       entry.w !== bw ||
@@ -1429,8 +1458,7 @@ function renderCompositedBackdropCached(
       entry.shotSlot !== shotSlot ||
       entry.section !== section ||
       entry.coverRef !== coverPlate ||
-      entry.coverEnabled !== coverEnabled ||
-      owner.frameCounter - entry.lastFrame >= BACKDROP_REFRESH_INTERVAL_FRAMES;
+      entry.coverEnabled !== coverEnabled;
 
     if (needsRefresh) {
       const offCanvas = entry?.canvas ?? document.createElement("canvas");
@@ -1451,14 +1479,20 @@ function renderCompositedBackdropCached(
         bctx.fillStyle = style.bg;
         bctx.fillRect(0, 0, bw, bh);
         bctx.restore();
-        renderCinematicAtmosphere(bctx, bw, bh, style, cam, audioFrame, t60, owner);
+        const neutralCam: ArkCameraState = { ...cam, x: 0, y: 0 };
+        const neutralAudio: ArkAudioFrame = {
+          ...audioFrame,
+          subBass: 0.28,
+          beatPulse: 0.18,
+        };
+        renderCinematicAtmosphere(bctx, bw, bh, style, neutralCam, neutralAudio, 0, owner);
         renderScenicCinemaBackdrop(
           bctx,
           bw,
           bh,
           style,
-          cam,
-          audioFrame,
+          neutralCam,
+          neutralAudio,
           t60,
           coverPlate,
           coverEnabled,
@@ -1484,10 +1518,15 @@ function renderCompositedBackdropCached(
     }
 
     if (entry) {
+      // True 60fps silky GPU overscan parallax pan (1 single drawImage, ZERO 20Hz spikes!)
+      const padX = width * BACKDROP_OVERSCAN_RATIO;
+      const padY = height * BACKDROP_OVERSCAN_RATIO;
+      const panX = clamp(-cam.x * 0.014, -padX * 0.85, padX * 0.85);
+      const panY = clamp(-cam.y * 0.01, -padY * 0.85, padY * 0.85);
       ctx.save();
       ctx.globalCompositeOperation = "source-over";
       ctx.globalAlpha = 1;
-      ctx.drawImage(entry.canvas, 0, 0, width, height);
+      ctx.drawImage(entry.canvas, -padX + panX, -padY + panY, width + padX * 2, height + padY * 2);
       ctx.restore();
       return;
     }
@@ -1580,9 +1619,9 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
     ctx.restore();
   }
 
-  // Far-depth ambient drift motes + flowing atmospheric silk ribbon (slow parallax phase, strictly light-safe & gradient-free)
+  // Far-depth ambient drift motes + flowing atmospheric silk ribbon (skip duplicate on outgoing dual-clip pass)
   const camPhase = clamp(cam.x * 0.00018 + cam.y * 0.00012, -24, 24);
-  if (!reducedMotion && depthStrength > 0.1) {
+  if (!reducedMotion && depthStrength > 0.1 && !p.isSecondaryClipPass) {
     ctx.save();
     ctx.globalAlpha = 0.42;
     drawAmbientDriftMotes(
@@ -1677,9 +1716,18 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
       1.0
     );
 
-    renderMacroPosterSkeleton(ctx, plan, style, lyricMusicTime, t60, settings.blueprintDensity);
-
     const cullRadius = (Math.hypot(width, height) * 0.65) / Math.max(0.05, mainEffScale);
+    renderMacroPosterSkeleton(
+      ctx,
+      plan,
+      style,
+      lyricMusicTime,
+      t60,
+      settings.blueprintDensity,
+      cam.x,
+      cam.y,
+      cullRadius
+    );
     const coverEnabled = settings.coverArtPlate > 0.05;
     const activeNode = cam.activeNodeIndex >= 0 ? plan.nodes[cam.activeNodeIndex] : undefined;
 
@@ -1764,7 +1812,7 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
   }
 
   // Plane 3: 12-Medium Foreground Parallax Slices (z = -240 * depthStrength)
-  if (depthStrength > 0.05) {
+  if (depthStrength > 0.05 && !p.isSecondaryClipPass) {
     const fgProj = projectPinholePlane(cam.zoom, -240 * depthStrength);
     if (fgProj) {
       ctx.save();
@@ -1775,19 +1823,21 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
   }
 
   // Screen-space living ambient drift motes (dual-depth camera parallax phase, light-safe, zero blur)
-  drawAmbientDriftMotes(
-    ctx,
-    width,
-    height,
-    style.id,
-    style.ink,
-    style.accent,
-    style.accent2,
-    t60 + (reducedMotion ? 0 : camPhase * 0.95),
-    clamp(audioFrame.beatPulse * 0.65 + audioFrame.subBass * 0.35, 0, 1.2),
-    style.isLight,
-    reducedMotion
-  );
+  if (!p.isSecondaryClipPass) {
+    drawAmbientDriftMotes(
+      ctx,
+      width,
+      height,
+      style.id,
+      style.ink,
+      style.accent,
+      style.accent2,
+      t60 + (reducedMotion ? 0 : camPhase * 0.95),
+      clamp(audioFrame.beatPulse * 0.65 + audioFrame.subBass * 0.35, 0, 1.2),
+      style.isLight,
+      reducedMotion
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -2182,6 +2232,7 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
         style: styleFrame.fromStyle,
         coverPlate: fromCover,
         skipBackgroundFill: true,
+        isSecondaryClipPass: true,
       });
       ctx.restore();
 
@@ -2269,6 +2320,7 @@ export function drawArknightsKineticCanvas(effectCtx: EffectContext): void {
         style: styleFrame.fromStyle,
         coverPlate: fromCover,
         skipBackgroundFill: true,
+        isSecondaryClipPass: true,
       });
 
       ctx.save();

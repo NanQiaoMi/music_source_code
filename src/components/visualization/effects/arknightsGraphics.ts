@@ -4737,7 +4737,7 @@ export function drawFlowingSilkRibbon(
 
   const nx = -dy / dist;
   const ny = dx / dist;
-  const steps = 28;
+  const steps = 18;
   const phase = t60 * 0.72;
   const amp = Number.isFinite(amplitude) ? amplitude : 24;
 
