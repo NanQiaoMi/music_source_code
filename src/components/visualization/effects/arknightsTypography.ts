@@ -727,7 +727,7 @@ function drawSeparatedKineticText(
     ctx.shadowOffsetY = 1.5;
   }
 
-  // V14/V15: Luminous metallic/gilded foil sheen sweep on hero keywords + subtle embossed vertical luster on active text
+  // V14/V15/V27: Luminous metallic/gilded foil sheen sweep on hero keywords + active vocal wavefront sheen + cached vertical luster
   let effectiveFill: string | CanvasGradient = fillColor;
   if (
     !activeKineticReducedMotion &&
@@ -749,6 +749,30 @@ function drawSeparatedKineticText(
       grad.addColorStop(0.58, fillColor);
       grad.addColorStop(1, fillColor);
       effectiveFill = grad;
+    } else if (
+      !effectiveHero &&
+      scaledPx >= 24 &&
+      activeKineticRevealP > 0.12 &&
+      activeKineticRevealP < 0.96 &&
+      text.trim().length > 1
+    ) {
+      // V27 Active vocal-onset diagonal highlight riding the reveal wavefront
+      const textW = Math.max(24, measureCached(ctx, cache, font, text));
+      const waveX = x + textW * clamp(activeKineticRevealP * 1.08 - 0.04, 0, 1.04);
+      const bandHalf = Math.max(18, scaledPx * 0.85);
+      const waveGrad = ctx.createLinearGradient(
+        waveX - bandHalf,
+        y - scaledPx * 0.4,
+        waveX + bandHalf,
+        y + scaledPx * 0.4
+      );
+      const waveTint = palette.isLight ? palette.accent : "#FFFFFF";
+      waveGrad.addColorStop(0, fillColor);
+      waveGrad.addColorStop(0.36, fillColor);
+      waveGrad.addColorStop(0.5, hexToRgba(waveTint, palette.isLight ? 0.72 : 0.94));
+      waveGrad.addColorStop(0.64, fillColor);
+      waveGrad.addColorStop(1, fillColor);
+      effectiveFill = waveGrad;
     } else if (!effectiveHero && scaledPx >= 26 && !palette.isLight) {
       // V23 Cached top-lit metallic/editorial sheen on dark-mode primary lyrics (zero per-word gradient allocation churn!)
       let gradMap = bodySheenGradCache.get(ctx);
@@ -1037,16 +1061,22 @@ function drawStaggeredCharReveal(
         ctx.globalAlpha = entryAlpha;
       }
 
-      // Pass 2: Primary crisp character reveal with V15/V16 Hypergryph tracking-settle, micro-scale focus & elastic lock-on
+      // Pass 2: Primary crisp character reveal with V15/V16/V27 spring overshoot, tracking-settle & micro-scale focus
       const centerIdx = (graphemes.length - 1) * 0.5;
       const settleDx =
         !reducedMotion && charP < 0.94 && graphemes.length > 1
-          ? clamp((gi - centerIdx) * (1 - charEase) * Math.min(4.2, scaledPx * 0.085), -14, 14)
+          ? clamp((gi - centerIdx) * (1 - charEase) * Math.min(4.8, scaledPx * 0.095), -15, 15)
           : 0;
-      const focusScale = !reducedMotion && charP < 0.92 ? 1 + (1 - charEase) * 0.055 : 1;
+      // V27 Underdamped spring curve: glides gently into focus with a silky 1.07 -> 0.992 -> 1.0 settle
+      const springRing =
+        !reducedMotion && charP > 0.45 && charP < 0.99
+          ? Math.sin(((charP - 0.45) / 0.54) * Math.PI) * Math.exp(-(charP - 0.45) * 3.2)
+          : 0;
+      const focusScale =
+        !reducedMotion && charP < 0.99 ? 1 + (1 - charEase) * 0.068 - springRing * 0.012 : 1;
       const lockPopDy =
-        !reducedMotion && charP > 0.62 && charP < 0.99
-          ? -Math.sin(((charP - 0.62) / 0.37) * Math.PI) * Math.min(3.2, scaledPx * 0.075)
+        !reducedMotion && charP > 0.48 && charP < 0.99
+          ? -springRing * Math.min(4.0, scaledPx * 0.088)
           : 0;
       const needsCharXform = lockPopDy !== 0 || settleDx !== 0 || focusScale !== 1;
       if (needsCharXform) {
@@ -1139,12 +1169,19 @@ export function drawWordUnitKineticLine(
   const stepIdx = Math.floor(t12 * clamp(boilFps ?? 12, 1, 60));
   const baseGlobalAlpha = Number.isFinite(ctx.globalAlpha) ? ctx.globalAlpha : 1;
   const beatFlare = reducedMotion ? 0 : clamp(audio.beatPulse, 0, 1);
-  // Graceful departure feathering on non-active ornaments during final 0.3s before node.tEnd
+  // Graceful departure feathering & gentle cinema lift during final 0.32s before node.tEnd
   const timeLeft =
     typeof rc.musicTime === "number" && Number.isFinite(node.tEnd) ? node.tEnd - rc.musicTime : 1;
-  const departAlpha = reducedMotion ? 1 : smoothstep(0, 0.3, Math.max(0, timeLeft));
+  const departAlpha = reducedMotion ? 1 : smoothstep(0, 0.32, Math.max(0, timeLeft));
+  const departLiftY = reducedMotion ? 0 : -(1 - departAlpha) * 5.2;
 
   ctx.save();
+  if (departLiftY !== 0) {
+    ctx.translate(0, departLiftY);
+  }
+  if (!reducedMotion && departAlpha < 0.999) {
+    ctx.globalAlpha = baseGlobalAlpha * (0.76 + 0.24 * departAlpha);
+  }
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
 
@@ -3015,21 +3052,44 @@ export function drawApertureMediaPlate(
   // Zero-stretch cover crop with smooth Ken-Burns focal drift (`zoom: 1.06`, `focalX/Y ∈ [0.42, 0.58]`)
   drawPlateContent(ctx, x, y, w, h, style, rc);
 
-  // Periodic light-safe diagonal glass sheen sweep inside clipped aperture
+  // V27 Feathered dual-ribbon specular glass sheen sweep inside clipped aperture (light-safe, zero blur)
   if (!rc.reducedMotion) {
-    const sheenCycle = (rc.t60 * 0.24 + rc.node.seed * 0.13) % 1;
-    if (sheenCycle < 0.42) {
-      const sweepP = sheenCycle / 0.42;
-      const bandX = lerp(x - w * 0.35, x + w * 1.25, sweepP);
-      const bandW = Math.max(22, w * 0.16);
-      ctx.fillStyle = rc.palette.isLight
-        ? "rgba(255, 252, 244, 0.16)"
-        : "rgba(255, 255, 255, 0.11)";
+    const sheenCycle = (rc.t60 * 0.22 + rc.node.seed * 0.13) % 1;
+    if (sheenCycle < 0.46) {
+      const sweepP = smoothstep(0, 1, sheenCycle / 0.46);
+      const bandX = lerp(x - w * 0.42, x + w * 1.32, sweepP);
+      const bandW = Math.max(30, w * 0.24);
+      const slant = h * 0.42;
+      const peakAlpha = rc.palette.isLight ? 0.2 : 0.15;
+      const sheenRgb = rc.palette.isLight ? "255, 252, 244" : "255, 255, 255";
+      if (typeof ctx.createLinearGradient === "function") {
+        const g = ctx.createLinearGradient(bandX, y, bandX + bandW, y);
+        g.addColorStop(0, `rgba(${sheenRgb}, 0)`);
+        g.addColorStop(0.35, `rgba(${sheenRgb}, ${(peakAlpha * 0.65).toFixed(3)})`);
+        g.addColorStop(0.52, `rgba(${sheenRgb}, ${peakAlpha.toFixed(3)})`);
+        g.addColorStop(0.7, `rgba(${sheenRgb}, ${(peakAlpha * 0.35).toFixed(3)})`);
+        g.addColorStop(1, `rgba(${sheenRgb}, 0)`);
+        ctx.fillStyle = g;
+      } else {
+        ctx.fillStyle = `rgba(${sheenRgb}, ${peakAlpha.toFixed(3)})`;
+      }
       ctx.beginPath();
       ctx.moveTo(bandX, y);
       ctx.lineTo(bandX + bandW, y);
-      ctx.lineTo(bandX + bandW - h * 0.38, y + h);
-      ctx.lineTo(bandX - h * 0.38, y + h);
+      ctx.lineTo(bandX + bandW - slant, y + h);
+      ctx.lineTo(bandX - slant, y + h);
+      ctx.closePath();
+      ctx.fill();
+
+      // Secondary crisp thin catchlight ribbon trailing behind the primary glass sheen
+      const thinX = bandX + bandW * 0.72;
+      const thinW = Math.max(4, bandW * 0.14);
+      ctx.fillStyle = `rgba(${sheenRgb}, ${(peakAlpha * 0.85).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(thinX, y);
+      ctx.lineTo(thinX + thinW, y);
+      ctx.lineTo(thinX + thinW - slant, y + h);
+      ctx.lineTo(thinX - slant, y + h);
       ctx.closePath();
       ctx.fill();
     }
@@ -3085,10 +3145,11 @@ export function drawApertureMediaPlate(
   }
   ctx.restore();
 
-  // Crisp aperture border
+  // Crisp aperture border with subtle beat-synced luminous rim breath
+  const rimPulse = rc.reducedMotion ? 0 : clamp(rc.audio.beatPulse, 0, 1) * 0.22;
   traceApertureClip(ctx, x, y, w, h, style);
-  ctx.strokeStyle = hexToRgba(style.accent, 0.72);
-  ctx.lineWidth = ARK_LINE_WIDTHS.rule * 1.4;
+  ctx.strokeStyle = hexToRgba(style.accent, clamp(0.72 + rimPulse, 0, 0.96));
+  ctx.lineWidth = ARK_LINE_WIDTHS.rule * (1.4 + rimPulse * 0.9);
   ctx.stroke();
 
   if (frameKind === "apollo-orbital") {

@@ -468,27 +468,46 @@ export function evaluateArknightsCamera(
   const dwellEnvelope = enterTaper * exitTaper;
   const driftMul = clamp(camProfile.driftMul, 0, 1.5);
 
+  // V27 Smart music-adaptive pacing: restrained elegance on intro/verse/outro, expressive kinetic punch on chorus/bridge
+  const sectionDynamics =
+    target.section === "chorus"
+      ? 1.18
+      : target.section === "bridge"
+        ? 1.06
+        : target.section === "verse"
+          ? 0.86
+          : 0.72;
+
   if (dwellEnvelope > 0.0001 && driftMul > 0.0001 && !reduced) {
-    const hoverSpeed = lerp(0.52, 0.78, tensionNorm);
+    const hoverSpeed = lerp(0.48, 0.74, tensionNorm);
     const phase = musicTime * hoverSpeed + target.index * 1.37;
     const clampedEnergy = clamp(energy, 0.4, 1.4);
-    const driftAmp = lerp(11.5, 14.5, tensionNorm) * clampedEnergy * dwellEnvelope * driftMul;
-    x += Math.sin(phase) * driftAmp + Math.cos(phase * 0.47) * driftAmp * 0.42;
-    y += Math.cos(phase * 0.83) * driftAmp * 0.62;
+    const driftAmp =
+      lerp(12.5, 16.0, tensionNorm) * clampedEnergy * dwellEnvelope * driftMul * sectionDynamics;
+    // Silk-smooth Lissajous cinema crane figure-8 sway (strictly 0 at node boundaries via dwellEnvelope)
+    x += Math.sin(phase) * driftAmp + Math.cos(phase * 0.47) * driftAmp * 0.46;
+    y += Math.sin(phase * 1.66) * driftAmp * 0.34 + Math.cos(phase * 0.83) * driftAmp * 0.48;
     // Gentle cinematic slow creep-in + slow harmonic breathing rhythm (tapers cleanly to 0 at boundary)
     const dwellFrac = clamp(dwellElapsed / Math.max(0.5, nodeSpan), 0, 1);
-    const breathWave = Math.sin(phase * 0.42) * 0.004;
-    logZoom += (dwellFrac * 0.042 + breathWave) * dwellEnvelope * clampedEnergy * driftMul;
-    rotation += Math.sin(phase * 0.6) * 0.007 * dwellEnvelope * clampedEnergy * driftMul;
+    const breathWave = Math.sin(phase * 0.44) * 0.0055;
+    logZoom +=
+      (dwellFrac * 0.048 * sectionDynamics + breathWave) * dwellEnvelope * clampedEnergy * driftMul;
+    rotation += Math.sin(phase * 0.56) * 0.0075 * dwellEnvelope * clampedEnergy * driftMul;
   }
 
-  // Smooth sub-bass micro-zoom breathing (<= 0.6% scaled by cameraProfile.overshootMul & cameraEnergy,
-  // avoiding abrupt spiky beatPulse pumping and tapered to 0 at node boundaries for exact C⁰ continuity).
+  // V27 Smart sub-bass + smoothed beat micro-bounce (restrained on ballad/verse, lively damped kick on chorus;
+  // strictly tapered to 0 at node boundaries for exact C⁰ continuity).
   const beatBreathIn = smoothstep(0, Math.min(0.28, nodeSpan * 0.28), rawElapsed);
   const beatBreathEnv = beatBreathIn * exitTaper;
   if (beatBreathEnv > 0.0001 && overshootMul > 0.0001 && !reduced) {
     const subNorm = clamp(options.subBass ?? 0, 0, 1);
-    logZoom += 0.006 * subNorm * overshootMul * clamp(energy, 0.4, 1.35) * beatBreathEnv;
+    const rawBeat = clamp(options.beatPulse ?? 0, 0, 1);
+    // Smooth S-curve on beatPulse so kicks feel like damped hydraulic cushions, never jagged spikes
+    const smoothBeat = rawBeat * rawBeat * (3 - 2 * rawBeat);
+    const beatScale = target.section === "chorus" ? 1.0 : target.section === "bridge" ? 0.75 : 0.42;
+    const kickScale = overshootMul * clamp(energy, 0.4, 1.35) * beatBreathEnv;
+    logZoom += (0.0075 * subNorm + 0.0065 * smoothBeat * beatScale) * kickScale;
+    y -= smoothBeat * 3.8 * beatScale * kickScale;
   }
 
   // Outro slow eagle-eye pull-back during the final seconds of the outro node

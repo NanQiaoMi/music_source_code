@@ -232,8 +232,45 @@ export function renderArknightsNode(rc: ArkPrototypeRenderContext): void {
 
   // V18 Per-Scene 8-Archetype Bespoke Stage Choreography (guarantees every consecutive shot has unique elements!)
   if (lifecycle.phase === "active") {
-    const enterP = reducedMotion ? 1 : smoothstep(0, 0.55, Math.max(0, lifecycle.elapsed));
+    const enterP = reducedMotion ? 1 : smoothstep(0, 0.62, Math.max(0, lifecycle.elapsed));
     renderPerSceneChoreography(ctx, node, style, palette, rc.audio, t60, enterP, reducedMotion);
+
+    // V27 Animated draw-in architectural horizon rails unfurling smoothly from center on node arrival (100% light-safe strokes)
+    if (!reducedMotion && enterP > 0.02) {
+      const growP = 1 - Math.pow(1 - enterP, 3);
+      const halfSpan = node.w * 0.44 * growP;
+      const topRailY = -node.h * 0.5 - 10;
+      const botRailY = node.h * 0.5 + 10;
+      const isHighEnergy = node.section === "chorus" || node.section === "bridge";
+      const beatGlow = isHighEnergy ? clamp(rc.audio.beatPulse, 0, 1) * 0.28 : 0;
+      const railAlpha = (0.24 + (1 - enterP) * 0.34 + beatGlow) * (palette.isLight ? 0.78 : 1);
+
+      ctx.save();
+      ctx.strokeStyle = hexToRgba(palette.accent, clamp(railAlpha, 0, 0.78));
+      ctx.lineWidth = 1.0 + beatGlow * 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-halfSpan, topRailY);
+      ctx.lineTo(halfSpan, topRailY);
+      ctx.moveTo(-halfSpan * 0.72, botRailY);
+      ctx.lineTo(halfSpan * 0.72, botRailY);
+      ctx.stroke();
+
+      // Trailing diamond tips riding the growing endpoints
+      const tipR = (2.2 + (1 - enterP) * 1.8 + beatGlow * 1.4) * smoothstep(0.05, 0.3, enterP);
+      if (tipR > 0.4) {
+        ctx.fillStyle = hexToRgba(palette.accent, clamp(railAlpha * 1.35, 0, 0.92));
+        for (const sx of [-halfSpan, halfSpan]) {
+          ctx.beginPath();
+          ctx.moveTo(sx, topRailY - tipR);
+          ctx.lineTo(sx + tipR, topRailY);
+          ctx.lineTo(sx, topRailY + tipR);
+          ctx.lineTo(sx - tipR, topRailY);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
   }
 
   // Active & Post-departure full prototype rendering (21 official MV prototypes)

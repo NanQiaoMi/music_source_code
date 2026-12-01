@@ -1566,6 +1566,195 @@ function renderCompositedBackdropCached(
   return false;
 }
 
+// ---------------------------------------------------------------------------
+// V27 GPU-Resident Volumetric Light Shaft & Optical Depth Bokeh Sprite Caches
+// (Strictly NO `{ willReadFrequently: true }` — pure VRAM-to-VRAM `drawImage` at 60fps!)
+// ---------------------------------------------------------------------------
+
+const volumetricShaftSpriteCache = new Map<string, HTMLCanvasElement>();
+const bokehOrbSpriteCache = new Map<string, HTMLCanvasElement>();
+
+function getOrCreateVolumetricShaftSprite(
+  accent: string,
+  accent2: string,
+  isLight: boolean
+): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  const key = `${accent}|${accent2}|${isLight ? "L" : "D"}`;
+  const existing = volumetricShaftSpriteCache.get(key);
+  if (existing) return existing;
+
+  const w = 64;
+  const h = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const c = canvas.getContext("2d");
+  if (!c || typeof c.createLinearGradient !== "function") return null;
+
+  // Horizontal Gaussian-like soft cross-section
+  const hGrad = c.createLinearGradient(0, 0, w, 0);
+  const coreCol = isLight ? "#FFFFFF" : accent;
+  const edgeCol = isLight ? accent : accent2;
+  hGrad.addColorStop(0, hexToRgba(edgeCol, 0));
+  hGrad.addColorStop(0.22, hexToRgba(edgeCol, isLight ? 0.16 : 0.24));
+  hGrad.addColorStop(0.5, hexToRgba(coreCol, isLight ? 0.34 : 0.44));
+  hGrad.addColorStop(0.78, hexToRgba(edgeCol, isLight ? 0.16 : 0.24));
+  hGrad.addColorStop(1, hexToRgba(edgeCol, 0));
+  c.fillStyle = hGrad;
+  c.fillRect(0, 0, w, h);
+
+  // Longitudinal fade-in / fade-out mask via destination-in
+  c.globalCompositeOperation = "destination-in";
+  const vGrad = c.createLinearGradient(0, 0, 0, h);
+  vGrad.addColorStop(0, "rgba(0,0,0,0)");
+  vGrad.addColorStop(0.18, "rgba(0,0,0,0.92)");
+  vGrad.addColorStop(0.55, "rgba(0,0,0,0.68)");
+  vGrad.addColorStop(1, "rgba(0,0,0,0)");
+  c.fillStyle = vGrad;
+  c.fillRect(0, 0, w, h);
+  c.globalCompositeOperation = "source-over";
+
+  if (volumetricShaftSpriteCache.size >= 24) {
+    const oldest = volumetricShaftSpriteCache.keys().next().value;
+    if (oldest !== undefined) volumetricShaftSpriteCache.delete(oldest);
+  }
+  volumetricShaftSpriteCache.set(key, canvas);
+  return canvas;
+}
+
+function getOrCreateBokehOrbSprite(color: string, isLight: boolean): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  const key = `${color}|${isLight ? "L" : "D"}`;
+  const existing = bokehOrbSpriteCache.get(key);
+  if (existing) return existing;
+
+  const size = 96;
+  const half = size * 0.5;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const c = canvas.getContext("2d");
+  if (!c || typeof c.createRadialGradient !== "function") return null;
+
+  // Anamorphic cinema bokeh disc: creamy translucent core + delicate brighter optical edge ring
+  const rad = c.createRadialGradient(half, half, 0, half, half, half);
+  rad.addColorStop(0, hexToRgba(color, isLight ? 0.22 : 0.26));
+  rad.addColorStop(0.62, hexToRgba(color, isLight ? 0.16 : 0.2));
+  rad.addColorStop(0.84, hexToRgba(isLight ? "#FFFFFF" : color, isLight ? 0.36 : 0.42));
+  rad.addColorStop(0.94, hexToRgba(color, isLight ? 0.08 : 0.1));
+  rad.addColorStop(1, hexToRgba(color, 0));
+  c.fillStyle = rad;
+  c.fillRect(0, 0, size, size);
+
+  if (bokehOrbSpriteCache.size >= 24) {
+    const oldest = bokehOrbSpriteCache.keys().next().value;
+    if (oldest !== undefined) bokehOrbSpriteCache.delete(oldest);
+  }
+  bokehOrbSpriteCache.set(key, canvas);
+  return canvas;
+}
+
+function renderVolumetricLightShafts(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  style: ArkArtStyleSpec,
+  t60: number,
+  camPhase: number,
+  audio: ArkAudioFrame,
+  section: string
+): void {
+  const sprite = getOrCreateVolumetricShaftSprite(style.accent, style.accent2, style.isLight);
+  if (!sprite) return;
+
+  const isEnergetic = section === "chorus" || section === "bridge";
+  const baseOpacity = style.isLight ? (isEnergetic ? 0.22 : 0.14) : isEnergetic ? 0.28 : 0.18;
+  const beatLift = isEnergetic
+    ? clamp(audio.beatPulse, 0, 1) * 0.11
+    : clamp(audio.subBass, 0, 1) * 0.05;
+  const diagLen = Math.hypot(width, height) * 1.18;
+
+  ctx.save();
+  // Light themes stay on source-over so highlights never blow out; dark themes use screen for luminous depth
+  ctx.globalCompositeOperation = style.isLight ? "source-over" : "screen";
+  for (let i = 0; i < 3; i += 1) {
+    const sway = Math.sin(t60 * (0.19 + i * 0.06) + i * 2.1 + camPhase * 0.25);
+    const anchorX = width * (0.16 + i * 0.34) + sway * width * 0.07;
+    const anchorY = -height * 0.08;
+    const angle = -0.34 + (i - 1) * 0.09 + sway * 0.035;
+    const beamW = width * (0.13 + (i === 1 ? 0.06 : 0)) * (1 + clamp(audio.subBass, 0, 1) * 0.12);
+    const shimmer = 0.72 + 0.28 * Math.sin(t60 * (0.45 + i * 0.17) + i * 1.7);
+    ctx.globalAlpha = clamp((baseOpacity + beatLift) * shimmer, 0, 0.42);
+    ctx.save();
+    ctx.translate(anchorX, anchorY);
+    ctx.rotate(angle);
+    ctx.drawImage(sprite, -beamW * 0.5, 0, beamW, diagLen);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function renderForegroundDepthBokehAndChorusBloom(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  style: ArkArtStyleSpec,
+  t60: number,
+  camPhase: number,
+  audio: ArkAudioFrame,
+  section: string
+): void {
+  const isEnergetic = section === "chorus" || section === "bridge";
+  const orbPrimary = getOrCreateBokehOrbSprite(style.accent, style.isLight);
+  const orbSecondary = getOrCreateBokehOrbSprite(style.accent2, style.isLight);
+
+  if (orbPrimary && orbSecondary) {
+    ctx.save();
+    ctx.globalCompositeOperation = style.isLight ? "source-over" : "screen";
+    const orbCount = isEnergetic ? 7 : 5;
+    for (let i = 0; i < orbCount; i += 1) {
+      const seed = style.id * 17 + i * 31;
+      const speedX = 0.022 + (i % 3) * 0.009;
+      const speedY = 0.015 + (i % 2) * 0.008;
+      // Wrap smoothly across overscanned screen bounds with fast 1.45x foreground parallax
+      const rawX = ((seed * 0.173) % 1) + t60 * speedX - camPhase * 0.09;
+      const rawY = ((seed * 0.291) % 1) - t60 * speedY + Math.sin(t60 * 0.35 + i) * 0.04;
+      const nx = (((rawX % 1.24) + 1.24) % 1.24) - 0.12;
+      const ny = (((rawY % 1.24) + 1.24) % 1.24) - 0.12;
+      const radius =
+        (36 + (i % 4) * 20) *
+        (Math.min(width, height) / 900) *
+        (1 + clamp(audio.subBass, 0, 1) * 0.12);
+      const pulse = 0.65 + 0.35 * Math.sin(t60 * (0.6 + i * 0.19) + seed);
+      const alpha = (style.isLight ? 0.14 : 0.2) * pulse * (isEnergetic ? 1.22 : 0.88);
+      ctx.globalAlpha = clamp(alpha, 0, 0.34);
+      const sprite = i % 2 === 0 ? orbPrimary : orbSecondary;
+      ctx.drawImage(sprite, nx * width - radius, ny * height - radius, radius * 2, radius * 2);
+    }
+    ctx.restore();
+  }
+
+  // Smart Chorus/Bridge beat-synced subtle outer rim bloom breath (zero blur, light-safe)
+  const beat = clamp(audio.beatPulse, 0, 1);
+  if (isEnergetic && beat > 0.18 && typeof ctx.createRadialGradient === "function") {
+    const smoothBeat = smoothstep(0.18, 0.95, beat);
+    const maxR = Math.hypot(width, height) * 0.56;
+    const cx = width * 0.5;
+    const cy = height * 0.5;
+    const bloomAlpha = (style.isLight ? 0.09 : 0.16) * smoothBeat;
+    ctx.save();
+    ctx.globalCompositeOperation = style.isLight ? "source-over" : "screen";
+    const grad = ctx.createRadialGradient(cx, cy, maxR * 0.58, cx, cy, maxR);
+    grad.addColorStop(0, hexToRgba(style.accent, 0));
+    grad.addColorStop(0.75, hexToRgba(style.accent, bloomAlpha * 0.45));
+    grad.addColorStop(1, hexToRgba(style.accent2, bloomAlpha));
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
+}
+
 function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
   const {
     ctx,
@@ -1628,9 +1817,21 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
     ctx.restore();
   }
 
-  // Far-depth ambient drift motes + flowing atmospheric silk ribbon (skip duplicate on outgoing dual-clip pass)
+  // Far-depth ambient drift motes + V27 volumetric light shafts + flowing atmospheric silk ribbon (skip duplicate on outgoing dual-clip pass)
   const camPhase = clamp(cam.x * 0.00018 + cam.y * 0.00012, -24, 24);
+  const activeSection = backdropActiveNode?.section ?? "verse";
   if (!reducedMotion && depthStrength > 0.1 && !p.isSecondaryClipPass) {
+    renderVolumetricLightShafts(
+      ctx,
+      width,
+      height,
+      style,
+      t60,
+      camPhase,
+      audioFrame,
+      activeSection
+    );
+
     ctx.save();
     ctx.globalAlpha = 0.42;
     drawAmbientDriftMotes(
@@ -1831,7 +2032,7 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
     }
   }
 
-  // Screen-space living ambient drift motes (dual-depth camera parallax phase, light-safe, zero blur)
+  // Screen-space living ambient drift motes + V27 foreground depth bokeh & chorus edge bloom (dual-depth camera parallax, light-safe, zero blur)
   if (!p.isSecondaryClipPass) {
     drawAmbientDriftMotes(
       ctx,
@@ -1846,6 +2047,18 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
       style.isLight,
       reducedMotion
     );
+    if (!reducedMotion && depthStrength > 0.05) {
+      renderForegroundDepthBokehAndChorusBloom(
+        ctx,
+        width,
+        height,
+        style,
+        t60,
+        camPhase,
+        audioFrame,
+        activeSection
+      );
+    }
   }
 }
 
