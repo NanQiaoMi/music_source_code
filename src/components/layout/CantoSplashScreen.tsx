@@ -11,12 +11,28 @@ import {
 
 export const CANTO_SPLASH_TIMING = {
   /** Total active choreography duration before curtain lift begins (ms) */
-  fullSequenceMs: 2800,
+  fullSequenceMs: 2950,
   /** Architectural upward curtain reveal duration (ms) */
-  exitDurationMs: 620,
+  exitDurationMs: 760,
 } as const;
 
 type SplashPhase = "playing" | "exiting" | "done";
+
+const WORDMARK_LETTERS = ["C", "a", "n", "t", "o"] as const;
+
+const STAFF_LINES = [
+  { id: "s1", y: 742, q: 718, delay: 0.28 },
+  { id: "s2", y: 754, q: 730, delay: 0.35 },
+  { id: "s3", y: 766, q: 742, delay: 0.42 },
+  { id: "s4", y: 778, q: 754, delay: 0.49 },
+  { id: "s5", y: 790, q: 766, delay: 0.56 },
+] as const;
+
+const STAFF_NEUMES = [
+  { id: "n1", x: 560, y: 742, delay: 0.88 },
+  { id: "n2", x: 720, y: 754, delay: 0.98 },
+  { id: "n3", x: 892, y: 748, delay: 1.08 },
+] as const;
 
 const SPLASH_KEYFRAMES = `
 @keyframes canto-folio-draw {
@@ -24,46 +40,77 @@ const SPLASH_KEYFRAMES = `
   12% { opacity: 1; }
   100% { stroke-dashoffset: 0; opacity: 1; }
 }
+@keyframes canto-staff-flow {
+  0% { stroke-dashoffset: 102; opacity: 0; }
+  16% { opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
 @keyframes canto-folio-fade {
   0% { opacity: 0; }
   100% { opacity: 1; }
 }
-@keyframes canto-armillary-drift {
-  0% { opacity: 0; transform: rotate(-10deg) scale(0.96); }
+@keyframes canto-ring-cw {
+  0% { opacity: 0; transform: rotate(-9deg) scale(0.95); }
   22% { opacity: 1; }
-  100% { opacity: 1; transform: rotate(3deg) scale(1); }
+  100% { opacity: 1; transform: rotate(4deg) scale(1); }
+}
+@keyframes canto-ring-ccw {
+  0% { opacity: 0; transform: rotate(8deg) scale(0.96); }
+  24% { opacity: 1; }
+  100% { opacity: 1; transform: rotate(-5deg) scale(1); }
 }
 @keyframes canto-orbit-draw {
-  0% { stroke-dashoffset: 102; opacity: 0.15; }
+  0% { stroke-dashoffset: 102; opacity: 0.12; }
   18% { opacity: 1; }
   100% { stroke-dashoffset: 0; opacity: 1; }
 }
-@keyframes canto-clip-unveil {
-  0% { transform: scale(0.001); }
-  100% { transform: scale(1); }
+@keyframes canto-mask-bloom {
+  0% { transform: scale(0.01); opacity: 0.2; }
+  25% { opacity: 1; }
+  100% { transform: scale(1.22); opacity: 1; }
+}
+@keyframes canto-emblem-float {
+  0% { transform: translateY(8px); }
+  100% { transform: translateY(0px); }
 }
 @keyframes canto-node-appear {
-  0% { opacity: 0; transform: scale(0.6); }
-  100% { opacity: 1; transform: scale(1); }
+  0% { opacity: 0; transform: scale(0.45) rotate(20deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+@keyframes canto-neume-rise {
+  0% { opacity: 0; transform: translateY(6px) scale(0.5); }
+  100% { opacity: 0.65; transform: translateY(0px) scale(1); }
 }
 @keyframes canto-ring-echo {
-  0% { opacity: 0; transform: scale(0.74); }
-  25% { opacity: 0.42; }
-  100% { opacity: 0; transform: scale(1.48); }
+  0% { opacity: 0; transform: scale(0.76); }
+  22% { opacity: 0.38; }
+  100% { opacity: 0; transform: scale(1.56); }
 }
-@keyframes canto-line-rise {
-  0% { transform: translateY(108%); opacity: 0; }
+@keyframes canto-letter-rise {
+  0% { transform: translateY(112%); opacity: 0; }
   100% { transform: translateY(0%); opacity: 1; }
 }
-@keyframes canto-ornament-spread {
+@keyframes canto-wing-left {
   0% { opacity: 0; transform: scaleX(0); }
   100% { opacity: 1; transform: scaleX(1); }
 }
+@keyframes canto-wing-right {
+  0% { opacity: 0; transform: scaleX(0); }
+  100% { opacity: 1; transform: scaleX(1); }
+}
+@keyframes canto-diamond-pop {
+  0% { opacity: 0; transform: scale(0) rotate(45deg); }
+  100% { opacity: 1; transform: scale(1) rotate(45deg); }
+}
+@keyframes canto-tagline-rise {
+  0% { transform: translateY(105%); opacity: 0; }
+  100% { transform: translateY(0%); opacity: 1; }
+}
 @keyframes canto-subtle-fade {
   0% { opacity: 0; }
-  100% { opacity: 0.45; }
+  100% { opacity: 0.42; }
 }
-.canto-clip-circle {
+.canto-mask-circle {
   transform-box: view-box;
   transform-origin: ${CANTO_EMBLEM_CENTER.x}px ${CANTO_EMBLEM_CENTER.y}px;
 }
@@ -140,19 +187,19 @@ export function CantoSplashScreen() {
         zIndex: 9999,
         backgroundColor: "#F5F1E8",
         transform: isExiting ? "translateY(-102%)" : "translateY(0%)",
-        boxShadow: isExiting ? "0 24px 80px rgba(0, 0, 0, 0.55)" : "none",
+        boxShadow: isExiting ? "0 28px 90px rgba(0, 0, 0, 0.52)" : "none",
         transition: `transform ${CANTO_SPLASH_TIMING.exitDurationMs}ms cubic-bezier(0.76, 0, 0.24, 1)`,
       }}
     >
       <style>{SPLASH_KEYFRAMES}</style>
 
-      {/* Layer 1: Warm Illuminated Vellum Radial Glow & Soft Aged Edges */}
+      {/* Layer 1: Warm Illuminated Vellum Glow & Paper Grain */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            "radial-gradient(ellipse 68% 58% at 50% 42%, rgba(255, 253, 248, 0.92) 0%, rgba(245, 241, 232, 0.45) 55%, rgba(217, 119, 87, 0.11) 100%)",
+            "radial-gradient(ellipse 68% 58% at 50% 42%, rgba(255, 253, 248, 0.94) 0%, rgba(245, 241, 232, 0.45) 55%, rgba(217, 119, 87, 0.11) 100%)",
         }}
       />
       <div
@@ -164,14 +211,14 @@ export function CantoSplashScreen() {
         }}
       />
 
-      {/* Layer 2: Sacred Architectural Background — Gothic Cathedral Vaults, Armillary Sphere & Liturgical Staff */}
+      {/* Layer 2: Sacred Architectural Background — Gothic Vaults, Counter-Rotating Armillary & Flowing Staff */}
       <svg
         aria-hidden="true"
         viewBox="0 0 1440 900"
         preserveAspectRatio="xMidYMid slice"
         className="pointer-events-none absolute inset-0 h-full w-full"
       >
-        {/* Outer Illuminated Manuscript Frame Border */}
+        {/* Outer Illuminated Manuscript Frame */}
         <rect
           x="36"
           y="32"
@@ -181,7 +228,7 @@ export function CantoSplashScreen() {
           fill="none"
           stroke="rgba(25, 23, 21, 0.09)"
           strokeWidth="1"
-          style={{ animation: "canto-folio-fade 0.9s ease both" }}
+          style={{ animation: "canto-folio-fade 0.95s ease both" }}
         />
         <rect
           x="44"
@@ -190,12 +237,12 @@ export function CantoSplashScreen() {
           height="820"
           rx="1"
           fill="none"
-          stroke="rgba(217, 119, 87, 0.16)"
+          stroke="rgba(217, 119, 87, 0.17)"
           strokeWidth="0.7"
-          style={{ animation: "canto-folio-fade 1.1s ease 0.1s both" }}
+          style={{ animation: "canto-folio-fade 1.1s ease 0.12s both" }}
         />
 
-        {/* Cathedral Pointed Gothic Arches (left & right symmetrical vaulting ribs) */}
+        {/* Cathedral Pointed Gothic Arches */}
         <g fill="none" strokeLinecap="round">
           <path
             d="M 410 900 L 410 470 Q 410 185 720 74 Q 1030 185 1030 470 L 1030 900"
@@ -204,7 +251,7 @@ export function CantoSplashScreen() {
             strokeWidth="1.15"
             strokeDasharray="102"
             style={{
-              animation: "canto-folio-draw 1.25s cubic-bezier(0.22, 1, 0.36, 1) 0.05s both",
+              animation: "canto-folio-draw 1.35s cubic-bezier(0.22, 1, 0.36, 1) 0.04s both",
             }}
           />
           <path
@@ -214,10 +261,9 @@ export function CantoSplashScreen() {
             strokeWidth="0.9"
             strokeDasharray="102"
             style={{
-              animation: "canto-folio-draw 1.3s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both",
+              animation: "canto-folio-draw 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both",
             }}
           />
-          {/* Wider outer nave sanctuary arch */}
           <path
             d="M 270 900 L 270 500 Q 270 120 720 12 Q 1170 120 1170 500 L 1170 900"
             pathLength={100}
@@ -225,79 +271,99 @@ export function CantoSplashScreen() {
             strokeWidth="0.9"
             strokeDasharray="102"
             style={{
-              animation: "canto-folio-draw 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both",
+              animation: "canto-folio-draw 1.5s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both",
             }}
           />
-          {/* Zenith Sacred Axis Line */}
           <line
             x1="720"
             y1="40"
             x2="720"
-            y2="255"
+            y2="248"
             pathLength={100}
-            stroke="rgba(217, 119, 87, 0.25)"
+            stroke="rgba(217, 119, 87, 0.26)"
             strokeWidth="0.8"
             strokeDasharray="102"
             style={{
-              animation: "canto-folio-draw 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both",
+              animation: "canto-folio-draw 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both",
             }}
           />
         </g>
 
-        {/* Celestial Armillary Sphere (Interlaced Astronomical Rings behind emblem) */}
+        {/* Counter-Rotating Celestial Armillary Sphere */}
         <g
-          style={{
-            transformOrigin: "720px 395px",
-            animation: "canto-armillary-drift 2.8s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both",
-          }}
           fill="none"
+          style={{
+            transformOrigin: "720px 392px",
+            animation: "canto-ring-cw 3.1s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both",
+          }}
         >
           <circle
             cx="720"
-            cy="395"
-            r="238"
-            stroke="rgba(25, 23, 21, 0.085)"
+            cy="392"
+            r="240"
+            stroke="rgba(25, 23, 21, 0.09)"
             strokeWidth="0.9"
             strokeDasharray="2 7"
           />
-          <circle cx="720" cy="395" r="206" stroke="rgba(217, 119, 87, 0.18)" strokeWidth="0.8" />
           <ellipse
             cx="720"
-            cy="395"
-            rx="238"
+            cy="392"
+            rx="240"
             ry="88"
-            transform="rotate(-24 720 395)"
-            stroke="rgba(25, 23, 21, 0.08)"
+            transform="rotate(-24 720 392)"
+            stroke="rgba(25, 23, 21, 0.085)"
             strokeWidth="0.85"
           />
-          <ellipse
-            cx="720"
-            cy="395"
-            rx="238"
-            ry="88"
-            transform="rotate(24 720 395)"
-            stroke="rgba(217, 119, 87, 0.15)"
-            strokeWidth="0.85"
-          />
-          {/* Four tiny celestial cardinal stars on outer armillary ring */}
-          <path d="M 720 151 L 722.5 157 L 720 163 L 717.5 157 Z" fill="rgba(217, 119, 87, 0.55)" />
-          <path d="M 720 627 L 722.5 633 L 720 639 L 717.5 633 Z" fill="rgba(217, 119, 87, 0.55)" />
-          <path d="M 476 395 L 482 392.5 L 488 395 L 482 397.5 Z" fill="rgba(25, 23, 21, 0.25)" />
-          <path d="M 952 395 L 958 392.5 L 964 395 L 958 397.5 Z" fill="rgba(25, 23, 21, 0.25)" />
+          <path d="M 720 146 L 722.5 152 L 720 158 L 717.5 152 Z" fill="rgba(217, 119, 87, 0.58)" />
+          <path d="M 720 626 L 722.5 632 L 720 638 L 717.5 632 Z" fill="rgba(217, 119, 87, 0.58)" />
         </g>
 
-        {/* Five Liturgical Musical Staff Lines sweeping gracefully across the lower sanctuary */}
         <g
           fill="none"
-          stroke="rgba(25, 23, 21, 0.075)"
-          strokeWidth="0.75"
-          style={{ animation: "canto-folio-fade 1.2s ease 0.35s both" }}
+          style={{
+            transformOrigin: "720px 392px",
+            animation: "canto-ring-ccw 3.1s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both",
+          }}
         >
-          <path d="M 44 742 Q 380 718 720 742 T 1396 742" />
-          <path d="M 44 754 Q 380 730 720 754 T 1396 754" />
-          <path d="M 44 766 Q 380 742 720 766 T 1396 766" />
-          <path d="M 44 778 Q 380 754 720 778 T 1396 778" />
-          <path d="M 44 790 Q 380 766 720 790 T 1396 790" />
+          <circle cx="720" cy="392" r="206" stroke="rgba(217, 119, 87, 0.19)" strokeWidth="0.8" />
+          <ellipse
+            cx="720"
+            cy="392"
+            rx="240"
+            ry="88"
+            transform="rotate(24 720 392)"
+            stroke="rgba(217, 119, 87, 0.16)"
+            strokeWidth="0.85"
+          />
+          <path d="M 474 392 L 480 389.5 L 486 392 L 480 394.5 Z" fill="rgba(25, 23, 21, 0.28)" />
+          <path d="M 954 392 L 960 389.5 L 966 392 L 960 394.5 Z" fill="rgba(25, 23, 21, 0.28)" />
+        </g>
+
+        {/* Five Liturgical Musical Staff Lines flowing left-to-right + Medieval Diamond Neumes */}
+        <g fill="none" stroke="rgba(25, 23, 21, 0.085)" strokeWidth="0.75">
+          {STAFF_LINES.map((line) => (
+            <path
+              key={line.id}
+              d={`M 44 ${line.y} Q 380 ${line.q} 720 ${line.y} T 1396 ${line.y}`}
+              pathLength={100}
+              strokeDasharray="102"
+              style={{
+                animation: `canto-staff-flow 1.25s cubic-bezier(0.25, 1, 0.5, 1) ${line.delay}s both`,
+              }}
+            />
+          ))}
+        </g>
+        <g fill="#D97757">
+          {STAFF_NEUMES.map((neume) => (
+            <path
+              key={neume.id}
+              d={`M ${neume.x} ${neume.y - 4.2} L ${neume.x + 3.6} ${neume.y} L ${neume.x} ${neume.y + 4.2} L ${neume.x - 3.6} ${neume.y} Z`}
+              className="canto-node-origin"
+              style={{
+                animation: `canto-neume-rise 0.65s cubic-bezier(0.22, 1, 0.36, 1) ${neume.delay}s both`,
+              }}
+            />
+          ))}
         </g>
       </svg>
 
@@ -305,42 +371,62 @@ export function CantoSplashScreen() {
       <span
         aria-hidden="true"
         className="pointer-events-none absolute top-12 left-14 hidden font-mono text-[10px] tracking-[0.28em] text-[#191715]/40 uppercase sm:block"
-        style={{ animation: "canto-folio-fade 0.8s ease 0.3s both" }}
+        style={{ animation: "canto-folio-fade 0.85s ease 0.32s both" }}
       >
         CANTUS I
       </span>
       <span
         aria-hidden="true"
         className="pointer-events-none absolute top-12 right-14 hidden font-mono text-[10px] tracking-[0.28em] text-[#191715]/40 uppercase sm:block"
-        style={{ animation: "canto-folio-fade 0.8s ease 0.3s both" }}
+        style={{ animation: "canto-folio-fade 0.85s ease 0.32s both" }}
       >
         DOMUS LUCIS
       </span>
       <span
         aria-hidden="true"
         className="pointer-events-none absolute bottom-12 left-14 hidden font-mono text-[10px] tracking-[0.24em] text-[#191715]/35 uppercase sm:block"
-        style={{ animation: "canto-folio-fade 0.8s ease 0.45s both" }}
+        style={{ animation: "canto-folio-fade 0.85s ease 0.48s both" }}
       >
         A4 · 440 HZ
       </span>
       <span
         aria-hidden="true"
         className="pointer-events-none absolute right-14 bottom-12 hidden font-mono text-[10px] tracking-[0.24em] text-[#191715]/35 uppercase sm:block"
-        style={{ animation: "canto-folio-fade 0.8s ease 0.45s both" }}
+        style={{ animation: "canto-folio-fade 0.85s ease 0.48s both" }}
       >
         AUDIO SANCTUARY
       </span>
 
-      {/* Central Editorial Composition */}
-      <div className="relative z-10 flex flex-col items-center">
+      {/* Central Editorial Composition with Subtle Parallax Dissolve on Curtain Lift */}
+      <div
+        className="relative z-10 flex flex-col items-center"
+        style={{
+          opacity: isExiting ? 0 : 1,
+          transform: isExiting ? "translateY(-26px)" : "translateY(0px)",
+          transition:
+            "opacity 420ms cubic-bezier(0.22, 1, 0.36, 1), transform 520ms cubic-bezier(0.22, 1, 0.36, 1)",
+        }}
+      >
         {/* Emblem Stage */}
-        <div className="relative flex h-36 w-36 items-center justify-center sm:h-44 sm:w-44">
-          {/* Whisper-thin terracotta resonance ring echoing softly once emblem completes */}
+        <div
+          className="relative flex h-36 w-36 items-center justify-center sm:h-44 sm:w-44"
+          style={{
+            animation: "canto-emblem-float 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.25s both",
+          }}
+        >
+          {/* Double concentric acoustic resonance ripples */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-1 rounded-full border border-[#D97757]/55"
             style={{
-              animation: "canto-ring-echo 1.3s cubic-bezier(0.16, 1, 0.3, 1) 1.15s both",
+              animation: "canto-ring-echo 1.35s cubic-bezier(0.16, 1, 0.3, 1) 1.12s both",
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-1 rounded-full border border-[#191715]/20"
+            style={{
+              animation: "canto-ring-echo 1.55s cubic-bezier(0.16, 1, 0.3, 1) 1.3s both",
             }}
           />
 
@@ -351,18 +437,24 @@ export function CantoSplashScreen() {
             aria-hidden="true"
           >
             <defs>
-              {/* Smooth radial veil clipPath: unveils crescent + 9 rays in place without spiky poking */}
-              <clipPath id="cantoFolioUnveil">
+              {/* Soft feathered radial ink-bloom mask (zero hard cookie-cutter edge!) */}
+              <radialGradient id="cantoFeatheredGrad" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="white" stopOpacity="1" />
+                <stop offset="62%" stopColor="white" stopOpacity="1" />
+                <stop offset="100%" stopColor="white" stopOpacity="0" />
+              </radialGradient>
+              <mask id="cantoVelvetBloomMask">
                 <circle
                   cx={CANTO_EMBLEM_CENTER.x}
                   cy={CANTO_EMBLEM_CENTER.y}
-                  r="58"
-                  className="canto-clip-circle"
+                  r="64"
+                  fill="url(#cantoFeatheredGrad)"
+                  className="canto-mask-circle"
                   style={{
-                    animation: "canto-clip-unveil 0.95s cubic-bezier(0.22, 1, 0.36, 1) 0.48s both",
+                    animation: "canto-mask-bloom 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0.44s both",
                   }}
                 />
-              </clipPath>
+              </mask>
             </defs>
 
             {/* Symmetrical Astrolabe Orbit Arcs drawn like a classical drafting compass */}
@@ -374,7 +466,7 @@ export function CantoSplashScreen() {
                 strokeWidth="1.9"
                 strokeDasharray="102"
                 style={{
-                  animation: "canto-orbit-draw 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both",
+                  animation: "canto-orbit-draw 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both",
                 }}
               />
               <path
@@ -384,7 +476,7 @@ export function CantoSplashScreen() {
                 strokeWidth="1.9"
                 strokeDasharray="102"
                 style={{
-                  animation: "canto-orbit-draw 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both",
+                  animation: "canto-orbit-draw 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both",
                 }}
               />
               <path
@@ -394,7 +486,7 @@ export function CantoSplashScreen() {
                 strokeWidth="1.15"
                 strokeDasharray="102"
                 style={{
-                  animation: "canto-orbit-draw 0.64s cubic-bezier(0.22, 1, 0.36, 1) 0.34s both",
+                  animation: "canto-orbit-draw 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.32s both",
                 }}
               />
               <path
@@ -404,7 +496,7 @@ export function CantoSplashScreen() {
                 strokeWidth="1.15"
                 strokeDasharray="102"
                 style={{
-                  animation: "canto-orbit-draw 0.64s cubic-bezier(0.22, 1, 0.36, 1) 0.34s both",
+                  animation: "canto-orbit-draw 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.32s both",
                 }}
               />
             </g>
@@ -417,13 +509,13 @@ export function CantoSplashScreen() {
                 fill="#191715"
                 className="canto-node-origin"
                 style={{
-                  animation: "canto-node-appear 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.86s both",
+                  animation: "canto-node-appear 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.9s both",
                 }}
               />
             ))}
 
-            {/* Sculpted Crescent C + 9 Cathedral Rays: unveiled smoothly as one unified engraving */}
-            <g clipPath="url(#cantoFolioUnveil)">
+            {/* Sculpted Crescent C + 9 Cathedral Rays blooming smoothly like warm ink on parchment */}
+            <g mask="url(#cantoVelvetBloomMask)">
               <path d={CANTO_CRESCENT_PATH} fill="#D97757" />
               {CANTO_SPEARS.map((spear) => (
                 <path
@@ -437,31 +529,48 @@ export function CantoSplashScreen() {
           </svg>
         </div>
 
-        {/* Crisp Masked Editorial Serif Wordmark (Zero cheap blur fade-in) */}
-        <div className="mt-7 overflow-hidden px-4 py-1">
-          <h1
-            className="text-5xl font-normal tracking-[0.04em] text-[#191715] sm:text-6xl"
-            style={{
-              fontFamily: '"Cormorant Garamond", "Cinzel", Georgia, "Times New Roman", serif',
-              lineHeight: 1.05,
-              animation: "canto-line-rise 0.72s cubic-bezier(0.22, 1, 0.36, 1) 1.18s both",
-            }}
-          >
-            Canto
-          </h1>
-        </div>
-
-        {/* Classical Renaissance Book Colophon Divider */}
-        <div
-          aria-hidden="true"
-          className="mt-4 flex items-center gap-3"
+        {/* Arpeggio Letter-by-Letter Editorial Serif Wordmark */}
+        <h1
+          aria-label="Canto"
+          className="mt-7 flex overflow-hidden px-4 py-1 text-5xl font-normal tracking-[0.04em] text-[#191715] sm:text-6xl"
           style={{
-            animation: "canto-ornament-spread 0.58s cubic-bezier(0.22, 1, 0.36, 1) 1.44s both",
+            fontFamily: '"Cormorant Garamond", "Cinzel", Georgia, "Times New Roman", serif',
+            lineHeight: 1.05,
           }}
         >
-          <span className="h-px w-12 bg-gradient-to-r from-transparent to-[#D97757]/80" />
-          <span className="h-1.5 w-1.5 rotate-45 bg-[#D97757]" />
-          <span className="h-px w-12 bg-gradient-to-l from-transparent to-[#D97757]/80" />
+          {WORDMARK_LETTERS.map((char, index) => (
+            <span
+              key={char}
+              className="inline-block"
+              style={{
+                animation: `canto-letter-rise 0.74s cubic-bezier(0.19, 1, 0.22, 1) ${(1.12 + index * 0.055).toFixed(3)}s both`,
+              }}
+            >
+              {char}
+            </span>
+          ))}
+        </h1>
+
+        {/* Renaissance Colophon Divider expanding gracefully from central diamond */}
+        <div aria-hidden="true" className="mt-4 flex items-center gap-3">
+          <span
+            className="h-px w-12 origin-right bg-gradient-to-r from-transparent to-[#D97757]/80"
+            style={{
+              animation: "canto-wing-left 0.62s cubic-bezier(0.22, 1, 0.36, 1) 1.5s both",
+            }}
+          />
+          <span
+            className="h-1.5 w-1.5 bg-[#D97757]"
+            style={{
+              animation: "canto-diamond-pop 0.48s cubic-bezier(0.22, 1, 0.36, 1) 1.44s both",
+            }}
+          />
+          <span
+            className="h-px w-12 origin-left bg-gradient-to-l from-transparent to-[#D97757]/80"
+            style={{
+              animation: "canto-wing-right 0.62s cubic-bezier(0.22, 1, 0.36, 1) 1.5s both",
+            }}
+          />
         </div>
 
         {/* Poetic Italic Sub-Caption rising cleanly from mask */}
@@ -470,7 +579,7 @@ export function CantoSplashScreen() {
             className="text-sm italic tracking-[0.16em] text-[#5A534A] sm:text-base"
             style={{
               fontFamily: '"Cormorant Garamond", Georgia, serif',
-              animation: "canto-line-rise 0.62s cubic-bezier(0.22, 1, 0.36, 1) 1.54s both",
+              animation: "canto-tagline-rise 0.68s cubic-bezier(0.19, 1, 0.22, 1) 1.62s both",
             }}
           >
             Where sound becomes light.
@@ -482,7 +591,7 @@ export function CantoSplashScreen() {
       <span
         className="pointer-events-none absolute bottom-10 text-[11px] tracking-[0.18em] text-[#191715]"
         style={{
-          animation: "canto-subtle-fade 0.55s ease 1.0s both",
+          animation: "canto-subtle-fade 0.55s ease 1.05s both",
         }}
       >
         点击任意处或按 ESC 跳过
