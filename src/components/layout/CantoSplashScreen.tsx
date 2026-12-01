@@ -11,7 +11,7 @@ import {
 
 export const CANTO_SPLASH_TIMING = {
   /** Total active choreography duration before curtain lift begins (ms) */
-  fullSequenceMs: 2950,
+  fullSequenceMs: 3000,
   /** Architectural upward curtain reveal duration (ms) */
   exitDurationMs: 760,
 } as const;
@@ -20,28 +20,28 @@ type SplashPhase = "playing" | "exiting" | "done";
 
 const WORDMARK_LETTERS = ["C", "a", "n", "t", "o"] as const;
 
-const STAFF_LINES = [
-  { id: "s1", y: 742, q: 718, delay: 0.28 },
-  { id: "s2", y: 754, q: 730, delay: 0.35 },
-  { id: "s3", y: 766, q: 742, delay: 0.42 },
-  { id: "s4", y: 778, q: 754, delay: 0.49 },
-  { id: "s5", y: 790, q: 766, delay: 0.56 },
-] as const;
-
-const STAFF_NEUMES = [
-  { id: "n1", x: 560, y: 742, delay: 0.88 },
-  { id: "n2", x: 720, y: 754, delay: 0.98 },
-  { id: "n3", x: 892, y: 748, delay: 1.08 },
-] as const;
-
-const ROSE_ANGLES_12 = Array.from({ length: 12 }, (_, i) => i * 30);
+// Left-half sacred Gothic rose petals (clipped strictly to x <= 720 for left-sacred / right-rational deconstruction)
+const LEFT_ROSE_ANGLES = [180, 210, 240, 270, 300, 330, 0] as const;
 const DEGREE_TICKS_24 = Array.from({ length: 24 }, (_, i) => i * 15);
-const FILIGREE_RAYS_16 = Array.from({ length: 16 }, (_, i) => i * 22.5);
+const LEFT_FILIGREE_RAYS = [180, 202.5, 225, 247.5, 270, 292.5, 315, 337.5, 0] as const;
+
+// Right-half rational geometric construction angles (Da Vinci / Kepler drafting tangents)
+const RIGHT_DRAFTING_ANGLES = [30, 60, 90, 120, 150] as const;
+
 const CORNER_TRANSFORMS = [
   { id: "tl", transform: "translate(44 40)" },
   { id: "tr", transform: "translate(1396 40) scale(-1 1)" },
   { id: "bl", transform: "translate(44 860) scale(1 -1)" },
   { id: "br", transform: "translate(1396 860) scale(-1 -1)" },
+] as const;
+
+// Pythagorean Monochord harmonic divisions along x = 220..1220 (total string length L = 1000)
+const MONOCHORD_NODES = [
+  { id: "origin", x: 220, label: "0", ratio: "", delay: 0.42 },
+  { id: "octave", x: 720, label: "1:2", ratio: "OCTAVA", delay: 0.56 },
+  { id: "fifth", x: 887, label: "2:3", ratio: "DIAPENTE", delay: 0.66 },
+  { id: "fourth", x: 970, label: "3:4", ratio: "DIATESSARON", delay: 0.74 },
+  { id: "unison", x: 1220, label: "1:1", ratio: "", delay: 0.82 },
 ] as const;
 
 const SPLASH_KEYFRAMES = `
@@ -50,24 +50,19 @@ const SPLASH_KEYFRAMES = `
   12% { opacity: 1; }
   100% { stroke-dashoffset: 0; opacity: 1; }
 }
-@keyframes canto-staff-flow {
-  0% { stroke-dashoffset: 102; opacity: 0; }
-  16% { opacity: 1; }
-  100% { stroke-dashoffset: 0; opacity: 1; }
-}
 @keyframes canto-folio-fade {
   0% { opacity: 0; }
   100% { opacity: 1; }
 }
 @keyframes canto-ring-cw {
-  0% { opacity: 0; transform: rotate(-9deg) scale(0.95); }
+  0% { opacity: 0; transform: rotate(-7deg) scale(0.96); }
   22% { opacity: 1; }
-  100% { opacity: 1; transform: rotate(4deg) scale(1); }
+  100% { opacity: 1; transform: rotate(3deg) scale(1); }
 }
 @keyframes canto-ring-ccw {
-  0% { opacity: 0; transform: rotate(8deg) scale(0.96); }
+  0% { opacity: 0; transform: rotate(6deg) scale(0.96); }
   24% { opacity: 1; }
-  100% { opacity: 1; transform: rotate(-5deg) scale(1); }
+  100% { opacity: 1; transform: rotate(-4deg) scale(1); }
 }
 @keyframes canto-orbit-draw {
   0% { stroke-dashoffset: 102; opacity: 0.12; }
@@ -87,24 +82,16 @@ const SPLASH_KEYFRAMES = `
   0% { opacity: 0; transform: scale(0.45) rotate(20deg); }
   100% { opacity: 1; transform: scale(1) rotate(0deg); }
 }
-@keyframes canto-neume-rise {
-  0% { opacity: 0; transform: translateY(6px) scale(0.5); }
-  100% { opacity: 0.65; transform: translateY(0px) scale(1); }
-}
 @keyframes canto-ring-echo {
   0% { opacity: 0; transform: scale(0.76); }
-  22% { opacity: 0.38; }
+  22% { opacity: 0.36; }
   100% { opacity: 0; transform: scale(1.56); }
 }
 @keyframes canto-letter-rise {
   0% { transform: translateY(112%); opacity: 0; }
   100% { transform: translateY(0%); opacity: 1; }
 }
-@keyframes canto-wing-left {
-  0% { opacity: 0; transform: scaleX(0); }
-  100% { opacity: 1; transform: scaleX(1); }
-}
-@keyframes canto-wing-right {
+@keyframes canto-wing-spread {
   0% { opacity: 0; transform: scaleX(0); }
   100% { opacity: 1; transform: scaleX(1); }
 }
@@ -203,7 +190,7 @@ export function CantoSplashScreen() {
     >
       <style>{SPLASH_KEYFRAMES}</style>
 
-      {/* Layer 1: Warm Illuminated Vellum Glow & Paper Grain */}
+      {/* Layer 1: Warm Illuminated Vellum Glow & Tactile Paper Grain */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
@@ -221,7 +208,7 @@ export function CantoSplashScreen() {
         }}
       />
 
-      {/* Layer 2: Sacred Architectural Background — 12-Fold Gothic Rose Window, Cathedral Vaults, Armillary & Flowing Staff */}
+      {/* Layer 2: Sacred Architectural Deconstruction — Left Sacred Gothic Rose / Right Rational Drafting / Bottom Monochord */}
       <svg
         aria-hidden="true"
         viewBox="0 0 1440 900"
@@ -229,9 +216,16 @@ export function CantoSplashScreen() {
         className="pointer-events-none absolute inset-0 h-full w-full"
       >
         <defs>
+          {/* Strict meridian clipPaths separating Left Sacred (x <= 720) & Right Rational (x >= 720) */}
+          <clipPath id="cantoLeftSacredClip">
+            <rect x="0" y="0" width="720" height="900" />
+          </clipPath>
+          <clipPath id="cantoRightRationalClip">
+            <rect x="720" y="0" width="720" height="900" />
+          </clipPath>
           <radialGradient id="cantoFiligreeFade" cx="50%" cy="44%" r="42%">
             <stop offset="0%" stopColor="white" stopOpacity="1" />
-            <stop offset="62%" stopColor="white" stopOpacity="0.65" />
+            <stop offset="62%" stopColor="white" stopOpacity="0.6" />
             <stop offset="100%" stopColor="white" stopOpacity="0" />
           </radialGradient>
           <mask id="cantoFiligreeMask">
@@ -239,7 +233,7 @@ export function CantoSplashScreen() {
           </mask>
         </defs>
 
-        {/* Outer Illuminated Manuscript Frame + Four Corner Sacred Fan Flourishes */}
+        {/* Outer Illuminated Manuscript Frame + Four Corner Flourishes */}
         <rect
           x="36"
           y="32"
@@ -266,30 +260,22 @@ export function CantoSplashScreen() {
           {CORNER_TRANSFORMS.map((corner) => (
             <g key={corner.id} transform={corner.transform}>
               <path
-                d="M 0 46 A 46 46 0 0 0 46 0"
-                stroke="rgba(217, 119, 87, 0.34)"
-                strokeWidth="0.85"
+                d="M 0 42 A 42 42 0 0 0 42 0"
+                stroke="rgba(217, 119, 87, 0.32)"
+                strokeWidth="0.8"
               />
               <path
-                d="M 0 32 A 32 32 0 0 0 32 0"
-                stroke="rgba(25, 23, 21, 0.16)"
-                strokeWidth="0.7"
-              />
-              <line
-                x1="0"
-                y1="0"
-                x2="32"
-                y2="32"
-                stroke="rgba(217, 119, 87, 0.24)"
+                d="M 0 28 A 28 28 0 0 0 28 0"
+                stroke="rgba(25, 23, 21, 0.15)"
                 strokeWidth="0.65"
               />
               <path
-                d="M 18 11 L 20.5 18 L 18 25 L 15.5 18 Z"
+                d="M 16 10 L 18.2 16 L 16 22 L 13.8 16 Z"
                 fill="rgba(217, 119, 87, 0.42)"
                 stroke="none"
               />
               <path
-                d="M 11 18 L 18 15.5 L 25 18 L 18 20.5 Z"
+                d="M 10 16 L 16 13.8 L 22 16 L 16 18.2 Z"
                 fill="rgba(217, 119, 87, 0.42)"
                 stroke="none"
               />
@@ -297,244 +283,455 @@ export function CantoSplashScreen() {
           ))}
         </g>
 
-        {/* Subtle Baroque Gloria Sunburst Filigree Rays radiating from the sanctuary heart */}
-        <g
-          mask="url(#cantoFiligreeMask)"
-          style={{ animation: "canto-folio-fade 1.4s ease 0.22s both" }}
-        >
-          {FILIGREE_RAYS_16.map((angle) => (
-            <line
-              key={angle}
-              x1="720"
-              y1="392"
-              x2="720"
-              y2="16"
-              transform={`rotate(${angle} 720 392)`}
-              stroke={angle % 45 === 0 ? "rgba(217, 119, 87, 0.16)" : "rgba(25, 23, 21, 0.065)"}
-              strokeWidth={angle % 45 === 0 ? "0.75" : "0.55"}
-              strokeDasharray={angle % 45 === 0 ? undefined : "3 6"}
-            />
-          ))}
-        </g>
+        {/* Central Philosophical Meridian Axis (x = 720) — Dividing Sacred Intuition & Rational Proportion */}
+        <line
+          x1="720"
+          y1="40"
+          x2="720"
+          y2="788"
+          pathLength={100}
+          stroke="rgba(217, 119, 87, 0.24)"
+          strokeWidth="0.8"
+          strokeDasharray="102"
+          style={{
+            animation: "canto-folio-draw 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both",
+          }}
+        />
 
-        {/* Cathedral Pointed Gothic Arches, Basilica Side Lancets & Apex Quatrefoil */}
-        <g fill="none" strokeLinecap="round">
-          <path
-            d="M 410 900 L 410 470 Q 410 185 720 74 Q 1030 185 1030 470 L 1030 900"
-            pathLength={100}
-            stroke="rgba(25, 23, 21, 0.14)"
-            strokeWidth="1.2"
-            strokeDasharray="102"
-            style={{
-              animation: "canto-folio-draw 1.35s cubic-bezier(0.22, 1, 0.36, 1) 0.04s both",
-            }}
-          />
-          <path
-            d="M 444 900 L 444 478 Q 444 218 720 112 Q 996 218 996 478 L 996 900"
-            pathLength={100}
-            stroke="rgba(217, 119, 87, 0.26)"
-            strokeWidth="0.95"
-            strokeDasharray="102"
-            style={{
-              animation: "canto-folio-draw 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both",
-            }}
-          />
-          <path
-            d="M 270 900 L 270 500 Q 270 120 720 12 Q 1170 120 1170 500 L 1170 900"
-            pathLength={100}
-            stroke="rgba(25, 23, 21, 0.075)"
-            strokeWidth="0.9"
-            strokeDasharray="102"
-            style={{
-              animation: "canto-folio-draw 1.5s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both",
-            }}
-          />
-          <path
-            d="M 188 860 L 188 260 Q 188 155 242 118 Q 296 155 296 260 L 296 860"
-            pathLength={100}
-            stroke="rgba(25, 23, 21, 0.065)"
-            strokeWidth="0.75"
-            strokeDasharray="102"
-            style={{
-              animation: "canto-folio-draw 1.45s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both",
-            }}
-          />
-          <path
-            d="M 1144 860 L 1144 260 Q 1144 155 1198 118 Q 1252 155 1252 260 L 1252 860"
-            pathLength={100}
-            stroke="rgba(25, 23, 21, 0.065)"
-            strokeWidth="0.75"
-            strokeDasharray="102"
-            style={{
-              animation: "canto-folio-draw 1.45s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both",
-            }}
-          />
-          <line
-            x1="720"
-            y1="40"
-            x2="720"
-            y2="248"
-            pathLength={100}
-            stroke="rgba(217, 119, 87, 0.28)"
-            strokeWidth="0.8"
-            strokeDasharray="102"
-            style={{
-              animation: "canto-folio-draw 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both",
-            }}
-          />
+        {/* ==================== LEFT HEMISPHERE: SACRED CATHEDRAL (x <= 720) ==================== */}
+        <g clipPath="url(#cantoLeftSacredClip)">
+          {/* Subtle Baroque Gloria Filigree Rays (Left Sacred Aura) */}
+          <g
+            mask="url(#cantoFiligreeMask)"
+            style={{ animation: "canto-folio-fade 1.35s ease 0.2s both" }}
+          >
+            {LEFT_FILIGREE_RAYS.map((angle) => (
+              <line
+                key={angle}
+                x1="720"
+                y1="392"
+                x2="720"
+                y2="16"
+                transform={`rotate(${angle} 720 392)`}
+                stroke={angle % 45 === 0 ? "rgba(217, 119, 87, 0.18)" : "rgba(25, 23, 21, 0.07)"}
+                strokeWidth={angle % 45 === 0 ? "0.75" : "0.55"}
+                strokeDasharray={angle % 45 === 0 ? undefined : "3 6"}
+              />
+            ))}
+          </g>
 
-          {/* Apex Gothic Quatrefoil Window Medallion crowning the sanctuary */}
-          <g style={{ animation: "canto-folio-fade 1.0s ease 0.35s both" }}>
-            <circle cx="720" cy="144" r="24" stroke="rgba(217, 119, 87, 0.28)" strokeWidth="0.85" />
-            <circle cx="720" cy="133" r="9.5" stroke="rgba(25, 23, 21, 0.14)" strokeWidth="0.7" />
-            <circle cx="720" cy="155" r="9.5" stroke="rgba(25, 23, 21, 0.14)" strokeWidth="0.7" />
-            <circle cx="709" cy="144" r="9.5" stroke="rgba(25, 23, 21, 0.14)" strokeWidth="0.7" />
-            <circle cx="731" cy="144" r="9.5" stroke="rgba(25, 23, 21, 0.14)" strokeWidth="0.7" />
+          {/* Left Gothic Pointed Cathedral Arches & Basilica Side Lancet */}
+          <g fill="none" strokeLinecap="round">
             <path
-              d="M 720 138 L 722.2 144 L 720 150 L 717.8 144 Z"
-              fill="rgba(217, 119, 87, 0.52)"
-              stroke="none"
+              d="M 410 780 L 410 470 Q 410 185 720 74"
+              pathLength={100}
+              stroke="rgba(25, 23, 21, 0.16)"
+              strokeWidth="1.25"
+              strokeDasharray="102"
+              style={{
+                animation: "canto-folio-draw 1.3s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both",
+              }}
             />
+            <path
+              d="M 444 780 L 444 478 Q 444 218 720 112"
+              pathLength={100}
+              stroke="rgba(217, 119, 87, 0.28)"
+              strokeWidth="0.95"
+              strokeDasharray="102"
+              style={{
+                animation: "canto-folio-draw 1.35s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both",
+              }}
+            />
+            <path
+              d="M 270 780 L 270 500 Q 270 120 720 12"
+              pathLength={100}
+              stroke="rgba(25, 23, 21, 0.08)"
+              strokeWidth="0.9"
+              strokeDasharray="102"
+              style={{
+                animation: "canto-folio-draw 1.45s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both",
+              }}
+            />
+            <path
+              d="M 188 780 L 188 260 Q 188 155 242 118 Q 296 155 296 260 L 296 780"
+              pathLength={100}
+              stroke="rgba(25, 23, 21, 0.07)"
+              strokeWidth="0.75"
+              strokeDasharray="102"
+              style={{
+                animation: "canto-folio-draw 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both",
+              }}
+            />
+          </g>
+
+          {/* Left Half of 12-Fold Gothic Paradiso Rose Window */}
+          <g
+            fill="none"
+            style={{
+              transformOrigin: "720px 392px",
+              animation: "canto-ring-cw 3.1s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both",
+            }}
+          >
+            <circle cx="720" cy="392" r="252" stroke="rgba(217, 119, 87, 0.24)" strokeWidth="0.9" />
+            <circle cx="720" cy="392" r="204" stroke="rgba(25, 23, 21, 0.12)" strokeWidth="0.8" />
+            {LEFT_ROSE_ANGLES.map((angle) => (
+              <g key={angle} transform={`rotate(${angle} 720 392)`}>
+                <path
+                  d="M 720 264 Q 748 214 720 144 Q 692 214 720 264 Z"
+                  stroke="rgba(217, 119, 87, 0.22)"
+                  strokeWidth="0.85"
+                />
+                <circle cx="720" cy="176" r="7" stroke="rgba(25, 23, 21, 0.16)" strokeWidth="0.7" />
+              </g>
+            ))}
           </g>
         </g>
 
-        {/* 12-Fold Gothic Paradiso Rose Window + Counter-Rotating Celestial Armillary Sphere */}
-        <g
-          fill="none"
-          style={{
-            transformOrigin: "720px 392px",
-            animation: "canto-ring-cw 3.1s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both",
-          }}
-        >
-          <circle
-            cx="720"
-            cy="392"
-            r="268"
-            stroke="rgba(25, 23, 21, 0.095)"
-            strokeWidth="0.9"
-            strokeDasharray="2 7"
-          />
-          <circle cx="720" cy="392" r="252" stroke="rgba(217, 119, 87, 0.2)" strokeWidth="0.75" />
-          {ROSE_ANGLES_12.map((angle) => (
-            <g key={angle} transform={`rotate(${angle} 720 392)`}>
+        {/* ==================== RIGHT HEMISPHERE: RATIONAL DECONSTRUCTION (x >= 720) ==================== */}
+        <g clipPath="url(#cantoRightRationalClip)">
+          {/* Stripped-back Dashed Construction Arcs revealing the geometry beneath the Gothic arch */}
+          <g fill="none" strokeLinecap="round">
+            <path
+              d="M 720 74 Q 1030 185 1030 470 L 1030 780"
+              pathLength={100}
+              stroke="rgba(25, 23, 21, 0.12)"
+              strokeWidth="0.85"
+              strokeDasharray="4 6"
+              style={{ animation: "canto-folio-fade 1.2s ease 0.15s both" }}
+            />
+            <path
+              d="M 720 112 Q 996 218 996 478"
+              pathLength={100}
+              stroke="rgba(217, 119, 87, 0.2)"
+              strokeWidth="0.75"
+              strokeDasharray="2 6"
+              style={{ animation: "canto-folio-fade 1.25s ease 0.22s both" }}
+            />
+
+            {/* Da Vinci / Kepler Compass Drafting Tangents & Angle Dividers (30° / 60° / 90° / 120° / 150°) */}
+            <g style={{ animation: "canto-folio-fade 1.3s ease 0.25s both" }}>
+              {RIGHT_DRAFTING_ANGLES.map((angle) => (
+                <line
+                  key={angle}
+                  x1="720"
+                  y1="392"
+                  x2="720"
+                  y2="108"
+                  transform={`rotate(${angle} 720 392)`}
+                  stroke={
+                    angle === 60 || angle === 90
+                      ? "rgba(217, 119, 87, 0.22)"
+                      : "rgba(25, 23, 21, 0.08)"
+                  }
+                  strokeWidth={angle === 60 || angle === 90 ? "0.8" : "0.6"}
+                  strokeDasharray={angle === 90 ? undefined : "3 5"}
+                />
+              ))}
+
+              {/* Right-side Golden Ratio Architectural Construction Box & Tangent Line */}
+              <line
+                x1="972"
+                y1="140"
+                x2="972"
+                y2="644"
+                stroke="rgba(25, 23, 21, 0.11)"
+                strokeWidth="0.7"
+                strokeDasharray="3 5"
+              />
+              <line
+                x1="720"
+                y1="140"
+                x2="1056"
+                y2="140"
+                stroke="rgba(25, 23, 21, 0.09)"
+                strokeWidth="0.65"
+                strokeDasharray="2 5"
+              />
+
+              {/* Angle measurement arc (∠ 60°) */}
               <path
-                d="M 720 264 Q 748 214 720 144 Q 692 214 720 264 Z"
-                stroke="rgba(217, 119, 87, 0.18)"
+                d="M 720 264 A 128 128 0 0 1 830.8 328"
+                stroke="rgba(217, 119, 87, 0.34)"
+                strokeWidth="0.85"
+              />
+
+              {/* Precision Compass Crosshair (+) at outer orbital tangent intersection (972, 392) */}
+              <line
+                x1="964"
+                y1="392"
+                x2="980"
+                y2="392"
+                stroke="rgba(25, 23, 21, 0.32)"
                 strokeWidth="0.8"
               />
-              <circle cx="720" cy="176" r="7" stroke="rgba(25, 23, 21, 0.13)" strokeWidth="0.65" />
+              <line
+                x1="972"
+                y1="384"
+                x2="972"
+                y2="400"
+                stroke="rgba(25, 23, 21, 0.32)"
+                strokeWidth="0.8"
+              />
+              <circle
+                cx="972"
+                cy="392"
+                r="4.5"
+                stroke="rgba(217, 119, 87, 0.5)"
+                strokeWidth="0.75"
+              />
+
+              {/* Golden-Section Leader Callout Line pointing to upper orbital intersection */}
+              <polyline
+                points="846,174 912,118 1054,118"
+                stroke="rgba(25, 23, 21, 0.22)"
+                strokeWidth="0.75"
+              />
+              <circle cx="846" cy="174" r="2.6" fill="#D97757" stroke="none" />
+              <text
+                x="920"
+                y="110"
+                fill="rgba(25, 23, 21, 0.44)"
+                fontSize="10"
+                fontFamily="JetBrains Mono, Consolas, monospace"
+                letterSpacing="2.2"
+              >
+                R · Φ 1.618
+              </text>
+
+              {/* Lower Tangent Callout */}
+              <polyline
+                points="972,392 1038,358 1172,358"
+                stroke="rgba(217, 119, 87, 0.32)"
+                strokeWidth="0.75"
+              />
+              <text
+                x="1046"
+                y="350"
+                fill="rgba(217, 119, 87, 0.72)"
+                fontSize="9.5"
+                fontFamily="JetBrains Mono, Consolas, monospace"
+                letterSpacing="2.2"
+              >
+                SECTIO AUREA
+              </text>
+              <text
+                x="788"
+                y="272"
+                fill="rgba(25, 23, 21, 0.36)"
+                fontSize="9.5"
+                fontFamily="JetBrains Mono, Consolas, monospace"
+                letterSpacing="1.6"
+              >
+                ∠ 60°
+              </text>
             </g>
-          ))}
-          {DEGREE_TICKS_24.map((angle) => (
-            <line
-              key={angle}
-              x1="720"
-              y1={angle % 30 === 0 ? "126" : "132"}
-              x2="720"
-              y2="140"
-              transform={`rotate(${angle} 720 392)`}
-              stroke={angle % 30 === 0 ? "rgba(217, 119, 87, 0.36)" : "rgba(25, 23, 21, 0.14)"}
-              strokeWidth={angle % 30 === 0 ? "0.9" : "0.6"}
+          </g>
+
+          {/* Right Half Counter-Rotating Astrolabe Degree Rim (pure geometry, no petals) */}
+          <g
+            fill="none"
+            style={{
+              transformOrigin: "720px 392px",
+              animation: "canto-ring-ccw 3.1s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both",
+            }}
+          >
+            <circle
+              cx="720"
+              cy="392"
+              r="268"
+              stroke="rgba(25, 23, 21, 0.11)"
+              strokeWidth="0.85"
+              strokeDasharray="2 7"
             />
-          ))}
-          <ellipse
-            cx="720"
-            cy="392"
-            rx="252"
-            ry="92"
-            transform="rotate(-24 720 392)"
-            stroke="rgba(25, 23, 21, 0.09)"
-            strokeWidth="0.85"
-          />
-          <path d="M 720 114 L 723 122 L 720 130 L 717 122 Z" fill="rgba(217, 119, 87, 0.62)" />
-          <path d="M 720 654 L 723 662 L 720 670 L 717 662 Z" fill="rgba(217, 119, 87, 0.62)" />
+            <circle
+              cx="720"
+              cy="392"
+              r="252"
+              stroke="rgba(217, 119, 87, 0.24)"
+              strokeWidth="0.8"
+              strokeDasharray="6 4"
+            />
+            <circle
+              cx="720"
+              cy="392"
+              r="204"
+              stroke="rgba(25, 23, 21, 0.11)"
+              strokeWidth="0.7"
+              strokeDasharray="2 5"
+            />
+            <ellipse
+              cx="720"
+              cy="392"
+              rx="252"
+              ry="92"
+              transform="rotate(24 720 392)"
+              stroke="rgba(217, 119, 87, 0.19)"
+              strokeWidth="0.8"
+            />
+            {DEGREE_TICKS_24.map((angle) => (
+              <line
+                key={angle}
+                x1="720"
+                y1={angle % 30 === 0 ? "124" : "132"}
+                x2="720"
+                y2="140"
+                transform={`rotate(${angle} 720 392)`}
+                stroke={angle % 30 === 0 ? "rgba(217, 119, 87, 0.42)" : "rgba(25, 23, 21, 0.16)"}
+                strokeWidth={angle % 30 === 0 ? "0.95" : "0.6"}
+              />
+            ))}
+          </g>
         </g>
 
-        <g
-          fill="none"
-          style={{
-            transformOrigin: "720px 392px",
-            animation: "canto-ring-ccw 3.1s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both",
-          }}
-        >
-          <circle cx="720" cy="392" r="204" stroke="rgba(217, 119, 87, 0.22)" strokeWidth="0.85" />
+        {/* Apex Gothic Quatrefoil Window (straddling the meridian — half solid, half dashed) */}
+        <g fill="none" style={{ animation: "canto-folio-fade 1.0s ease 0.32s both" }}>
+          <circle cx="720" cy="144" r="24" stroke="rgba(217, 119, 87, 0.3)" strokeWidth="0.85" />
+          <circle cx="709" cy="144" r="9.5" stroke="rgba(25, 23, 21, 0.16)" strokeWidth="0.7" />
           <circle
-            cx="720"
-            cy="392"
-            r="192"
-            stroke="rgba(25, 23, 21, 0.085)"
+            cx="731"
+            cy="144"
+            r="9.5"
+            stroke="rgba(25, 23, 21, 0.13)"
             strokeWidth="0.65"
-            strokeDasharray="1 5"
+            strokeDasharray="2 2"
           />
-          <ellipse
-            cx="720"
-            cy="392"
-            rx="252"
-            ry="92"
-            transform="rotate(24 720 392)"
-            stroke="rgba(217, 119, 87, 0.18)"
-            strokeWidth="0.85"
+          <path
+            d="M 720 137 L 722.5 144 L 720 151 L 717.5 144 Z"
+            fill="rgba(217, 119, 87, 0.56)"
+            stroke="none"
           />
-          <path d="M 460 392 L 468 389 L 476 392 L 468 395 Z" fill="rgba(25, 23, 21, 0.3)" />
-          <path d="M 964 392 L 972 389 L 980 392 L 972 395 Z" fill="rgba(25, 23, 21, 0.3)" />
         </g>
 
-        {/* Five Liturgical Musical Staff Lines flowing left-to-right + Medieval Diamond Neumes */}
-        <g fill="none" stroke="rgba(25, 23, 21, 0.09)" strokeWidth="0.75">
-          {STAFF_LINES.map((line) => (
-            <path
-              key={line.id}
-              d={`M 44 ${line.y} Q 380 ${line.q} 720 ${line.y} T 1396 ${line.y}`}
-              pathLength={100}
-              strokeDasharray="102"
+        {/* ==================== BOTTOM: PYTHAGOREAN MONOCHORD HARMONIC RATIO RULER ==================== */}
+        <g fill="none">
+          {/* Taut horizontal Monochord String (x = 220..1220, L = 1000) */}
+          <line
+            x1="220"
+            y1="788"
+            x2="1220"
+            y2="788"
+            pathLength={100}
+            stroke="rgba(25, 23, 21, 0.26)"
+            strokeWidth="1.0"
+            strokeDasharray="102"
+            style={{
+              animation: "canto-folio-draw 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0.32s both",
+            }}
+          />
+
+          {/* Subtle Harmonia Mundi Overtones: Classical Semicircular Standing-Wave Ratio Arcs */}
+          {/* 1:2 Octave (220 -> 720) */}
+          <path
+            d="M 220 788 A 250 42 0 0 1 720 788"
+            pathLength={100}
+            stroke="rgba(217, 119, 87, 0.32)"
+            strokeWidth="0.85"
+            strokeDasharray="102"
+            style={{
+              animation: "canto-folio-draw 1.1s cubic-bezier(0.22, 1, 0.36, 1) 0.5s both",
+            }}
+          />
+          {/* 2:3 Perfect Fifth (720 -> 887) */}
+          <path
+            d="M 720 788 A 83.5 24 0 0 1 887 788"
+            pathLength={100}
+            stroke="rgba(25, 23, 21, 0.18)"
+            strokeWidth="0.8"
+            strokeDasharray="102"
+            style={{
+              animation: "canto-folio-draw 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.64s both",
+            }}
+          />
+          {/* 3:4 Perfect Fourth (887 -> 970) */}
+          <path
+            d="M 887 788 A 41.5 16 0 0 1 970 788"
+            pathLength={100}
+            stroke="rgba(217, 119, 87, 0.3)"
+            strokeWidth="0.8"
+            strokeDasharray="102"
+            style={{
+              animation: "canto-folio-draw 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.74s both",
+            }}
+          />
+          {/* Remaining Interval (970 -> 1220) */}
+          <path
+            d="M 970 788 A 125 28 0 0 1 1220 788"
+            pathLength={100}
+            stroke="rgba(25, 23, 21, 0.13)"
+            strokeWidth="0.7"
+            strokeDasharray="102"
+            style={{
+              animation: "canto-folio-draw 0.95s cubic-bezier(0.22, 1, 0.36, 1) 0.8s both",
+            }}
+          />
+
+          {/* Bridge Pins, Diamond Harmonic Nodes & Ratio Labels */}
+          {MONOCHORD_NODES.map((node) => (
+            <g
+              key={node.id}
               style={{
-                animation: `canto-staff-flow 1.25s cubic-bezier(0.25, 1, 0.5, 1) ${line.delay}s both`,
+                animation: `canto-folio-fade 0.55s ease ${node.delay}s both`,
               }}
-            />
-          ))}
-        </g>
-        <g fill="#D97757">
-          {STAFF_NEUMES.map((neume) => (
-            <path
-              key={neume.id}
-              d={`M ${neume.x} ${neume.y - 4.2} L ${neume.x + 3.6} ${neume.y} L ${neume.x} ${neume.y + 4.2} L ${neume.x - 3.6} ${neume.y} Z`}
-              className="canto-node-origin"
-              style={{
-                animation: `canto-neume-rise 0.65s cubic-bezier(0.22, 1, 0.36, 1) ${neume.delay}s both`,
-              }}
-            />
+            >
+              <line
+                x1={node.x}
+                y1="779"
+                x2={node.x}
+                y2="797"
+                stroke={
+                  node.id === "octave" ? "rgba(217, 119, 87, 0.65)" : "rgba(25, 23, 21, 0.32)"
+                }
+                strokeWidth={node.id === "octave" ? "1.1" : "0.85"}
+              />
+              <path
+                d={`M ${node.x} 784.4 L ${node.x + 3.2} 788 L ${node.x} 791.6 L ${node.x - 3.2} 788 Z`}
+                fill={node.id === "origin" || node.id === "unison" ? "#191715" : "#D97757"}
+                stroke="none"
+              />
+              <text
+                x={node.x}
+                y="813"
+                textAnchor="middle"
+                fill={node.id === "octave" ? "rgba(217, 119, 87, 0.85)" : "rgba(25, 23, 21, 0.45)"}
+                fontSize="10"
+                fontFamily="JetBrains Mono, Consolas, monospace"
+                letterSpacing="1.5"
+              >
+                {node.label}
+              </text>
+            </g>
           ))}
         </g>
       </svg>
 
-      {/* Corner Archival Folio Marginalia */}
+      {/* Corner Archival Folio Marginalia (Latin Philosophy & Pythagorean Ratios) */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute top-12 left-14 hidden font-mono text-[10px] tracking-[0.28em] text-[#191715]/40 uppercase sm:block"
+        className="pointer-events-none absolute top-12 left-14 hidden font-mono text-[10px] tracking-[0.26em] text-[#191715]/45 uppercase sm:block"
         style={{ animation: "canto-folio-fade 0.85s ease 0.32s both" }}
       >
-        CANTUS I
+        CANTUS I · SACRUM
       </span>
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute top-12 right-14 hidden font-mono text-[10px] tracking-[0.28em] text-[#191715]/40 uppercase sm:block"
+        className="pointer-events-none absolute top-12 right-14 hidden font-mono text-[10px] tracking-[0.26em] text-[#191715]/45 uppercase sm:block"
         style={{ animation: "canto-folio-fade 0.85s ease 0.32s both" }}
       >
-        DOMUS LUCIS
+        HARMONIA MUNDI
       </span>
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-12 left-14 hidden font-mono text-[10px] tracking-[0.24em] text-[#191715]/35 uppercase sm:block"
+        className="pointer-events-none absolute bottom-11 left-14 hidden font-mono text-[10px] tracking-[0.24em] text-[#191715]/40 uppercase sm:block"
         style={{ animation: "canto-folio-fade 0.85s ease 0.48s both" }}
       >
-        A4 · 440 HZ
+        RATIO · Φ 1.618
       </span>
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute right-14 bottom-12 hidden font-mono text-[10px] tracking-[0.24em] text-[#191715]/35 uppercase sm:block"
+        className="pointer-events-none absolute right-14 bottom-11 hidden font-mono text-[10px] tracking-[0.24em] text-[#191715]/40 uppercase sm:block"
         style={{ animation: "canto-folio-fade 0.85s ease 0.48s both" }}
       >
-        AUDIO SANCTUARY
+        MONOCHORD · 2:3
       </span>
 
       {/* Central Editorial Composition with Subtle Parallax Dissolve on Curtain Lift */}
@@ -577,7 +774,7 @@ export function CantoSplashScreen() {
             aria-hidden="true"
           >
             <defs>
-              {/* Soft feathered radial ink-bloom mask (zero hard cookie-cutter edge!) */}
+              {/* Soft feathered radial ink-bloom mask */}
               <radialGradient id="cantoFeatheredGrad" cx="50%" cy="50%" r="50%">
                 <stop offset="0%" stopColor="white" stopOpacity="1" />
                 <stop offset="62%" stopColor="white" stopOpacity="1" />
@@ -696,7 +893,7 @@ export function CantoSplashScreen() {
           <span
             className="h-px w-12 origin-right bg-gradient-to-r from-transparent to-[#D97757]/80"
             style={{
-              animation: "canto-wing-left 0.62s cubic-bezier(0.22, 1, 0.36, 1) 1.5s both",
+              animation: "canto-wing-spread 0.62s cubic-bezier(0.22, 1, 0.36, 1) 1.5s both",
             }}
           />
           <span
@@ -708,7 +905,7 @@ export function CantoSplashScreen() {
           <span
             className="h-px w-12 origin-left bg-gradient-to-l from-transparent to-[#D97757]/80"
             style={{
-              animation: "canto-wing-right 0.62s cubic-bezier(0.22, 1, 0.36, 1) 1.5s both",
+              animation: "canto-wing-spread 0.62s cubic-bezier(0.22, 1, 0.36, 1) 1.5s both",
             }}
           />
         </div>
@@ -729,7 +926,7 @@ export function CantoSplashScreen() {
 
       {/* Subtle Skip Hint */}
       <span
-        className="pointer-events-none absolute bottom-10 text-[11px] tracking-[0.18em] text-[#191715]"
+        className="pointer-events-none absolute bottom-4 text-[10px] tracking-[0.18em] text-[#191715]"
         style={{
           animation: "canto-subtle-fade 0.55s ease 1.05s both",
         }}
