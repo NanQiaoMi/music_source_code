@@ -9,13 +9,14 @@ import {
   CANTO_PRECISION_CALLOUTS,
   CANTO_SPEAR_ANATOMY,
   CANTO_STAGE_VIEWBOX,
+  CANTO_STAR_NODE_PATHS,
+  CANTO_TAPERED_ORBIT_PATHS,
   CANTO_WEST_SPEAR_BEZIER,
 } from "./cantoEmblemGeometry";
 import {
   CANTO_CRESCENT_PATH,
   CANTO_EMBLEM_CENTER,
   CANTO_ORBIT_ARCS,
-  CANTO_ORBIT_NODES,
   CANTO_SPEARS,
 } from "./cantoEmblemPaths";
 
@@ -288,6 +289,38 @@ export function CantoSplashScreen() {
                   className="canto-fill-center"
                   style={anim("canto-ink-bloom 0.92s cubic-bezier(0.22, 1, 0.36, 1) 2.42s both")}
                 />
+              </mask>
+              <mask id="cantoOuterOrbitRevealMask">
+                <g fill="none" stroke="white" strokeWidth="4.2" strokeLinecap="round">
+                  <path
+                    d={CANTO_ORBIT_ARCS.outerUp}
+                    pathLength={100}
+                    strokeDasharray="102"
+                    style={anim("canto-orbit-lock 0.8s cubic-bezier(0.22, 1, 0.36, 1) 2.15s both")}
+                  />
+                  <path
+                    d={CANTO_ORBIT_ARCS.outerDown}
+                    pathLength={100}
+                    strokeDasharray="102"
+                    style={anim("canto-orbit-lock 0.8s cubic-bezier(0.22, 1, 0.36, 1) 2.15s both")}
+                  />
+                </g>
+              </mask>
+              <mask id="cantoInnerOrbitRevealMask">
+                <g fill="none" stroke="white" strokeWidth="3.2" strokeLinecap="round">
+                  <path
+                    d={CANTO_ORBIT_ARCS.innerUp}
+                    pathLength={100}
+                    strokeDasharray="102"
+                    style={anim("canto-orbit-lock 0.72s cubic-bezier(0.22, 1, 0.36, 1) 2.28s both")}
+                  />
+                  <path
+                    d={CANTO_ORBIT_ARCS.innerDown}
+                    pathLength={100}
+                    strokeDasharray="102"
+                    style={anim("canto-orbit-lock 0.72s cubic-bezier(0.22, 1, 0.36, 1) 2.28s both")}
+                  />
+                </g>
               </mask>
             </defs>
 
@@ -621,17 +654,16 @@ export function CantoSplashScreen() {
                     strokeWidth="0.24"
                     strokeDasharray="0.8 0.65"
                   />
-                  {/* Square Vector Anchor Points */}
+                  {/* Precision Circular Vector Anchor Points */}
                   {[westBezier.anchor1, westBezier.anchor2, westBezier.tip].map((pt, idx) => (
-                    <rect
+                    <circle
                       key={`anchor-${idx}`}
-                      x={pt.x - 0.62}
-                      y={pt.y - 0.62}
-                      width="1.24"
-                      height="1.24"
+                      cx={pt.x}
+                      cy={pt.y}
+                      r="0.68"
                       fill="#F5F1E8"
                       stroke="#191715"
-                      strokeWidth="0.24"
+                      strokeWidth="0.22"
                     />
                   ))}
                   {/* Circular Quadratic Bezier Control Handles */}
@@ -647,6 +679,22 @@ export function CantoSplashScreen() {
                     />
                   ))}
                 </g>
+
+                {/* Sculpted 4-Pointed Concave Star-Node Wireframes */}
+                {CANTO_STAR_NODE_PATHS.map((star) => (
+                  <path
+                    key={`wire-star-${star.id}`}
+                    d={star.d}
+                    pathLength={100}
+                    stroke="rgba(217, 119, 87, 0.72)"
+                    strokeWidth="0.26"
+                    strokeDasharray="102"
+                    style={{
+                      animation:
+                        "canto-stroke-draw 0.45s cubic-bezier(0.22, 1, 0.36, 1) 1.32s both",
+                    }}
+                  />
+                ))}
               </g>
             )}
 
@@ -719,37 +767,20 @@ export function CantoSplashScreen() {
                 />
               )}
 
-              {/* Symmetrical Dual Celestial Astrolabe Orbit Arcs matching Logo.tsx (#D97757, 2.1 / 1.2@0.88) */}
-              <g fill="none" stroke="#D97757" strokeLinecap="round">
+              {/* Symmetrical Tapered Needle-Tip Astrolabe Orbits (matching app-icon.ico calligraphy) */}
+              <g data-testid="canto-tapered-orbits">
                 <path
-                  d={CANTO_ORBIT_ARCS.outerUp}
-                  pathLength={100}
-                  strokeWidth="2.1"
-                  strokeDasharray={reducedMotion ? undefined : "102"}
-                  style={anim("canto-orbit-lock 0.8s cubic-bezier(0.22, 1, 0.36, 1) 2.15s both")}
+                  data-orbit="outer"
+                  d={CANTO_TAPERED_ORBIT_PATHS.outer}
+                  fill="#D97757"
+                  mask={reducedMotion ? undefined : "url(#cantoOuterOrbitRevealMask)"}
                 />
                 <path
-                  d={CANTO_ORBIT_ARCS.outerDown}
-                  pathLength={100}
-                  strokeWidth="2.1"
-                  strokeDasharray={reducedMotion ? undefined : "102"}
-                  style={anim("canto-orbit-lock 0.8s cubic-bezier(0.22, 1, 0.36, 1) 2.15s both")}
-                />
-                <path
-                  d={CANTO_ORBIT_ARCS.innerUp}
-                  pathLength={100}
-                  strokeWidth="1.2"
+                  data-orbit="inner"
+                  d={CANTO_TAPERED_ORBIT_PATHS.inner}
+                  fill="#D97757"
                   opacity="0.88"
-                  strokeDasharray={reducedMotion ? undefined : "102"}
-                  style={anim("canto-orbit-lock 0.72s cubic-bezier(0.22, 1, 0.36, 1) 2.28s both")}
-                />
-                <path
-                  d={CANTO_ORBIT_ARCS.innerDown}
-                  pathLength={100}
-                  strokeWidth="1.2"
-                  opacity="0.88"
-                  strokeDasharray={reducedMotion ? undefined : "102"}
-                  style={anim("canto-orbit-lock 0.72s cubic-bezier(0.22, 1, 0.36, 1) 2.28s both")}
+                  mask={reducedMotion ? undefined : "url(#cantoInnerOrbitRevealMask)"}
                 />
               </g>
 
@@ -761,11 +792,12 @@ export function CantoSplashScreen() {
                 ))}
               </g>
 
-              {/* Twin Sacred Terracotta Diamond Star-Nodes snapping into ±54° on R33.0 */}
-              {CANTO_ORBIT_NODES.map((node) => (
+              {/* Twin Sacred Terracotta Concave 4-Pointed Astrolabe Stars snapping into ±54° on R33.0 */}
+              {CANTO_STAR_NODE_PATHS.map((star) => (
                 <path
-                  key={node.id}
-                  d={node.d}
+                  key={star.id}
+                  data-star-node={star.id}
+                  d={star.d}
                   fill="#D97757"
                   className="canto-fill-center"
                   style={anim("canto-node-lock 0.52s cubic-bezier(0.22, 1, 0.36, 1) 2.82s both")}

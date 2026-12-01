@@ -353,3 +353,85 @@ export const CANTO_PRECISION_CALLOUTS: readonly PrecisionCallout[] = [
     delaySec: 1.58,
   },
 ] as const;
+
+/**
+ * Generates a closed calligraphic arc path whose thickness tapers smoothly to
+ * zero-width razor needle tips at both endpoints (`startAngleDeg` and `endAngleDeg`),
+ * matching the sculpted hairline arcs in `scripts/make-icon.py`.
+ */
+export function buildTaperedOrbitArcPath(
+  radius: number,
+  halfWidth: number,
+  startAngleDeg: number,
+  endAngleDeg: number,
+  steps = 96
+): string {
+  const outerPts: Point2D[] = [];
+  const innerPts: Point2D[] = [];
+
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const rad = (startAngleDeg + (endAngleDeg - startAngleDeg) * t) * DEG_TO_RAD;
+    const taper = Math.min(1, Math.pow(Math.sin(Math.PI * t) * 4.2, 1.15));
+    const hw = halfWidth * taper;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+
+    outerPts.push({
+      x: round2(CANTO_EMBLEM_CENTER.x + cos * (radius + hw)),
+      y: round2(CANTO_EMBLEM_CENTER.y + sin * (radius + hw)),
+    });
+    innerPts.push({
+      x: round2(CANTO_EMBLEM_CENTER.x + cos * (radius - hw)),
+      y: round2(CANTO_EMBLEM_CENTER.y + sin * (radius - hw)),
+    });
+  }
+
+  const commands: string[] = [`M ${outerPts[0].x.toFixed(2)} ${outerPts[0].y.toFixed(2)}`];
+  for (let i = 1; i < outerPts.length; i++) {
+    commands.push(`L ${outerPts[i].x.toFixed(2)} ${outerPts[i].y.toFixed(2)}`);
+  }
+  for (let i = innerPts.length - 2; i >= 1; i--) {
+    commands.push(`L ${innerPts[i].x.toFixed(2)} ${innerPts[i].y.toFixed(2)}`);
+  }
+  commands.push("Z");
+  return commands.join(" ");
+}
+
+/**
+ * Generates a sculpted 4-pointed concave astrolabe star (`✦`) using quadratic Beziers,
+ * echoing the concave taper language of the 9 cathedral spears.
+ */
+export function describeConcaveStarPath(
+  cx: number,
+  cy: number,
+  radiusX: number,
+  radiusY: number,
+  waistRatio = 0.19
+): string {
+  const wx = radiusX * waistRatio;
+  const wy = radiusY * waistRatio;
+  const top = `${cx.toFixed(2)} ${(cy - radiusY).toFixed(2)}`;
+  const right = `${(cx + radiusX).toFixed(2)} ${cy.toFixed(2)}`;
+  const bottom = `${cx.toFixed(2)} ${(cy + radiusY).toFixed(2)}`;
+  const left = `${(cx - radiusX).toFixed(2)} ${cy.toFixed(2)}`;
+
+  const qNE = `${(cx + wx).toFixed(2)} ${(cy - wy).toFixed(2)}`;
+  const qSE = `${(cx + wx).toFixed(2)} ${(cy + wy).toFixed(2)}`;
+  const qSW = `${(cx - wx).toFixed(2)} ${(cy + wy).toFixed(2)}`;
+  const qNW = `${(cx - wx).toFixed(2)} ${(cy - wy).toFixed(2)}`;
+
+  return `M ${top} Q ${qNE} ${right} Q ${qSE} ${bottom} Q ${qSW} ${left} Q ${qNW} ${top} Z`;
+}
+
+export const CANTO_TAPERED_ORBIT_PATHS = {
+  outer: buildTaperedOrbitArcPath(CANTO_CONCENTRIC_RADII.outerOrbit, 1.05, 59.0, 301.0, 96),
+  inner: buildTaperedOrbitArcPath(CANTO_CONCENTRIC_RADII.innerOrbit, 0.6, 72.0, 288.0, 84),
+} as const;
+
+export const CANTO_STAR_NODE_PATHS = CANTO_ORBIT_NODES.map((node) => ({
+  id: node.id,
+  cx: node.cx,
+  cy: node.cy,
+  d: describeConcaveStarPath(node.cx, node.cy, 2.95, 2.95, 0.19),
+}));

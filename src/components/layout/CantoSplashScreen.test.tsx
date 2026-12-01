@@ -10,8 +10,11 @@ import {
   CANTO_PRECISION_CALLOUTS,
   CANTO_SPEAR_ANATOMY,
   CANTO_STAGE_VIEWBOX,
+  CANTO_STAR_NODE_PATHS,
+  CANTO_TAPERED_ORBIT_PATHS,
   CANTO_WEST_SPEAR_BEZIER,
   parseQuadraticSpearPath,
+  polarFromCenter,
 } from "./cantoEmblemGeometry";
 import { CANTO_EMBLEM_CENTER, CANTO_ORBIT_NODES, CANTO_SPEARS } from "./cantoEmblemPaths";
 import { CANTO_SPLASH_TIMING, CantoSplashScreen } from "./CantoSplashScreen";
@@ -73,6 +76,31 @@ describe("cantoEmblemGeometry (100% geometric fidelity)", () => {
     // Strictly 4 focused callouts
     expect(CANTO_PRECISION_CALLOUTS).toHaveLength(4);
   });
+
+  it("sculpts tapered needle-tip orbits and concave 4-pointed astrolabe stars", () => {
+    // Tapered outer orbit starts at +59° on R33.0 and closes to a single needle vertex
+    const outerLowerTip = polarFromCenter(CANTO_CONCENTRIC_RADII.outerOrbit, 59.0);
+    expect(CANTO_TAPERED_ORBIT_PATHS.outer.startsWith("M ")).toBe(true);
+    expect(CANTO_TAPERED_ORBIT_PATHS.outer.endsWith(" Z")).toBe(true);
+    expect(CANTO_TAPERED_ORBIT_PATHS.outer).toContain(
+      `M ${outerLowerTip.x.toFixed(2)} ${outerLowerTip.y.toFixed(2)}`
+    );
+
+    // Tapered inner orbit starts at +72° on R27.2
+    const innerLowerTip = polarFromCenter(CANTO_CONCENTRIC_RADII.innerOrbit, 72.0);
+    expect(CANTO_TAPERED_ORBIT_PATHS.inner).toContain(
+      `M ${innerLowerTip.x.toFixed(2)} ${innerLowerTip.y.toFixed(2)}`
+    );
+
+    // Twin star nodes use quadratic Beziers (Q) for concave 4-pointed craft at exact centers
+    expect(CANTO_STAR_NODE_PATHS).toHaveLength(2);
+    CANTO_STAR_NODE_PATHS.forEach((star, index) => {
+      expect(star.cx).toBeCloseTo(CANTO_ORBIT_NODES[index].cx, 2);
+      expect(star.cy).toBeCloseTo(CANTO_ORBIT_NODES[index].cy, 2);
+      expect(star.d).toContain("Q ");
+      expect(star.d).not.toContain("L ");
+    });
+  });
 });
 
 describe("CantoSplashScreen", () => {
@@ -116,20 +144,30 @@ describe("CantoSplashScreen", () => {
     // Unified single SVG stage contains drafting, wireframe, annotation, and solid emblem layers
     expect(container.querySelector('[data-testid="canto-construction-svg"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="canto-draft-layer"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="canto-wireframe-layer"]')).not.toBeNull();
+    const wireframeLayer = container.querySelector('[data-testid="canto-wireframe-layer"]');
+    expect(wireframeLayer).not.toBeNull();
+    expect(wireframeLayer?.querySelectorAll("rect")).toHaveLength(0);
     expect(container.querySelector('[data-testid="canto-annotations-layer"]')).not.toBeNull();
     const emblemLayer = container.querySelector('[data-testid="canto-emblem-layer"]');
     expect(emblemLayer).not.toBeNull();
     expect(container.querySelectorAll('path[pathLength="100"]').length).toBeGreaterThanOrEqual(12);
 
-    // 100% fidelity to Logo.tsx & public/logo.svg: pure #D97757 emblem with exact orbit strokes
-    const orbitGroup = emblemLayer?.querySelector('g[stroke="#D97757"]');
-    expect(orbitGroup).not.toBeNull();
-    expect(orbitGroup?.querySelectorAll('path[stroke-width="2.1"]')).toHaveLength(2);
-    const innerOrbits = orbitGroup?.querySelectorAll('path[stroke-width="1.2"][opacity="0.88"]');
-    expect(innerOrbits).toHaveLength(2);
+    // Pure #D97757 sculpted emblem with tapered needle-tip orbits & concave 4-pointed stars
+    const taperedOrbits = emblemLayer?.querySelector('[data-testid="canto-tapered-orbits"]');
+    expect(taperedOrbits).not.toBeNull();
+    expect(taperedOrbits?.querySelector('path[data-orbit="outer"][fill="#D97757"]')).not.toBeNull();
+    expect(
+      taperedOrbits?.querySelector('path[data-orbit="inner"][fill="#D97757"][opacity="0.88"]')
+    ).not.toBeNull();
+
+    const starNodes = emblemLayer?.querySelectorAll('path[data-star-node][fill="#D97757"]');
+    expect(starNodes).toHaveLength(2);
+    starNodes?.forEach((node) => {
+      expect(node.getAttribute("d")).toContain("Q ");
+    });
+
     const filledEmblemPaths = emblemLayer?.querySelectorAll('path[fill="#D97757"]');
-    expect(filledEmblemPaths).toHaveLength(12); // 1 crescent + 9 spears + 2 diamond star-nodes
+    expect(filledEmblemPaths).toHaveLength(14); // 2 tapered orbits + 1 crescent + 9 spears + 2 concave stars
     expect(emblemLayer?.querySelectorAll('path[fill="#191715"]')).toHaveLength(0);
 
     // Still playing right before fullSequenceMs elapses
