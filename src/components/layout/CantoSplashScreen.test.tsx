@@ -2,7 +2,78 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  CANTO_CONCENTRIC_RADII,
+  CANTO_CRESCENT_GEOMETRY,
+  CANTO_GOLDEN_SPAN,
+  CANTO_NODE_CONSTRUCTION,
+  CANTO_PRECISION_CALLOUTS,
+  CANTO_SPEAR_ANATOMY,
+  CANTO_STAGE_VIEWBOX,
+  CANTO_WEST_SPEAR_BEZIER,
+  parseQuadraticSpearPath,
+} from "./cantoEmblemGeometry";
+import { CANTO_EMBLEM_CENTER, CANTO_ORBIT_NODES, CANTO_SPEARS } from "./cantoEmblemPaths";
 import { CANTO_SPLASH_TIMING, CantoSplashScreen } from "./CantoSplashScreen";
+
+describe("cantoEmblemGeometry (100% geometric fidelity)", () => {
+  it("centers the unified stage viewBox strictly on optical center (50, 50)", () => {
+    const centerX = CANTO_STAGE_VIEWBOX.minX + CANTO_STAGE_VIEWBOX.width / 2;
+    const centerY = CANTO_STAGE_VIEWBOX.minY + CANTO_STAGE_VIEWBOX.height / 2;
+    expect(centerX).toBe(50);
+    expect(centerY).toBe(50);
+  });
+
+  it("derives concentric radii and golden ratio directly from real emblem dimensions", () => {
+    expect(CANTO_CONCENTRIC_RADII.innerSanctuary).toBeCloseTo(16.8, 2);
+    expect(CANTO_CONCENTRIC_RADII.innerOrbit).toBeCloseTo(27.2, 2);
+    expect(CANTO_CONCENTRIC_RADII.outerOrbit).toBeCloseTo(33.0, 2);
+    // Real golden-ratio relationship: 27.2 / 16.8 = 1.619 ≈ φ (1.618)
+    expect(CANTO_CONCENTRIC_RADII.goldenRatio).toBeCloseTo(1.62, 2);
+    expect(CANTO_CRESCENT_GEOMETRY.apertureTotalDeg).toBe(84);
+    expect(CANTO_CRESCENT_GEOMETRY.spineThickness).toBeCloseTo(7.2, 2);
+  });
+
+  it("aligns every spear construction ray directly through its exact vector tip", () => {
+    expect(CANTO_SPEAR_ANATOMY).toHaveLength(CANTO_SPEARS.length);
+
+    CANTO_SPEAR_ANATOMY.forEach((anatomy, idx) => {
+      const parsed = parseQuadraticSpearPath(CANTO_SPEARS[idx].d);
+      expect(anatomy.tip.x).toBeCloseTo(parsed.tip.x, 2);
+      expect(anatomy.tip.y).toBeCloseTo(parsed.tip.y, 2);
+
+      // Verify ray direction from O(56, 50) to rayEnd passes collinearly through the tip (< 0.1u)
+      const vx = anatomy.rayEnd.x - CANTO_EMBLEM_CENTER.x;
+      const vy = anatomy.rayEnd.y - CANTO_EMBLEM_CENTER.y;
+      const tx = anatomy.tip.x - CANTO_EMBLEM_CENTER.x;
+      const ty = anatomy.tip.y - CANTO_EMBLEM_CENTER.y;
+      const rayLength = Math.hypot(vx, vy);
+      const perpError = Math.abs(vx * ty - vy * tx) / rayLength;
+      expect(perpError).toBeLessThan(0.1);
+    });
+  });
+
+  it("aligns twin star-node construction and golden span strictly to real orbit endpoints", () => {
+    // Twin nodes lie on R = 33.0 at ±54°
+    expect(CANTO_NODE_CONSTRUCTION.upper.center.x).toBeCloseTo(CANTO_ORBIT_NODES[0].cx, 2);
+    expect(CANTO_NODE_CONSTRUCTION.upper.center.y).toBeCloseTo(CANTO_ORBIT_NODES[0].cy, 2);
+    expect(CANTO_NODE_CONSTRUCTION.upper.radius).toBeCloseTo(33.0, 1);
+    expect(CANTO_NODE_CONSTRUCTION.upper.angleDeg).toBeCloseTo(-54.0, 1);
+    expect(CANTO_NODE_CONSTRUCTION.lower.angleDeg).toBeCloseTo(54.0, 1);
+
+    // Golden-ratio span along +72° terminates at innerDown arc endpoint (64.41, 75.87)
+    expect(CANTO_GOLDEN_SPAN.outerPoint.x).toBeCloseTo(64.41, 1);
+    expect(CANTO_GOLDEN_SPAN.outerPoint.y).toBeCloseTo(75.87, 1);
+
+    // West cardinal spear Bezier handles match exact SVG Q control points
+    expect(CANTO_WEST_SPEAR_BEZIER.tip).toEqual({ x: 5, y: 50 });
+    expect(CANTO_WEST_SPEAR_BEZIER.control1).toEqual({ x: 27.26, y: 49.22 });
+    expect(CANTO_WEST_SPEAR_BEZIER.control2).toEqual({ x: 27.26, y: 50.78 });
+
+    // Strictly 4 focused callouts
+    expect(CANTO_PRECISION_CALLOUTS).toHaveLength(4);
+  });
+});
 
 describe("CantoSplashScreen", () => {
   let container: HTMLDivElement;
@@ -22,9 +93,10 @@ describe("CantoSplashScreen", () => {
     });
     container.remove();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
-  it("renders full-screen splash with native SVG pathLength animations and unmounts after full sequence", () => {
+  it("renders unified geometric drafting stage without unrelated cinema/monochord clutter and unmounts cleanly", () => {
     act(() => {
       root.render(<CantoSplashScreen />);
     });
@@ -34,7 +106,20 @@ describe("CantoSplashScreen", () => {
     expect(splash?.getAttribute("data-phase")).toBe("playing");
     expect(container.textContent).toContain("Canto");
     expect(container.textContent).toContain("Where sound becomes light.");
-    expect(container.querySelectorAll('path[pathLength="100"]').length).toBeGreaterThanOrEqual(4);
+
+    // Zero unrelated legacy artifacts
+    expect(container.textContent).not.toContain("CANTUS");
+    expect(container.textContent).not.toContain("HARMONIA");
+    expect(container.textContent).not.toContain("MONOCHORD");
+    expect(container.textContent).not.toContain("SPEAR AXIS");
+
+    // Unified single SVG stage contains drafting, wireframe, annotation, and solid emblem layers
+    expect(container.querySelector('[data-testid="canto-construction-svg"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="canto-draft-layer"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="canto-wireframe-layer"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="canto-annotations-layer"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="canto-emblem-layer"]')).not.toBeNull();
+    expect(container.querySelectorAll('path[pathLength="100"]').length).toBeGreaterThanOrEqual(12);
 
     // Still playing right before fullSequenceMs elapses
     act(() => {
@@ -91,6 +176,39 @@ describe("CantoSplashScreen", () => {
     expect(
       container.querySelector('[data-testid="canto-splash-screen"]')?.getAttribute("data-phase")
     ).toBe("exiting");
+  });
+
+  it("respects prefers-reduced-motion with calm static lockup and shortened duration", () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === "(prefers-reduced-motion: reduce)",
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      act(() => {
+        root.render(<CantoSplashScreen />);
+      });
+
+      const splash = container.querySelector('[data-testid="canto-splash-screen"]');
+      expect(splash?.getAttribute("data-reduced-motion")).toBe("true");
+      expect(container.querySelector('[data-testid="canto-wireframe-layer"]')).toBeNull();
+
+      act(() => {
+        vi.advanceTimersByTime(CANTO_SPLASH_TIMING.reducedSequenceMs);
+      });
+      expect(
+        container.querySelector('[data-testid="canto-splash-screen"]')?.getAttribute("data-phase")
+      ).toBe("exiting");
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
   });
 
   it("bypasses splash on Electron transparent desktop-lyrics window", () => {

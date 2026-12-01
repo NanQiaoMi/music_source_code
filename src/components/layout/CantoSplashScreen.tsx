@@ -1,6 +1,16 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  CANTO_CONSTRUCTION_CIRCLES,
+  CANTO_CRESCENT_GEOMETRY,
+  CANTO_GOLDEN_SPAN,
+  CANTO_NODE_CONSTRUCTION,
+  CANTO_PRECISION_CALLOUTS,
+  CANTO_SPEAR_ANATOMY,
+  CANTO_STAGE_VIEWBOX,
+  CANTO_WEST_SPEAR_BEZIER,
+} from "./cantoEmblemGeometry";
 import {
   CANTO_CRESCENT_PATH,
   CANTO_EMBLEM_CENTER,
@@ -10,93 +20,92 @@ import {
 } from "./cantoEmblemPaths";
 
 export const CANTO_SPLASH_TIMING = {
-  /** Total active cinema title duration before IMAX reveal begins (ms) */
-  fullSequenceMs: 3150,
-  /** Cinemascope curtain & dolly reveal duration (ms) */
-  exitDurationMs: 780,
+  /** Full geometric deconstruction & lockup sequence before exit begins (ms) */
+  fullSequenceMs: 2750,
+  /** Calm static duration when prefers-reduced-motion is active (ms) */
+  reducedSequenceMs: 1200,
+  /** Serene cross-dissolve & subtle lift exit duration (ms) */
+  exitDurationMs: 650,
 } as const;
 
 type SplashPhase = "playing" | "exiting" | "done";
 
 const WORDMARK_LETTERS = ["C", "a", "n", "t", "o"] as const;
 
-// Pythagorean Monochord harmonic divisions along x = 240..1200 (L = 960)
-const MONOCHORD_NODES = [
-  { id: "origin", x: 240, label: "0", delay: 0.48 },
-  { id: "octave", x: 720, label: "1:2", delay: 0.6 },
-  { id: "fifth", x: 880, label: "2:3", delay: 0.7 },
-  { id: "fourth", x: 960, label: "3:4", delay: 0.78 },
-  { id: "unison", x: 1200, label: "1:1", delay: 0.86 },
-] as const;
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
-// Exploded architectural offsets for the giant background deconstructed G2-A spears (in 100x100 emblem space)
-const DECONSTRUCTED_SPEAR_OFFSETS: Record<string, { dx: number; dy: number }> = {
-  west: { dx: -9, dy: 0 },
-  north: { dx: 0, dy: -8 },
-  south: { dx: 0, dy: 8 },
-  nw: { dx: -6.5, dy: -6.5 },
-  sw: { dx: -6.5, dy: 6.5 },
-  "needle-3": { dx: -7, dy: -3 },
-  "needle-2": { dx: -7, dy: 3 },
-  "needle-4": { dx: -3.5, dy: -7 },
-  "needle-1": { dx: -3.5, dy: 7 },
-};
+function subscribeReducedMotion(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return () => {};
+  }
+  const mediaQuery = window.matchMedia(REDUCED_MOTION_QUERY);
+  if (typeof mediaQuery.addEventListener === "function") {
+    mediaQuery.addEventListener("change", onStoreChange);
+    return () => mediaQuery.removeEventListener("change", onStoreChange);
+  }
+  if (typeof mediaQuery.addListener === "function") {
+    mediaQuery.addListener(onStoreChange);
+    return () => mediaQuery.removeListener(onStoreChange);
+  }
+  return () => {};
+}
+
+function getReducedMotionSnapshot(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  return window.matchMedia(REDUCED_MOTION_QUERY).matches;
+}
+
+function getReducedMotionServerSnapshot(): boolean {
+  return false;
+}
 
 const SPLASH_KEYFRAMES = `
-@keyframes canto-dolly-out {
-  0% { opacity: 0; transform: scale(1.3) rotate(-6deg); }
-  18% { opacity: 1; }
-  100% { opacity: 1; transform: scale(1) rotate(0deg); }
-}
-@keyframes canto-layer-drift-a {
-  0% { opacity: 0; transform: translate(-26px, 14px) scale(1.16) rotate(-5deg); }
-  22% { opacity: 1; }
-  100% { opacity: 1; transform: translate(0px, 0px) scale(1) rotate(0deg); }
-}
-@keyframes canto-layer-drift-b {
-  0% { opacity: 0; transform: translate(28px, -16px) scale(1.22) rotate(5deg); }
-  22% { opacity: 1; }
-  100% { opacity: 1; transform: translate(0px, 0px) scale(1) rotate(0deg); }
-}
-@keyframes canto-blueprint-draw {
+@keyframes canto-stroke-draw {
   0% { stroke-dashoffset: 102; opacity: 0; }
   12% { opacity: 1; }
   100% { stroke-dashoffset: 0; opacity: 1; }
 }
-@keyframes canto-anamorphic-sweep {
-  0% { opacity: 0; transform: scaleX(0.15) translateX(-18%); }
-  38% { opacity: 0.78; }
-  100% { opacity: 0; transform: scaleX(1.18) translateX(14%); }
-}
-@keyframes canto-folio-fade {
+@keyframes canto-fade-in {
   0% { opacity: 0; }
   100% { opacity: 1; }
 }
-@keyframes canto-orbit-draw {
-  0% { stroke-dashoffset: 102; opacity: 0.12; }
+@keyframes canto-draft-exhale {
+  0% { opacity: 1; }
+  100% { opacity: 0.085; }
+}
+@keyframes canto-temp-exhale {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes canto-orbit-lock {
+  0% { stroke-dashoffset: 102; opacity: 0.1; }
   18% { opacity: 1; }
   100% { stroke-dashoffset: 0; opacity: 1; }
 }
-@keyframes canto-mask-bloom {
-  0% { transform: scale(0.01); opacity: 0.2; }
-  25% { opacity: 1; }
-  100% { transform: scale(1.24); opacity: 1; }
+@keyframes canto-ink-bloom {
+  0% { transform: scale(0.01); opacity: 0.25; }
+  22% { opacity: 1; }
+  100% { transform: scale(1.18); opacity: 1; }
 }
-@keyframes canto-emblem-settle {
-  0% { transform: scale(1.09) translateY(6px); }
-  100% { transform: scale(1) translateY(0px); }
-}
-@keyframes canto-node-appear {
-  0% { opacity: 0; transform: scale(0.45) rotate(20deg); }
+@keyframes canto-node-lock {
+  0% { opacity: 0; transform: scale(0.38) rotate(22deg); }
   100% { opacity: 1; transform: scale(1) rotate(0deg); }
 }
-@keyframes canto-ring-echo {
-  0% { opacity: 0; transform: scale(0.76); }
-  22% { opacity: 0.36; }
-  100% { opacity: 0; transform: scale(1.62); }
+@keyframes canto-acoustic-echo {
+  0% { opacity: 0; transform: scale(1); }
+  22% { opacity: 0.34; }
+  100% { opacity: 0; transform: scale(1.38); }
+}
+@keyframes canto-type-guide {
+  0% { opacity: 0; transform: scaleX(0); }
+  28% { opacity: 0.72; transform: scaleX(1); }
+  68% { opacity: 0.45; transform: scaleX(1); }
+  100% { opacity: 0; transform: scaleX(1); }
 }
 @keyframes canto-letter-rise {
-  0% { transform: translateY(114%); opacity: 0; }
+  0% { transform: translateY(112%); opacity: 0; }
   100% { transform: translateY(0%); opacity: 1; }
 }
 @keyframes canto-wing-spread {
@@ -108,18 +117,14 @@ const SPLASH_KEYFRAMES = `
   100% { opacity: 1; transform: scale(1) rotate(45deg); }
 }
 @keyframes canto-tagline-rise {
-  0% { transform: translateY(105%); opacity: 0; }
+  0% { transform: translateY(104%); opacity: 0; }
   100% { transform: translateY(0%); opacity: 1; }
 }
-@keyframes canto-subtle-fade {
+@keyframes canto-hint-fade {
   0% { opacity: 0; }
-  100% { opacity: 0.48; }
+  100% { opacity: 0.42; }
 }
-.canto-mask-circle {
-  transform-box: view-box;
-  transform-origin: ${CANTO_EMBLEM_CENTER.x}px ${CANTO_EMBLEM_CENTER.y}px;
-}
-.canto-node-origin {
+.canto-fill-center {
   transform-box: fill-box;
   transform-origin: center;
 }
@@ -127,6 +132,11 @@ const SPLASH_KEYFRAMES = `
 
 export function CantoSplashScreen() {
   const [phase, setPhase] = useState<SplashPhase>("playing");
+  const reducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotionSnapshot,
+    getReducedMotionServerSnapshot
+  );
 
   const beginExit = useCallback(() => {
     setPhase((prev) => (prev === "playing" ? "exiting" : prev));
@@ -138,19 +148,22 @@ export function CantoSplashScreen() {
     const isDesktopLyrics =
       new URLSearchParams(window.location.search).get("desktop-lyrics") === "true";
 
-    const timer = window.setTimeout(
-      () => {
-        if (isDesktopLyrics) {
-          setPhase("done");
-        } else {
-          beginExit();
-        }
-      },
-      isDesktopLyrics ? 0 : CANTO_SPLASH_TIMING.fullSequenceMs
-    );
+    const sequenceDuration = isDesktopLyrics
+      ? 0
+      : reducedMotion
+        ? CANTO_SPLASH_TIMING.reducedSequenceMs
+        : CANTO_SPLASH_TIMING.fullSequenceMs;
+
+    const timer = window.setTimeout(() => {
+      if (isDesktopLyrics) {
+        setPhase("done");
+      } else {
+        beginExit();
+      }
+    }, sequenceDuration);
 
     return () => window.clearTimeout(timer);
-  }, [beginExit]);
+  }, [beginExit, reducedMotion]);
 
   useEffect(() => {
     if (phase !== "exiting") return;
@@ -174,591 +187,694 @@ export function CantoSplashScreen() {
   if (phase === "done") return null;
 
   const isExiting = phase === "exiting";
+  const anim = (declaration: string): React.CSSProperties | undefined =>
+    reducedMotion ? undefined : { animation: declaration };
+
+  const westBezier = CANTO_WEST_SPEAR_BEZIER;
+  const cx = CANTO_EMBLEM_CENTER.x;
+  const cy = CANTO_EMBLEM_CENTER.y;
 
   return (
     <div
       data-testid="canto-splash-screen"
       data-phase={phase}
+      data-reduced-motion={reducedMotion ? "true" : "false"}
       role="dialog"
       aria-label="Canto 开屏仪式"
       aria-modal="true"
       onClick={beginExit}
-      className={`fixed inset-0 z-[9999] flex flex-col items-center justify-center overflow-hidden select-none ${
+      className={`fixed inset-0 z-[100000] flex flex-col items-center justify-center overflow-hidden select-none ${
         isExiting ? "pointer-events-none" : "cursor-pointer"
       }`}
       style={{
         position: "fixed",
         inset: 0,
-        zIndex: 9999,
+        zIndex: 100000,
         backgroundColor: "#F5F1E8",
         opacity: isExiting ? 0 : 1,
-        transform: isExiting ? "scale(1.06)" : "scale(1)",
-        filter: isExiting ? "blur(8px)" : "blur(0px)",
-        transition: `opacity ${CANTO_SPLASH_TIMING.exitDurationMs}ms cubic-bezier(0.22, 1, 0.36, 1), transform ${CANTO_SPLASH_TIMING.exitDurationMs}ms cubic-bezier(0.22, 1, 0.36, 1), filter ${CANTO_SPLASH_TIMING.exitDurationMs}ms cubic-bezier(0.22, 1, 0.36, 1)`,
+        transform: isExiting && !reducedMotion ? "scale(1.018)" : "scale(1)",
+        transition: `opacity ${CANTO_SPLASH_TIMING.exitDurationMs}ms cubic-bezier(0.22, 1, 0.36, 1), transform ${CANTO_SPLASH_TIMING.exitDurationMs}ms cubic-bezier(0.22, 1, 0.36, 1)`,
       }}
     >
       <style>{SPLASH_KEYFRAMES}</style>
 
-      {/* Layer 1: Warm Illuminated Vellum Chiaroscuro & Tactile Film Grain */}
+      {/* Surface: Warm Alabaster Specimen Paper + Tactile Cotton Fiber Grain */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            "radial-gradient(ellipse 72% 62% at 48% 46%, rgba(255, 253, 248, 0.96) 0%, rgba(245, 241, 232, 0.55) 54%, rgba(217, 119, 87, 0.14) 100%)",
+            "radial-gradient(ellipse 76% 68% at 50% 44%, rgba(255, 253, 249, 0.9) 0%, rgba(245, 241, 232, 0.45) 58%, rgba(232, 224, 209, 0.64) 100%)",
         }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-[0.065] mix-blend-multiply"
+        className="pointer-events-none absolute inset-0 opacity-[0.042] mix-blend-multiply"
         style={{
           backgroundImage: "url(/noise.svg)",
           backgroundRepeat: "repeat",
         }}
       />
 
-      {/* Layer 2: CINEMA-SCALE MONUMENTAL DECONSTRUCTION OF THE G2-A CANTO ICON ITSELF */}
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 1440 900"
-        preserveAspectRatio="xMidYMid slice"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-      >
-        <defs>
-          <linearGradient id="cantoMonolithGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="rgba(217, 119, 87, 0.14)" />
-            <stop offset="55%" stopColor="rgba(217, 119, 87, 0.055)" />
-            <stop offset="100%" stopColor="rgba(25, 23, 21, 0.03)" />
-          </linearGradient>
-          <linearGradient id="cantoAnamorphicFlare" x1="0%" y1="50%" x2="100%" y2="50%">
-            <stop offset="0%" stopColor="rgba(217, 119, 87, 0)" />
-            <stop offset="42%" stopColor="rgba(217, 119, 87, 0.42)" />
-            <stop offset="50%" stopColor="rgba(255, 253, 248, 0.9)" />
-            <stop offset="58%" stopColor="rgba(217, 119, 87, 0.42)" />
-            <stop offset="100%" stopColor="rgba(217, 119, 87, 0)" />
-          </linearGradient>
-        </defs>
-
-        {/* Camera Dolly-Out Master Rig centered at screen heart (720, 445) */}
-        <g
-          style={{
-            transformOrigin: "720px 445px",
-            animation: "canto-dolly-out 2.5s cubic-bezier(0.16, 1, 0.3, 1) both",
-          }}
-        >
-          {/* SUB-LAYER A: Colossal Exploded Outer Astrolabe Orbits (scale 10.2x — sweeping across entire widescreen!) */}
-          <g
-            style={{
-              transformOrigin: "720px 445px",
-              animation: "canto-layer-drift-a 2.6s cubic-bezier(0.16, 1, 0.3, 1) both",
-            }}
-          >
-            <g transform="translate(152 -65) scale(10.2)" fill="none" strokeLinecap="round">
-              <path
-                d={CANTO_ORBIT_ARCS.outerUp}
-                pathLength={100}
-                stroke="rgba(25, 23, 21, 0.16)"
-                strokeWidth="0.16"
-                strokeDasharray="102"
-                style={{
-                  animation: "canto-blueprint-draw 1.45s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both",
-                }}
-              />
-              <path
-                d={CANTO_ORBIT_ARCS.outerDown}
-                pathLength={100}
-                stroke="rgba(25, 23, 21, 0.16)"
-                strokeWidth="0.16"
-                strokeDasharray="102"
-                style={{
-                  animation: "canto-blueprint-draw 1.45s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both",
-                }}
-              />
-              <path
-                d={CANTO_ORBIT_ARCS.innerUp}
-                pathLength={100}
-                stroke="rgba(217, 119, 87, 0.32)"
-                strokeWidth="0.12"
-                strokeDasharray="102"
-                style={{
-                  animation: "canto-blueprint-draw 1.35s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both",
-                }}
-              />
-              <path
-                d={CANTO_ORBIT_ARCS.innerDown}
-                pathLength={100}
-                stroke="rgba(217, 119, 87, 0.32)"
-                strokeWidth="0.12"
-                strokeDasharray="102"
-                style={{
-                  animation: "canto-blueprint-draw 1.35s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both",
-                }}
-              />
-              {/* Giant Deconstructed Diamond Star-Nodes (wireframe + terracotta core) */}
-              {CANTO_ORBIT_NODES.map((node) => (
-                <g key={node.id}>
-                  <path
-                    d={node.d}
-                    fill="rgba(217, 119, 87, 0.16)"
-                    stroke="rgba(25, 23, 21, 0.28)"
-                    strokeWidth="0.11"
-                  />
-                  <circle cx={node.cx} cy={node.cy} r="0.65" fill="#D97757" opacity="0.7" />
-                </g>
-              ))}
-            </g>
-          </g>
-
-          {/* SUB-LAYER B: Monumental Sculpted G2-A Crescent Monolith (exploded slightly left for architectural drama) */}
-          <g
-            style={{
-              transformOrigin: "720px 445px",
-              animation: "canto-layer-drift-b 2.7s cubic-bezier(0.16, 1, 0.3, 1) both",
-            }}
-          >
-            {/* Translucent Terracotta Monolith + Razor Blueprint Outline of the actual G2-A Crescent */}
-            <g transform="translate(116 -55) scale(10.0)">
-              <path
-                d={CANTO_CRESCENT_PATH}
-                fill="url(#cantoMonolithGrad)"
-                stroke="rgba(217, 119, 87, 0.32)"
-                strokeWidth="0.11"
-              />
-              {/* Second offset ghost wireframe echo of the G2-A Crescent (true architectural deconstruction!) */}
-              <path
-                d={CANTO_CRESCENT_PATH}
-                transform="translate(5.5 0)"
-                fill="none"
-                stroke="rgba(25, 23, 21, 0.12)"
-                strokeWidth="0.09"
-                strokeDasharray="0.7 0.7"
-              />
-            </g>
-
-            {/* SUB-LAYER C: The 9 Actual G2-A Cathedral Spears — Exploded Outward Across the Widescreen Frame */}
-            <g transform="translate(152 -65) scale(10.2)">
-              {CANTO_SPEARS.map((spear) => {
-                const off = DECONSTRUCTED_SPEAR_OFFSETS[spear.id] ?? { dx: 0, dy: 0 };
-                const isCardinal = spear.tier === "cardinal";
-                return (
-                  <path
-                    key={spear.id}
-                    d={spear.d}
-                    transform={`translate(${off.dx} ${off.dy})`}
-                    fill={isCardinal ? "rgba(217, 119, 87, 0.085)" : "rgba(25, 23, 21, 0.035)"}
-                    stroke={isCardinal ? "rgba(217, 119, 87, 0.32)" : "rgba(25, 23, 21, 0.15)"}
-                    strokeWidth={isCardinal ? "0.1" : "0.075"}
-                    strokeDasharray={isCardinal ? undefined : "0.55 0.45"}
-                  />
-                );
-              })}
-            </g>
-          </g>
-
-          {/* SUB-LAYER D: Precision Architectural Drafting Axes & Callouts Grounded in the Real G2-A Geometry */}
-          <g fill="none" style={{ animation: "canto-folio-fade 1.3s ease 0.25s both" }}>
-            {/* Full-screen Horizontal Meridian (180° West Spear Axis) & Vertical Cardinal Axis */}
-            <line
-              x1="48"
-              y1="445"
-              x2="1392"
-              y2="445"
-              stroke="rgba(25, 23, 21, 0.1)"
-              strokeWidth="0.75"
-              strokeDasharray="4 6"
-            />
-            <line
-              x1="720"
-              y1="68"
-              x2="720"
-              y2="828"
-              stroke="rgba(217, 119, 87, 0.22)"
-              strokeWidth="0.75"
-            />
-
-            {/* True G2-A Inner Sanctuary Construction Circle (r = 16.8 * 10.0 = 168px) */}
-            <circle
-              cx="676"
-              cy="445"
-              r="168"
-              stroke="rgba(25, 23, 21, 0.09)"
-              strokeWidth="0.7"
-              strokeDasharray="2 5"
-            />
-
-            {/* Callout 1: Upper-Right Exploded Diamond Node Coordinate */}
-            <polyline
-              points="921,172 992,126 1168,126"
-              stroke="rgba(25, 23, 21, 0.26)"
-              strokeWidth="0.8"
-            />
-            <circle cx="921" cy="172" r="3" fill="#D97757" stroke="none" />
-            <text
-              x="1000"
-              y="118"
-              fill="rgba(25, 23, 21, 0.52)"
-              fontSize="10"
-              fontFamily="JetBrains Mono, Consolas, monospace"
-              letterSpacing="2.4"
-            >
-              NODE · 306° / R33.0
-            </text>
-
-            {/* Callout 2: Left Monolith Crescent Spine Geometry */}
-            <polyline
-              points="436,445 362,386 196,386"
-              stroke="rgba(217, 119, 87, 0.42)"
-              strokeWidth="0.8"
-            />
-            <circle cx="436" cy="445" r="3" fill="#191715" stroke="none" />
-            <text
-              x="196"
-              y="378"
-              fill="rgba(217, 119, 87, 0.82)"
-              fontSize="10"
-              fontFamily="JetBrains Mono, Consolas, monospace"
-              letterSpacing="2.4"
-            >
-              ARCUS · R16.8 / Φ 1.618
-            </text>
-
-            {/* Callout 3: Lower-Right Astrolabe Tangent Crosshair */}
-            <polyline
-              points="921,717 996,672 1172,672"
-              stroke="rgba(25, 23, 21, 0.24)"
-              strokeWidth="0.8"
-            />
-            <circle cx="921" cy="717" r="3" fill="#D97757" stroke="none" />
-            <text
-              x="1004"
-              y="664"
-              fill="rgba(25, 23, 21, 0.48)"
-              fontSize="10"
-              fontFamily="JetBrains Mono, Consolas, monospace"
-              letterSpacing="2.4"
-            >
-              SPEAR AXIS · I—IX
-            </text>
-          </g>
-        </g>
-
-        {/* Anamorphic Cinema Horizontal Light Streak sweeping across the horizon on Emblem Union */}
-        <rect
-          x="120"
-          y="443.5"
-          width="1200"
-          height="3"
-          fill="url(#cantoAnamorphicFlare)"
-          style={{
-            transformOrigin: "720px 445px",
-            animation: "canto-anamorphic-sweep 1.35s cubic-bezier(0.16, 1, 0.3, 1) 0.92s both",
-          }}
-        />
-
-        {/* Bottom Pythagorean Monochord Harmonic Timeline (sitting crisply above the lower letterbox bar) */}
-        <g fill="none">
-          <line
-            x1="240"
-            y1="790"
-            x2="1200"
-            y2="790"
-            pathLength={100}
-            stroke="rgba(25, 23, 21, 0.24)"
-            strokeWidth="0.95"
-            strokeDasharray="102"
-            style={{
-              animation: "canto-blueprint-draw 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0.34s both",
-            }}
-          />
-          <path
-            d="M 240 790 A 240 34 0 0 1 720 790"
-            pathLength={100}
-            stroke="rgba(217, 119, 87, 0.32)"
-            strokeWidth="0.8"
-            strokeDasharray="102"
-            style={{
-              animation: "canto-blueprint-draw 1.05s cubic-bezier(0.22, 1, 0.36, 1) 0.54s both",
-            }}
-          />
-          <path
-            d="M 720 790 A 80 20 0 0 1 880 790"
-            pathLength={100}
-            stroke="rgba(25, 23, 21, 0.18)"
-            strokeWidth="0.75"
-            strokeDasharray="102"
-            style={{
-              animation: "canto-blueprint-draw 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.66s both",
-            }}
-          />
-          <path
-            d="M 880 790 A 40 13 0 0 1 960 790"
-            pathLength={100}
-            stroke="rgba(217, 119, 87, 0.28)"
-            strokeWidth="0.75"
-            strokeDasharray="102"
-            style={{
-              animation: "canto-blueprint-draw 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.76s both",
-            }}
-          />
-          {MONOCHORD_NODES.map((node) => (
-            <g
-              key={node.id}
-              style={{ animation: `canto-folio-fade 0.55s ease ${node.delay}s both` }}
-            >
-              <line
-                x1={node.x}
-                y1="782"
-                x2={node.x}
-                y2="798"
-                stroke={node.id === "octave" ? "rgba(217, 119, 87, 0.7)" : "rgba(25, 23, 21, 0.32)"}
-                strokeWidth={node.id === "octave" ? "1.1" : "0.85"}
-              />
-              <path
-                d={`M ${node.x} 786.8 L ${node.x + 3} 790 L ${node.x} 793.2 L ${node.x - 3} 790 Z`}
-                fill={node.id === "origin" || node.id === "unison" ? "#191715" : "#D97757"}
-                stroke="none"
-              />
-              <text
-                x={node.x}
-                y="813"
-                textAnchor="middle"
-                fill={node.id === "octave" ? "rgba(217, 119, 87, 0.9)" : "rgba(25, 23, 21, 0.48)"}
-                fontSize="9.5"
-                fontFamily="JetBrains Mono, Consolas, monospace"
-                letterSpacing="1.5"
-              >
-                {node.label}
-              </text>
-            </g>
-          ))}
-        </g>
-      </svg>
-
-      {/* Layer 3: 2.39:1 Cinemascope Letterbox Bars (parting smoothly outward on exit like IMAX reveal!) */}
+      {/* Swiss Specimen Corner Registration Marks (whisper-thin archival crop ticks) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-0 right-0 left-0 z-20 flex h-11 items-center justify-between bg-[#141413] px-6 sm:h-12 sm:px-10"
-        style={{
-          transform: isExiting ? "translateY(-100%)" : "translateY(0%)",
-          transition: `transform ${CANTO_SPLASH_TIMING.exitDurationMs}ms cubic-bezier(0.76, 0, 0.24, 1)`,
-        }}
+        className="pointer-events-none absolute inset-5 sm:inset-8"
+        style={anim("canto-fade-in 0.55s ease 0.08s both")}
       >
-        <span className="font-mono text-[10px] tracking-[0.28em] text-[#FAF9F5]/55 uppercase">
-          CANTUS I · DECONSTRUCTIO
-        </span>
-        <span className="font-mono text-[10px] tracking-[0.28em] text-[#D97757]/80 uppercase">
-          HARMONIA MUNDI
-        </span>
-      </div>
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute right-0 bottom-0 left-0 z-20 flex h-11 items-center justify-between bg-[#141413] px-6 sm:h-12 sm:px-10"
-        style={{
-          transform: isExiting ? "translateY(100%)" : "translateY(0%)",
-          transition: `transform ${CANTO_SPLASH_TIMING.exitDurationMs}ms cubic-bezier(0.76, 0, 0.24, 1)`,
-        }}
-      >
-        <span className="hidden font-mono text-[10px] tracking-[0.24em] text-[#FAF9F5]/45 uppercase sm:inline">
-          MONOCHORD · 1:2 / 2:3 / 3:4
-        </span>
-        <span
-          className="mx-auto font-sans text-[11px] tracking-[0.18em] text-[#FAF9F5] sm:mx-0"
-          style={{ animation: "canto-subtle-fade 0.6s ease 0.9s both" }}
-        >
-          点击任意处或按 ESC 跳过
-        </span>
-        <span className="hidden font-mono text-[10px] tracking-[0.24em] text-[#FAF9F5]/45 uppercase sm:inline">
-          AUDIO SANCTUARY
-        </span>
+        <span className="absolute top-0 left-0 h-3.5 w-3.5 border-t border-l border-[#191715]/18" />
+        <span className="absolute top-0 right-0 h-3.5 w-3.5 border-t border-r border-[#191715]/18" />
+        <span className="absolute bottom-0 left-0 h-3.5 w-3.5 border-b border-l border-[#191715]/18" />
+        <span className="absolute right-0 bottom-0 h-3.5 w-3.5 border-r border-b border-[#191715]/18" />
       </div>
 
-      {/* Layer 4: Foreground Converged Hero Emblem & Cinema Title Lockup */}
+      {/* Main Centered Brand Specimen Stage */}
       <div
-        className="relative z-10 flex flex-col items-center"
+        className="relative z-10 flex w-full flex-col items-center px-4"
         style={{
           opacity: isExiting ? 0 : 1,
-          transform: isExiting ? "scale(0.96)" : "scale(1)",
+          transform: isExiting && !reducedMotion ? "translateY(-6px)" : "translateY(0px)",
           transition:
-            "opacity 460ms cubic-bezier(0.22, 1, 0.36, 1), transform 540ms cubic-bezier(0.22, 1, 0.36, 1)",
+            "opacity 420ms cubic-bezier(0.22, 1, 0.36, 1), transform 520ms cubic-bezier(0.22, 1, 0.36, 1)",
         }}
       >
-        {/* Converged G2-A Hero Emblem Stage */}
+        {/* Unified Single-Coordinate Precision Drafting & Emblem Stage */}
         <div
-          className="relative flex h-36 w-36 items-center justify-center sm:h-44 sm:w-44"
+          className="relative w-full"
           style={{
-            animation: "canto-emblem-settle 1.5s cubic-bezier(0.16, 1, 0.3, 1) 0.25s both",
+            maxWidth: "min(88vw, 520px, 72vh)",
+            aspectRatio: `${CANTO_STAGE_VIEWBOX.width} / ${CANTO_STAGE_VIEWBOX.height}`,
           }}
         >
-          {/* Double concentric acoustic resonance ripples */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-1 rounded-full border border-[#D97757]/60"
-            style={{
-              animation: "canto-ring-echo 1.4s cubic-bezier(0.16, 1, 0.3, 1) 1.05s both",
-            }}
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-1 rounded-full border border-[#191715]/22"
-            style={{
-              animation: "canto-ring-echo 1.6s cubic-bezier(0.16, 1, 0.3, 1) 1.24s both",
-            }}
-          />
-
           <svg
-            viewBox="0 0 100 100"
+            data-testid="canto-construction-svg"
+            viewBox={CANTO_STAGE_VIEWBOX.value}
             className="h-full w-full overflow-visible"
             xmlns="http://www.w3.org/2000/svg"
             aria-hidden="true"
           >
             <defs>
-              <radialGradient id="cantoFeatheredGrad" cx="50%" cy="50%" r="50%">
+              <radialGradient id="cantoInkBloomGrad" cx="50%" cy="50%" r="50%">
                 <stop offset="0%" stopColor="white" stopOpacity="1" />
-                <stop offset="62%" stopColor="white" stopOpacity="1" />
+                <stop offset="68%" stopColor="white" stopOpacity="1" />
                 <stop offset="100%" stopColor="white" stopOpacity="0" />
               </radialGradient>
-              <mask id="cantoVelvetBloomMask">
+              <mask id="cantoInkBloomMask">
                 <circle
-                  cx={CANTO_EMBLEM_CENTER.x}
-                  cy={CANTO_EMBLEM_CENTER.y}
+                  cx={cx}
+                  cy={cy}
                   r="64"
-                  fill="url(#cantoFeatheredGrad)"
-                  className="canto-mask-circle"
-                  style={{
-                    animation: "canto-mask-bloom 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0.48s both",
-                  }}
+                  fill="url(#cantoInkBloomGrad)"
+                  className="canto-fill-center"
+                  style={anim("canto-ink-bloom 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.96s both")}
                 />
               </mask>
             </defs>
 
-            {/* Symmetrical Astrolabe Orbit Arcs */}
-            <g fill="none" strokeLinecap="round">
+            {/* ACT I: TRUE CONCENTRIC CONSTRUCTION & GEOMETRIC DATUM
+                Exhales gracefully to a 0.085 archival blind-letterpress ghost once solid ink locks */}
+            <g
+              data-testid="canto-draft-layer"
+              fill="none"
+              style={
+                reducedMotion
+                  ? { opacity: 0.085 }
+                  : {
+                      animation:
+                        "canto-draft-exhale 0.58s cubic-bezier(0.22, 1, 0.36, 1) 1.38s forwards",
+                    }
+              }
+            >
+              {/* Primary Orthogonal Datum Axes centered strictly on O(56, 50) */}
+              <g stroke="rgba(25, 23, 21, 0.22)" strokeWidth="0.22">
+                <path
+                  d={`M -10.00 ${cy.toFixed(2)} L 148.00 ${cy.toFixed(2)}`}
+                  pathLength={100}
+                  strokeDasharray="102"
+                  style={anim("canto-stroke-draw 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0.02s both")}
+                />
+                <path
+                  d={`M ${cx.toFixed(2)} -8.00 L ${cx.toFixed(2)} 108.00`}
+                  pathLength={100}
+                  strokeDasharray="102"
+                  style={anim("canto-stroke-draw 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0.04s both")}
+                />
+              </g>
+
+              {/* Focal Pole Reticle O(56, 50) */}
+              <g
+                stroke="rgba(217, 119, 87, 0.7)"
+                strokeWidth="0.26"
+                style={anim("canto-fade-in 0.36s ease 0.06s both")}
+              >
+                <circle cx={cx} cy={cy} r="1.45" />
+                <line x1={cx - 2.8} y1={cy} x2={cx + 2.8} y2={cy} />
+                <line x1={cx} y1={cy - 2.8} x2={cx} y2={cy + 2.8} />
+              </g>
+
+              {/* 3 True Concentric Compass Circles: R16.8 -> R27.2 (φ) -> R33.0 */}
+              <g strokeLinecap="round">
+                {/* R1 = 16.80 Inner Sanctuary Circle */}
+                <path
+                  d={CANTO_CONSTRUCTION_CIRCLES.innerSanctuary.upper}
+                  pathLength={100}
+                  stroke="rgba(217, 119, 87, 0.52)"
+                  strokeWidth="0.26"
+                  strokeDasharray="102"
+                  style={anim("canto-stroke-draw 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both")}
+                />
+                <path
+                  d={CANTO_CONSTRUCTION_CIRCLES.innerSanctuary.lower}
+                  pathLength={100}
+                  stroke="rgba(217, 119, 87, 0.52)"
+                  strokeWidth="0.26"
+                  strokeDasharray="102"
+                  style={anim("canto-stroke-draw 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both")}
+                />
+
+                {/* R2 = 27.20 Golden-Ratio Inner Orbit Circle */}
+                <path
+                  d={CANTO_CONSTRUCTION_CIRCLES.innerOrbit.upper}
+                  pathLength={100}
+                  stroke="rgba(217, 119, 87, 0.36)"
+                  strokeWidth="0.22"
+                  strokeDasharray="102"
+                  style={anim("canto-stroke-draw 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both")}
+                />
+                <path
+                  d={CANTO_CONSTRUCTION_CIRCLES.innerOrbit.lower}
+                  pathLength={100}
+                  stroke="rgba(217, 119, 87, 0.36)"
+                  strokeWidth="0.22"
+                  strokeDasharray="102"
+                  style={anim("canto-stroke-draw 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both")}
+                />
+
+                {/* R3 = 33.00 Outer Astrolabe Orbit Circle */}
+                <path
+                  d={CANTO_CONSTRUCTION_CIRCLES.outerOrbit.upper}
+                  pathLength={100}
+                  stroke="rgba(25, 23, 21, 0.28)"
+                  strokeWidth="0.24"
+                  strokeDasharray="102"
+                  style={anim("canto-stroke-draw 0.64s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both")}
+                />
+                <path
+                  d={CANTO_CONSTRUCTION_CIRCLES.outerOrbit.lower}
+                  pathLength={100}
+                  stroke="rgba(25, 23, 21, 0.28)"
+                  strokeWidth="0.24"
+                  strokeDasharray="102"
+                  style={anim("canto-stroke-draw 0.64s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both")}
+                />
+              </g>
+
+              {/* Western Hemisphere Envelope Arc (R47.5 touching exact N/S tips) & Vernier Protractor Arc (R54.0) */}
               <path
-                d={CANTO_ORBIT_ARCS.outerUp}
+                d={CANTO_CONSTRUCTION_CIRCLES.cardinalEnvelopeWest}
                 pathLength={100}
-                stroke="#191715"
-                strokeWidth="2.0"
+                stroke="rgba(25, 23, 21, 0.14)"
+                strokeWidth="0.18"
                 strokeDasharray="102"
-                style={{
-                  animation: "canto-orbit-draw 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both",
-                }}
+                style={anim("canto-stroke-draw 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.28s both")}
               />
               <path
-                d={CANTO_ORBIT_ARCS.outerDown}
+                d={CANTO_CONSTRUCTION_CIRCLES.vernierDialWest}
                 pathLength={100}
-                stroke="#191715"
-                strokeWidth="2.0"
+                stroke="rgba(25, 23, 21, 0.24)"
+                strokeWidth="0.22"
                 strokeDasharray="102"
-                style={{
-                  animation: "canto-orbit-draw 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both",
-                }}
+                style={anim("canto-stroke-draw 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.32s both")}
               />
-              <path
-                d={CANTO_ORBIT_ARCS.innerUp}
-                pathLength={100}
-                stroke="#D97757"
-                strokeWidth="1.2"
-                strokeDasharray="102"
-                style={{
-                  animation: "canto-orbit-draw 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.36s both",
-                }}
-              />
-              <path
-                d={CANTO_ORBIT_ARCS.innerDown}
-                pathLength={100}
-                stroke="#D97757"
-                strokeWidth="1.2"
-                strokeDasharray="102"
-                style={{
-                  animation: "canto-orbit-draw 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.36s both",
-                }}
-              />
+
+              {/* 9 Exact Radial Spear Axes & Vernier Protractor Degree Ticks */}
+              <g style={anim("canto-fade-in 0.45s ease 0.34s both")}>
+                {CANTO_SPEAR_ANATOMY.map((spear) => {
+                  const isCardinal = spear.tier === "cardinal";
+                  const isDiagonal = spear.tier === "diagonal";
+                  return (
+                    <g key={`axis-${spear.id}`}>
+                      {!isCardinal && (
+                        <line
+                          x1={spear.rayStart.x}
+                          y1={spear.rayStart.y}
+                          x2={spear.rayEnd.x}
+                          y2={spear.rayEnd.y}
+                          stroke={isDiagonal ? "rgba(25, 23, 21, 0.2)" : "rgba(25, 23, 21, 0.13)"}
+                          strokeWidth={isDiagonal ? "0.2" : "0.16"}
+                          strokeDasharray={isDiagonal ? undefined : "0.9 1.1"}
+                        />
+                      )}
+                      <line
+                        x1={spear.tickInner.x}
+                        y1={spear.tickInner.y}
+                        x2={spear.tickOuter.x}
+                        y2={spear.tickOuter.y}
+                        stroke={isCardinal ? "rgba(217, 119, 87, 0.72)" : "rgba(25, 23, 21, 0.36)"}
+                        strokeWidth={isCardinal ? "0.34" : "0.22"}
+                      />
+                      <circle
+                        cx={spear.tip.x}
+                        cy={spear.tip.y}
+                        r={isCardinal ? "0.68" : "0.48"}
+                        fill="#F5F1E8"
+                        stroke={isCardinal ? "#D97757" : "rgba(25, 23, 21, 0.44)"}
+                        strokeWidth="0.22"
+                      />
+                    </g>
+                  );
+                })}
+              </g>
+
+              {/* Calligraphic Spine Contrast Ticks at West (x = 32.00 outer vs x = 39.20 inner = 7.2u) */}
+              <g
+                stroke="rgba(25, 23, 21, 0.32)"
+                strokeWidth="0.2"
+                style={anim("canto-fade-in 0.36s ease 0.4s both")}
+              >
+                <line
+                  x1={CANTO_CRESCENT_GEOMETRY.outerWestX}
+                  y1={cy - 3.6}
+                  x2={CANTO_CRESCENT_GEOMETRY.outerWestX}
+                  y2={cy + 3.6}
+                />
+                <line
+                  x1={CANTO_CRESCENT_GEOMETRY.innerWestX}
+                  y1={cy - 3.6}
+                  x2={CANTO_CRESCENT_GEOMETRY.innerWestX}
+                  y2={cy + 3.6}
+                />
+              </g>
+
+              {/* Eastern Acoustic Aperture (±42° Cusp Rays & 84° Dimension Arc) + ±54° Star-Node Construction */}
+              <g style={anim("canto-fade-in 0.42s ease 0.38s both")}>
+                {/* ±42° rays passing strictly through crescent cusps */}
+                <line
+                  x1={cx}
+                  y1={cy}
+                  x2={CANTO_CRESCENT_GEOMETRY.upperCuspRayEnd.x}
+                  y2={CANTO_CRESCENT_GEOMETRY.upperCuspRayEnd.y}
+                  stroke="rgba(25, 23, 21, 0.22)"
+                  strokeWidth="0.18"
+                  strokeDasharray="0.9 0.9"
+                />
+                <line
+                  x1={cx}
+                  y1={cy}
+                  x2={CANTO_CRESCENT_GEOMETRY.lowerCuspRayEnd.x}
+                  y2={CANTO_CRESCENT_GEOMETRY.lowerCuspRayEnd.y}
+                  stroke="rgba(25, 23, 21, 0.22)"
+                  strokeWidth="0.18"
+                  strokeDasharray="0.9 0.9"
+                />
+                <circle
+                  cx={CANTO_CRESCENT_GEOMETRY.upperCusp.x}
+                  cy={CANTO_CRESCENT_GEOMETRY.upperCusp.y}
+                  r="0.58"
+                  fill="#F5F1E8"
+                  stroke="#D97757"
+                  strokeWidth="0.24"
+                />
+                <circle
+                  cx={CANTO_CRESCENT_GEOMETRY.lowerCusp.x}
+                  cy={CANTO_CRESCENT_GEOMETRY.lowerCusp.y}
+                  r="0.58"
+                  fill="#F5F1E8"
+                  stroke="#D97757"
+                  strokeWidth="0.24"
+                />
+
+                {/* 84° Aperture Angular Dimension Arc */}
+                <path
+                  d={CANTO_CRESCENT_GEOMETRY.apertureArcPath}
+                  pathLength={100}
+                  stroke="rgba(217, 119, 87, 0.65)"
+                  strokeWidth="0.28"
+                  strokeDasharray="102"
+                  style={anim("canto-stroke-draw 0.44s cubic-bezier(0.22, 1, 0.36, 1) 0.44s both")}
+                />
+
+                {/* ±54° Twin Diamond Star-Node Construction Rays & Precision Halos */}
+                <line
+                  x1={CANTO_NODE_CONSTRUCTION.upper.rayStart.x}
+                  y1={CANTO_NODE_CONSTRUCTION.upper.rayStart.y}
+                  x2={CANTO_NODE_CONSTRUCTION.upper.rayEnd.x}
+                  y2={CANTO_NODE_CONSTRUCTION.upper.rayEnd.y}
+                  stroke="rgba(25, 23, 21, 0.28)"
+                  strokeWidth="0.2"
+                />
+                <line
+                  x1={CANTO_NODE_CONSTRUCTION.lower.rayStart.x}
+                  y1={CANTO_NODE_CONSTRUCTION.lower.rayStart.y}
+                  x2={CANTO_NODE_CONSTRUCTION.lower.rayEnd.x}
+                  y2={CANTO_NODE_CONSTRUCTION.lower.rayEnd.y}
+                  stroke="rgba(25, 23, 21, 0.28)"
+                  strokeWidth="0.2"
+                />
+                <circle
+                  cx={CANTO_NODE_CONSTRUCTION.upper.center.x}
+                  cy={CANTO_NODE_CONSTRUCTION.upper.center.y}
+                  r={CANTO_NODE_CONSTRUCTION.upper.haloRadius}
+                  stroke="rgba(217, 119, 87, 0.48)"
+                  strokeWidth="0.2"
+                  strokeDasharray="0.9 0.9"
+                />
+                <circle
+                  cx={CANTO_NODE_CONSTRUCTION.lower.center.x}
+                  cy={CANTO_NODE_CONSTRUCTION.lower.center.y}
+                  r={CANTO_NODE_CONSTRUCTION.lower.haloRadius}
+                  stroke="rgba(25, 23, 21, 0.24)"
+                  strokeWidth="0.18"
+                  strokeDasharray="0.9 0.9"
+                />
+
+                {/* Real Golden-Ratio Radial Span along +72° (R16.8 -> R27.2 = φ) */}
+                <line
+                  x1={CANTO_GOLDEN_SPAN.innerPoint.x}
+                  y1={CANTO_GOLDEN_SPAN.innerPoint.y}
+                  x2={CANTO_GOLDEN_SPAN.outerPoint.x}
+                  y2={CANTO_GOLDEN_SPAN.outerPoint.y}
+                  stroke="#D97757"
+                  strokeWidth="0.38"
+                />
+                <path d={CANTO_GOLDEN_SPAN.innerTickPath} stroke="#D97757" strokeWidth="0.3" />
+                <path d={CANTO_GOLDEN_SPAN.outerTickPath} stroke="#D97757" strokeWidth="0.3" />
+              </g>
             </g>
 
-            {/* Twin Ink Diamond Star-Nodes */}
-            {CANTO_ORBIT_NODES.map((node) => (
-              <path
-                key={node.id}
-                d={node.d}
-                fill="#191715"
-                className="canto-node-origin"
+            {/* ACT II: AUTHENTIC VECTOR WIREFRAME & WEST SPEAR QUADRATIC BEZIER ANATOMY
+                Dissolves completely to 0 once solid terracotta pigment locks into place */}
+            {!reducedMotion && (
+              <g
+                data-testid="canto-wireframe-layer"
+                fill="none"
                 style={{
-                  animation: "canto-node-appear 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.92s both",
+                  animation:
+                    "canto-temp-exhale 0.48s cubic-bezier(0.22, 1, 0.36, 1) 1.32s forwards",
                 }}
-              />
-            ))}
-
-            {/* Converged Solid G2-A Crescent + 9 Cathedral Rays */}
-            <g mask="url(#cantoVelvetBloomMask)">
-              <path d={CANTO_CRESCENT_PATH} fill="#D97757" />
-              {CANTO_SPEARS.map((spear) => (
+              >
+                {/* Sculpted Calligraphic C Crescent Blueprint Contour */}
                 <path
-                  key={spear.id}
-                  d={spear.d}
-                  fill={spear.tier === "needle" ? "#191715" : "#D97757"}
-                  opacity={spear.tier === "needle" ? 0.82 : 1}
+                  d={CANTO_CRESCENT_PATH}
+                  pathLength={100}
+                  stroke="#D97757"
+                  strokeWidth="0.46"
+                  strokeDasharray="102"
+                  style={{
+                    animation: "canto-stroke-draw 0.64s cubic-bezier(0.22, 1, 0.36, 1) 0.4s both",
+                  }}
+                />
+
+                {/* 9 Concave Spears Wireframe Outlines staggered strictly by geometric tier */}
+                {CANTO_SPEARS.map((spear) => {
+                  const delay = (0.48 + spear.delayOrder * 0.045).toFixed(3);
+                  return (
+                    <path
+                      key={`wire-${spear.id}`}
+                      d={spear.d}
+                      pathLength={100}
+                      stroke={
+                        spear.tier === "needle"
+                          ? "rgba(25, 23, 21, 0.56)"
+                          : "rgba(217, 119, 87, 0.78)"
+                      }
+                      strokeWidth={spear.tier === "cardinal" ? "0.36" : "0.28"}
+                      strokeDasharray="102"
+                      style={{
+                        animation: `canto-stroke-draw 0.48s cubic-bezier(0.22, 1, 0.36, 1) ${delay}s both`,
+                      }}
+                    />
+                  );
+                })}
+
+                {/* Authentic Quadratic Bezier Control Polygon & Handles on West Cardinal Spear */}
+                <g style={{ animation: "canto-fade-in 0.34s ease 0.56s both" }}>
+                  <polyline
+                    points={`${westBezier.anchor1.x},${westBezier.anchor1.y} ${westBezier.control1.x},${westBezier.control1.y} ${westBezier.tip.x},${westBezier.tip.y}`}
+                    stroke="rgba(217, 119, 87, 0.78)"
+                    strokeWidth="0.24"
+                    strokeDasharray="0.8 0.65"
+                  />
+                  <polyline
+                    points={`${westBezier.anchor2.x},${westBezier.anchor2.y} ${westBezier.control2.x},${westBezier.control2.y} ${westBezier.tip.x},${westBezier.tip.y}`}
+                    stroke="rgba(217, 119, 87, 0.78)"
+                    strokeWidth="0.24"
+                    strokeDasharray="0.8 0.65"
+                  />
+                  {/* Square Vector Anchor Points */}
+                  {[westBezier.anchor1, westBezier.anchor2, westBezier.tip].map((pt, idx) => (
+                    <rect
+                      key={`anchor-${idx}`}
+                      x={pt.x - 0.62}
+                      y={pt.y - 0.62}
+                      width="1.24"
+                      height="1.24"
+                      fill="#F5F1E8"
+                      stroke="#191715"
+                      strokeWidth="0.24"
+                    />
+                  ))}
+                  {/* Circular Quadratic Bezier Control Handles */}
+                  {[westBezier.control1, westBezier.control2].map((pt, idx) => (
+                    <circle
+                      key={`ctrl-${idx}`}
+                      cx={pt.x}
+                      cy={pt.y}
+                      r="0.72"
+                      fill="#D97757"
+                      stroke="#F5F1E8"
+                      strokeWidth="0.2"
+                    />
+                  ))}
+                </g>
+              </g>
+            )}
+
+            {/* ACT IIb: 4 MATHEMATICALLY GROUNDED SWISS-GRID CALLOUTS
+                Fade smoothly to 0 as the final brand lockup claims full focus */}
+            {!reducedMotion && (
+              <g
+                data-testid="canto-annotations-layer"
+                fill="none"
+                style={{
+                  animation:
+                    "canto-temp-exhale 0.48s cubic-bezier(0.22, 1, 0.36, 1) 1.38s forwards",
+                }}
+              >
+                {CANTO_PRECISION_CALLOUTS.map((callout) => {
+                  const isTerracotta = callout.accent === "terracotta";
+                  return (
+                    <g
+                      key={callout.id}
+                      style={{
+                        animation: `canto-fade-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) ${callout.delaySec.toFixed(2)}s both`,
+                      }}
+                    >
+                      <polyline
+                        points={callout.leaderPoints}
+                        stroke={
+                          isTerracotta ? "rgba(217, 119, 87, 0.62)" : "rgba(25, 23, 21, 0.34)"
+                        }
+                        strokeWidth="0.24"
+                      />
+                      <circle
+                        cx={callout.anchor.x}
+                        cy={callout.anchor.y}
+                        r="0.72"
+                        fill={isTerracotta ? "#D97757" : "#191715"}
+                      />
+                      <text
+                        x={callout.textX}
+                        y={callout.textY}
+                        textAnchor={callout.textAnchor}
+                        fill={isTerracotta ? "rgba(196, 94, 62, 0.92)" : "rgba(25, 23, 21, 0.66)"}
+                        fontSize="3.85"
+                        fontWeight="500"
+                        fontFamily='"JetBrains Mono", ui-monospace, Consolas, monospace'
+                        letterSpacing="0.36"
+                      >
+                        {callout.label}
+                      </text>
+                    </g>
+                  );
+                })}
+              </g>
+            )}
+
+            {/* ACT III: CONVERGED SOLID G2-A BRAND EMBLEM (100% EXACT COINCIDENT COORDINATES) */}
+            <g data-testid="canto-emblem-layer">
+              {/* Single Subtle Acoustic Resonance Ring on Emblem Lock */}
+              {!reducedMotion && (
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r="33.0"
+                  fill="none"
+                  stroke="#D97757"
+                  strokeWidth="0.35"
+                  className="canto-fill-center"
+                  style={{
+                    animation: "canto-acoustic-echo 0.95s cubic-bezier(0.16, 1, 0.3, 1) 1.18s both",
+                  }}
+                />
+              )}
+
+              {/* Symmetrical Dual Celestial Astrolabe Orbit Arcs locking onto R33.0 & R27.2 */}
+              <g fill="none" strokeLinecap="round">
+                <path
+                  d={CANTO_ORBIT_ARCS.outerUp}
+                  pathLength={100}
+                  stroke="#191715"
+                  strokeWidth="2.0"
+                  strokeDasharray={reducedMotion ? undefined : "102"}
+                  style={anim("canto-orbit-lock 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.8s both")}
+                />
+                <path
+                  d={CANTO_ORBIT_ARCS.outerDown}
+                  pathLength={100}
+                  stroke="#191715"
+                  strokeWidth="2.0"
+                  strokeDasharray={reducedMotion ? undefined : "102"}
+                  style={anim("canto-orbit-lock 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.8s both")}
+                />
+                <path
+                  d={CANTO_ORBIT_ARCS.innerUp}
+                  pathLength={100}
+                  stroke="#D97757"
+                  strokeWidth="1.2"
+                  strokeDasharray={reducedMotion ? undefined : "102"}
+                  style={anim("canto-orbit-lock 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0.9s both")}
+                />
+                <path
+                  d={CANTO_ORBIT_ARCS.innerDown}
+                  pathLength={100}
+                  stroke="#D97757"
+                  strokeWidth="1.2"
+                  strokeDasharray={reducedMotion ? undefined : "102"}
+                  style={anim("canto-orbit-lock 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0.9s both")}
+                />
+              </g>
+
+              {/* Solid Sacred Terracotta Crescent + 9 Cathedral Rays condensing in-place */}
+              <g mask={reducedMotion ? undefined : "url(#cantoInkBloomMask)"}>
+                <path d={CANTO_CRESCENT_PATH} fill="#D97757" />
+                {CANTO_SPEARS.map((spear) => (
+                  <path
+                    key={spear.id}
+                    d={spear.d}
+                    fill={spear.tier === "needle" ? "#191715" : "#D97757"}
+                    opacity={spear.tier === "needle" ? 0.86 : 1}
+                  />
+                ))}
+              </g>
+
+              {/* Twin Deep-Ink Diamond Star-Nodes snapping into ±54° on R33.0 */}
+              {CANTO_ORBIT_NODES.map((node) => (
+                <path
+                  key={node.id}
+                  d={node.d}
+                  fill="#191715"
+                  className="canto-fill-center"
+                  style={anim("canto-node-lock 0.44s cubic-bezier(0.22, 1, 0.36, 1) 1.16s both")}
                 />
               ))}
             </g>
           </svg>
         </div>
 
-        {/* Cinema-Scale Arpeggio Editorial Serif Wordmark */}
-        <h1
-          aria-label="Canto"
-          className="mt-6 flex overflow-hidden px-5 py-1 text-6xl font-normal tracking-[0.06em] text-[#191715] sm:text-7xl"
-          style={{
-            fontFamily: '"Cormorant Garamond", "Cinzel", Georgia, "Times New Roman", serif',
-            lineHeight: 1.02,
-          }}
-        >
-          {WORDMARK_LETTERS.map((char, index) => (
-            <span
-              key={char}
-              className="inline-block"
+        {/* ACT IV: EDITORIAL WORDMARK LOCKUP WITH FLEETING TYPOGRAPHIC GUIDES */}
+        <div className="relative -mt-2 flex flex-col items-center sm:-mt-1">
+          <div className="relative inline-flex items-center justify-center">
+            {/* Fleeting Cap-Height & Baseline Drafting Hairlines behind Wordmark */}
+            {!reducedMotion && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-[-28px] inset-y-0"
+              >
+                <div
+                  className="absolute inset-x-0 top-[19%] h-px origin-center bg-[#D97757]/35"
+                  style={{
+                    animation: "canto-type-guide 0.86s cubic-bezier(0.22, 1, 0.36, 1) 1.34s both",
+                  }}
+                />
+                <div
+                  className="absolute inset-x-0 bottom-[16%] h-px origin-center bg-[#191715]/22"
+                  style={{
+                    animation: "canto-type-guide 0.86s cubic-bezier(0.22, 1, 0.36, 1) 1.38s both",
+                  }}
+                />
+              </div>
+            )}
+
+            <h1
+              aria-label="Canto"
+              className="flex overflow-hidden px-4 py-1 font-normal tracking-[0.075em] text-[#191715]"
               style={{
-                animation: `canto-letter-rise 0.76s cubic-bezier(0.19, 1, 0.22, 1) ${(1.14 + index * 0.055).toFixed(3)}s both`,
+                fontFamily: '"Cormorant Garamond", "Cinzel", Georgia, "Times New Roman", serif',
+                fontSize: "clamp(2.85rem, 6vw, 4.15rem)",
+                lineHeight: 1.04,
               }}
             >
-              {char}
-            </span>
-          ))}
-        </h1>
+              {WORDMARK_LETTERS.map((char, index) => (
+                <span
+                  key={char}
+                  className="inline-block"
+                  style={anim(
+                    `canto-letter-rise 0.64s cubic-bezier(0.19, 1, 0.22, 1) ${(1.4 + index * 0.045).toFixed(3)}s both`
+                  )}
+                >
+                  {char}
+                </span>
+              ))}
+            </h1>
+          </div>
 
-        {/* Renaissance Colophon Divider */}
-        <div aria-hidden="true" className="mt-4 flex items-center gap-3.5">
-          <span
-            className="h-px w-14 origin-right bg-gradient-to-r from-transparent to-[#D97757]/85"
-            style={{
-              animation: "canto-wing-spread 0.62s cubic-bezier(0.22, 1, 0.36, 1) 1.52s both",
-            }}
-          />
-          <span
-            className="h-1.5 w-1.5 bg-[#D97757]"
-            style={{
-              animation: "canto-diamond-pop 0.48s cubic-bezier(0.22, 1, 0.36, 1) 1.46s both",
-            }}
-          />
-          <span
-            className="h-px w-14 origin-left bg-gradient-to-l from-transparent to-[#D97757]/85"
-            style={{
-              animation: "canto-wing-spread 0.62s cubic-bezier(0.22, 1, 0.36, 1) 1.52s both",
-            }}
-          />
-        </div>
+          {/* Minimalist Terracotta Colophon Divider */}
+          <div aria-hidden="true" className="mt-3 flex items-center gap-3">
+            <span
+              className="h-px w-12 origin-right bg-gradient-to-r from-transparent to-[#D97757]/75"
+              style={anim("canto-wing-spread 0.54s cubic-bezier(0.22, 1, 0.36, 1) 1.72s both")}
+            />
+            <span
+              className="h-1.5 w-1.5 rotate-45 bg-[#D97757]"
+              style={anim("canto-diamond-pop 0.42s cubic-bezier(0.22, 1, 0.36, 1) 1.66s both")}
+            />
+            <span
+              className="h-px w-12 origin-left bg-gradient-to-l from-transparent to-[#D97757]/75"
+              style={anim("canto-wing-spread 0.54s cubic-bezier(0.22, 1, 0.36, 1) 1.72s both")}
+            />
+          </div>
 
-        {/* Poetic Sub-Caption */}
-        <div className="mt-3 overflow-hidden px-3">
-          <p
-            className="text-sm italic tracking-[0.2em] text-[#5A534A] sm:text-base"
-            style={{
-              fontFamily: '"Cormorant Garamond", Georgia, serif',
-              animation: "canto-tagline-rise 0.68s cubic-bezier(0.19, 1, 0.22, 1) 1.64s both",
-            }}
-          >
-            Where sound becomes light.
-          </p>
+          {/* Poetic Sub-Caption */}
+          <div className="mt-2.5 overflow-hidden px-3">
+            <p
+              className="text-sm italic tracking-[0.2em] text-[#5E564C] sm:text-[15px]"
+              style={{
+                fontFamily: '"Cormorant Garamond", Georgia, serif',
+                ...anim("canto-tagline-rise 0.58s cubic-bezier(0.19, 1, 0.22, 1) 1.8s both"),
+              }}
+            >
+              Where sound becomes light.
+            </p>
+          </div>
         </div>
+      </div>
+
+      {/* Unobtrusive Skip Hint */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute right-0 bottom-6 left-0 flex justify-center sm:bottom-8"
+      >
+        <span
+          className="font-sans text-[11px] tracking-[0.18em] text-[#191715]"
+          style={
+            reducedMotion
+              ? { opacity: 0.42 }
+              : { animation: "canto-hint-fade 0.55s ease 0.95s both" }
+          }
+        >
+          点击任意处或按 ESC 跳过
+        </span>
       </div>
     </div>
   );
