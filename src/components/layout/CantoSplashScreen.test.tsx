@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
+import fs from "node:fs";
+import path from "node:path";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Logo } from "./Logo";
 import {
   CANTO_CONCENTRIC_RADII,
   CANTO_CRESCENT_GEOMETRY,
@@ -272,5 +275,63 @@ describe("CantoSplashScreen", () => {
     });
 
     expect(container.querySelector('[data-testid="canto-splash-screen"]')).toBeNull();
+  });
+});
+
+describe("Logo & global SVG parity", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it("renders tapered orbits and concave 4-point stars in Logo mark and tile variants", () => {
+    act(() => {
+      root.render(
+        <div>
+          <Logo variant="mark" />
+          <Logo variant="tile" />
+        </div>
+      );
+    });
+
+    const svgs = container.querySelectorAll("svg");
+    expect(svgs).toHaveLength(2);
+
+    svgs.forEach((svg) => {
+      expect(svg.querySelector('path[stroke-width="2.1"]')).toBeNull();
+      const paths = Array.from(svg.querySelectorAll("path")).map(
+        (el) => el.getAttribute("d") || ""
+      );
+      expect(paths).toContain(CANTO_TAPERED_ORBIT_PATHS.outer);
+      expect(paths).toContain(CANTO_TAPERED_ORBIT_PATHS.inner);
+      expect(svg.querySelector('path[opacity="0.88"]')?.getAttribute("d")).toBe(
+        CANTO_TAPERED_ORBIT_PATHS.inner
+      );
+      CANTO_STAR_NODE_PATHS.forEach((star) => {
+        expect(paths).toContain(star.d);
+      });
+    });
+  });
+
+  it("keeps public/logo.svg synchronized with tapered orbits and concave 4-point stars", () => {
+    const svgContent = fs.readFileSync(path.join(process.cwd(), "public/logo.svg"), "utf8");
+    expect(svgContent).toContain(CANTO_TAPERED_ORBIT_PATHS.outer);
+    expect(svgContent).toContain(CANTO_TAPERED_ORBIT_PATHS.inner);
+    expect(svgContent).toContain('opacity="0.88"');
+    CANTO_STAR_NODE_PATHS.forEach((star) => {
+      expect(svgContent).toContain(star.d);
+    });
+    expect(svgContent).not.toContain('stroke-width="2.1"');
   });
 });

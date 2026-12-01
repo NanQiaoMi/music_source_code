@@ -56,23 +56,33 @@ def sample_hairline_arc(cx, cy, r_mid, half_w, deg_start, deg_end, steps=120):
     for i in range(steps + 1):
         t = i / steps
         ang = math.radians(deg_start + (deg_end - deg_start) * t)
-        taper = min(1.0, math.sin(math.pi * t) * 5.0)
-        hw = half_w * (0.20 + 0.80 * taper)
+        taper = min(1.0, (math.sin(math.pi * t) * 4.2) ** 1.15)
+        hw = half_w * taper
         outer_pts.append((cx + math.cos(ang) * (r_mid + hw), cy + math.sin(ang) * (r_mid + hw)))
         inner_pts.append((cx + math.cos(ang) * (r_mid - hw), cy + math.sin(ang) * (r_mid - hw)))
     return outer_pts + list(reversed(inner_pts[:-1]))
 
 
-def sample_diamond(cx, cy, rx, ry):
-    return [(cx, cy - ry), (cx + rx, cy), (cx, cy + ry), (cx - rx, cy)]
+def sample_concave_star(cx, cy, rx, ry, waist_ratio=0.19, steps=16):
+    wx, wy = rx * waist_ratio, ry * waist_ratio
+    top = (cx, cy - ry)
+    right = (cx + rx, cy)
+    bottom = (cx, cy + ry)
+    left = (cx - rx, cy)
+    pts = [top]
+    pts += sample_quad(top, (cx + wx, cy - wy), right, steps)
+    pts += sample_quad(right, (cx + wx, cy + wy), bottom, steps)
+    pts += sample_quad(bottom, (cx - wx, cy + wy), left, steps)
+    pts += sample_quad(left, (cx - wx, cy - wy), top, steps)
+    return pts[:-1]
 
 
 def astrolabe_sanctum_polygons():
     cx, cy = 56.0, 50.0
     polys = [
         sample_sculpted_crescent(cx, cy, r_inner=16.8, max_thick=7.2, deg_start=42.0, deg_end=318.0),
-        sample_hairline_arc(cx, cy, r_mid=33.0, half_w=1.05, deg_start=58.0, deg_end=302.0),
-        sample_hairline_arc(cx, cy, r_mid=27.2, half_w=0.58, deg_start=72.0, deg_end=288.0),
+        sample_hairline_arc(cx, cy, r_mid=33.0, half_w=1.05, deg_start=59.0, deg_end=301.0),
+        sample_hairline_arc(cx, cy, r_mid=27.2, half_w=0.60, deg_start=72.0, deg_end=288.0),
     ]
     specs = [
         (90, 19.5, 47.5, 3.2, 0.20),
@@ -90,7 +100,7 @@ def astrolabe_sanctum_polygons():
     for ang in (54.0, 306.0):
         rad = math.radians(ang)
         nx, ny = cx + math.cos(rad) * 33.0, cy + math.sin(rad) * 33.0
-        polys.append(sample_diamond(nx, ny, 2.3, 2.3))
+        polys.append(sample_concave_star(nx, ny, 2.95, 2.95, 0.19))
     return polys
 
 

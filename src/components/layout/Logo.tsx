@@ -2,12 +2,8 @@
 
 import React from "react";
 import { motion } from "framer-motion";
-import {
-  CANTO_CRESCENT_PATH,
-  CANTO_ORBIT_ARCS,
-  CANTO_ORBIT_NODES,
-  CANTO_SPEARS,
-} from "./cantoEmblemPaths";
+import { CANTO_STAR_NODE_PATHS, CANTO_TAPERED_ORBIT_PATHS } from "./cantoEmblemGeometry";
+import { CANTO_CRESCENT_PATH, CANTO_SPEARS } from "./cantoEmblemPaths";
 
 interface LogoProps {
   className?: string;
@@ -35,22 +31,20 @@ export function Logo({ className = "", size = 32, variant = "mark" }: LogoProps)
       >
         {isTile && <rect width="100" height="100" rx="22" fill="#D97757" />}
         <g transform={isTile ? "translate(14 14) scale(0.72)" : undefined}>
-          {/* Dual celestial astrolabe orbits */}
-          <g fill="none" stroke={fgColor} strokeLinecap="round">
-            <path d={CANTO_ORBIT_ARCS.outerUp} strokeWidth="2.1" />
-            <path d={CANTO_ORBIT_ARCS.outerDown} strokeWidth="2.1" />
-            <path d={CANTO_ORBIT_ARCS.innerUp} strokeWidth="1.2" opacity="0.88" />
-            <path d={CANTO_ORBIT_ARCS.innerDown} strokeWidth="1.2" opacity="0.88" />
+          {/* Sculpted tapered needle-tip astrolabe orbits */}
+          <g fill={fgColor}>
+            <path d={CANTO_TAPERED_ORBIT_PATHS.outer} />
+            <path d={CANTO_TAPERED_ORBIT_PATHS.inner} opacity="0.88" />
           </g>
 
-          {/* Sculpted high-contrast crescent C + 9 soaring cathedral spears + diamond nodes */}
+          {/* Sculpted high-contrast crescent C + 9 soaring cathedral spears + concave 4-point stars */}
           <g fill={fgColor}>
             <path d={CANTO_CRESCENT_PATH} />
             {CANTO_SPEARS.map((spear) => (
               <path key={spear.id} d={spear.d} />
             ))}
-            {CANTO_ORBIT_NODES.map((node) => (
-              <path key={node.id} d={node.d} />
+            {CANTO_STAR_NODE_PATHS.map((star) => (
+              <path key={star.id} d={star.d} />
             ))}
           </g>
         </g>
