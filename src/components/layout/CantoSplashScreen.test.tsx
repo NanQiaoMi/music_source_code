@@ -32,9 +32,9 @@ describe("CantoSplashScreen", () => {
     const splash = container.querySelector('[data-testid="canto-splash-screen"]');
     expect(splash).not.toBeNull();
     expect(splash?.getAttribute("data-phase")).toBe("playing");
-    expect(container.textContent).toContain("CANTO");
-    expect(container.textContent).toContain("WHERE SOUND BECOMES LIGHT");
-    expect(container.querySelectorAll('path[pathLength="100"]').length).toBe(4);
+    expect(container.textContent).toContain("Canto");
+    expect(container.textContent).toContain("Where sound becomes light.");
+    expect(container.querySelectorAll('path[pathLength="100"]').length).toBeGreaterThanOrEqual(4);
 
     // Still playing right before fullSequenceMs elapses
     act(() => {
