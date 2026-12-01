@@ -309,12 +309,13 @@ CoverWith3DEffect.displayName = "CoverWith3DEffect";
 
 export const Player3D: React.FC = () => {
   const shouldReduceMotion = useReducedMotion();
+  const currentView = useUIStore((state) => state.currentView);
   const isPlaying = useAudioStore((state) => state.isPlaying);
   const playbackPhase = usePlaybackRuntimeStore((state) => state.phase);
-  const isVisualPlaybackActive = isPlayer3DVisualsActive(
-    playbackPhase,
-    shouldReduceMotion === true
-  );
+  // Pause hidden 60fps audio-sampling RAF when full-screen VisualizationView is active
+  const isVisualPlaybackActive =
+    currentView !== "visualization" &&
+    isPlayer3DVisualsActive(playbackPhase, shouldReduceMotion === true);
   const isPlaybackPending = playbackPhase === "loading" || playbackPhase === "buffering";
   const audioDuration = useAudioStore((state) => state.duration);
   const currentSong = useAudioStore((state) => state.currentSong);

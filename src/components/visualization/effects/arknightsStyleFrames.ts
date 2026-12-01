@@ -1332,6 +1332,95 @@ function drawStyledActSlate(
 // V10 Intricate Corner-Crafted Outer Frame Micro-Ornaments (All 12 Media)
 // ---------------------------------------------------------------------------
 
+const outerCornerFrameCache = new WeakMap<
+  CanvasRenderingContext2D,
+  Map<string, HTMLCanvasElement>
+>();
+
+function drawStyleOuterCornerCraftCached(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  marginX: number,
+  topInset: number,
+  bottomInset: number,
+  palette: ArkPalette,
+  style: ArkArtStyleSpec,
+  t60: number,
+  beatPulse: number
+): void {
+  const canCache =
+    typeof document !== "undefined" &&
+    typeof document.createElement === "function" &&
+    typeof ctx.drawImage === "function" &&
+    width >= 64 &&
+    height >= 64;
+
+  if (canCache) {
+    let map = outerCornerFrameCache.get(ctx);
+    if (!map) {
+      map = new Map();
+      outerCornerFrameCache.set(ctx, map);
+    }
+    const key = `${style.id}:${Math.round(width)}x${Math.round(height)}:${Math.round(marginX)}:${Math.round(topInset)}:${Math.round(bottomInset)}`;
+    let cached = map.get(key);
+    if (!cached) {
+      const cw = Math.round(width);
+      const ch = Math.round(height);
+      const offCanvas = document.createElement("canvas");
+      offCanvas.width = cw;
+      offCanvas.height = ch;
+      const octx = offCanvas.getContext("2d");
+      if (
+        octx &&
+        typeof octx.beginPath === "function" &&
+        typeof octx.stroke === "function" &&
+        typeof octx.fill === "function"
+      ) {
+        drawStyleOuterCornerCraft(
+          octx,
+          cw,
+          ch,
+          marginX,
+          topInset,
+          bottomInset,
+          palette,
+          style,
+          0,
+          0.2
+        );
+        if (map.size >= 12) {
+          const oldest = map.keys().next().value;
+          if (oldest !== undefined) map.delete(oldest);
+        }
+        map.set(key, offCanvas);
+        cached = offCanvas;
+      }
+    }
+    if (cached) {
+      ctx.save();
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = 1;
+      ctx.drawImage(cached, 0, 0, width, height);
+      ctx.restore();
+      return;
+    }
+  }
+
+  drawStyleOuterCornerCraft(
+    ctx,
+    width,
+    height,
+    marginX,
+    topInset,
+    bottomInset,
+    palette,
+    style,
+    t60,
+    beatPulse
+  );
+}
+
 function drawStyleOuterCornerCraft(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -3104,7 +3193,7 @@ export function drawPrtsViewfinderHud(
   const beatPulse = clamp(audio.beatPulse, 0, 1);
 
   if (!compact && detail >= 0.45) {
-    drawStyleOuterCornerCraft(
+    drawStyleOuterCornerCraftCached(
       ctx,
       width,
       height,

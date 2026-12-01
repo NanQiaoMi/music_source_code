@@ -672,7 +672,7 @@ function drawSeparatedKineticText(
   const effectiveHero = isHero || activeKineticSegHero;
   const effectiveTransform = perCharTransform ?? activeChorusWaveFn;
 
-  // V14: Beat-synced optical ghost-echo double-vision on hero keywords (subtle cinema punch)
+  // V25: Beat-synced optical ghost-echo double-vision on hero keywords via GPU-atlas fillText (zero CPU strokeText tessellation!)
   if (
     effectiveHero &&
     !activeKineticReducedMotion &&
@@ -681,7 +681,7 @@ function drawSeparatedKineticText(
     !effectiveTransform &&
     Math.abs(trackEm) < 0.035
   ) {
-    const echoStrength = clamp((activeKineticBeatFlare - 0.22) * 1.15, 0, 0.32);
+    const echoStrength = clamp((activeKineticBeatFlare - 0.22) * 0.9, 0, 0.28);
     const echoDx = 2.4 + activeKineticBeatFlare * 2.2;
     const echoDy = -1.1;
     ctx.save();
@@ -690,28 +690,28 @@ function drawSeparatedKineticText(
     ctx.shadowColor = "transparent";
     ctx.shadowBlur = 0;
     ctx.globalAlpha *= echoStrength;
-    ctx.strokeStyle = palette.isLight ? palette.accent2 : palette.accent;
-    ctx.lineWidth = 0.9;
-    ctx.strokeText(text, x + echoDx, y + echoDy);
+    ctx.fillStyle = palette.isLight ? palette.accent2 : palette.accent;
+    ctx.fillText(text, x + echoDx, y + echoDy);
     ctx.restore();
   }
 
-  // V14: Hollow-outline-to-solid morph during entrance + refined hairline outline accent on hero keywords
+  // V25: Translucent materialize echo during entrance via GPU-atlas fillText (replaces expensive CPU strokeText)
   if (effectiveHero && text.trim().length > 0 && !effectiveTransform && Math.abs(trackEm) < 0.035) {
     const morphPhase = !activeKineticReducedMotion
       ? clamp(1 - smoothstep(0.18, 0.88, activeKineticRevealP), 0, 1)
       : 0;
-    ctx.save();
-    ctx.font = font;
-    ctx.textAlign = "left";
-    ctx.shadowColor = "transparent";
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = palette.isLight
-      ? hexToRgba(palette.ink, 0.24 + morphPhase * 0.42)
-      : hexToRgba(palette.accent, 0.36 + morphPhase * 0.48);
-    ctx.lineWidth = 0.65 + morphPhase * 0.85;
-    ctx.strokeText(text, x, y - morphPhase * scaledPx * 0.06);
-    ctx.restore();
+    if (morphPhase > 0.04) {
+      ctx.save();
+      ctx.font = font;
+      ctx.textAlign = "left";
+      ctx.shadowColor = "transparent";
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = palette.isLight
+        ? hexToRgba(palette.ink, morphPhase * 0.34)
+        : hexToRgba(palette.accent, morphPhase * 0.42);
+      ctx.fillText(text, x, y - morphPhase * scaledPx * 0.06);
+      ctx.restore();
+    }
   }
 
   // Crisp +1.5px solid optical offset plate-contrast pass (strictly zero shadowBlur)
@@ -1842,16 +1842,12 @@ export function drawWordUnitKineticLine(
             const charP = clamp((p - charDelay) / 0.58, 0, 1);
             const charEase = 1 - Math.pow(2, -10 * charP);
             if (ch && charP > 0.01) {
-              if (charP < 0.72 || seg.isHero) {
+              if (charP < 0.72) {
                 ctx.save();
                 ctx.font = drawFont;
                 ctx.textAlign = "left";
-                ctx.strokeStyle = hexToRgba(
-                  palette.accent,
-                  seg.isHero ? 0.62 : 0.85 * (1 - charP * 0.5)
-                );
-                ctx.lineWidth = seg.isHero ? 2.4 : 1.2;
-                ctx.strokeText(ch, gx, options.y + (1 - charEase) * -8);
+                ctx.fillStyle = hexToRgba(palette.accent, 0.42 * (1 - charP * 0.5));
+                ctx.fillText(ch, gx, options.y + (1 - charEase) * -8);
                 ctx.restore();
               }
               if (charP > 0.22) {
@@ -1874,14 +1870,12 @@ export function drawWordUnitKineticLine(
           }
         } else {
           if (seg.isHero) {
+            ctx.save();
             ctx.font = drawFont;
             ctx.textAlign = "left";
-            ctx.strokeStyle = hexToRgba(palette.accent, 0.34);
-            ctx.lineWidth = 4.2;
-            ctx.strokeText(seg.text, cursorX, options.y);
-            ctx.strokeStyle = palette.accent;
-            ctx.lineWidth = 1.4;
-            ctx.strokeText(seg.text, cursorX, options.y);
+            ctx.fillStyle = hexToRgba(palette.accent, 0.26);
+            ctx.fillText(seg.text, cursorX + 1.5, options.y + 1.2);
+            ctx.restore();
           }
           drawSeparatedKineticText(
             ctx,
@@ -2017,9 +2011,8 @@ export function drawWordUnitKineticLine(
                 ctx.save();
                 ctx.font = drawFont;
                 ctx.textAlign = "left";
-                ctx.strokeStyle = hexToRgba(palette.accent, 0.85);
-                ctx.lineWidth = 1.25;
-                ctx.strokeText(ch, gx, options.y + dy);
+                ctx.fillStyle = hexToRgba(palette.accent, 0.42);
+                ctx.fillText(ch, gx, options.y + dy);
                 ctx.restore();
               }
               if (charP > 0.24) {

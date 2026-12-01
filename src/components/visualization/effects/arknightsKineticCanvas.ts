@@ -1425,12 +1425,13 @@ function renderCompositedBackdropCached(
   sceneVariant: number,
   section: string,
   skipBackgroundFill: boolean,
+  chorusHub: { x: number; y: number; radius: number },
   owner?: {
     atmosphereCaches: Map<string, HTMLCanvasElement>;
     backdropCaches: Map<string, CompositedBackdropCacheEntry>;
     frameCounter: number;
   }
-): void {
+): boolean {
   const canCache =
     owner &&
     typeof document !== "undefined" &&
@@ -1449,8 +1450,7 @@ function renderCompositedBackdropCached(
     const shotSlot = ((Math.floor(sceneVariant) % 4) + 4) % 4;
     const key = `${style.id}`;
     let entry = owner.backdropCaches.get(key);
-    // V24 Zero-Judder Baking: bake ONCE per (style, shotSlot, section, coverPlate, size) instead of
-    // periodic 20Hz re-bakes that caused parallax judder & frame-time spikes!
+    // V25 Zero-Judder Baking: bake bg + atmosphere + scenic skyline + Far-Plane ONCE per (style, shotSlot, section, coverPlate, size)!
     const needsRefresh =
       !entry ||
       entry.w !== bw ||
@@ -1479,7 +1479,7 @@ function renderCompositedBackdropCached(
         bctx.fillStyle = style.bg;
         bctx.fillRect(0, 0, bw, bh);
         bctx.restore();
-        const neutralCam: ArkCameraState = { ...cam, x: 0, y: 0 };
+        const neutralCam: ArkCameraState = { ...cam, x: 0, y: 0, zoom: 1, rotation: 0 };
         const neutralAudio: ArkAudioFrame = {
           ...audioFrame,
           subBass: 0.28,
@@ -1499,6 +1499,12 @@ function renderCompositedBackdropCached(
           sceneVariant,
           section
         );
+        // Fold heavy Plane 0 Far Architectural Space into the cached overscan backdrop (0.0ms/frame during playback!)
+        const bakeBaseScale = Math.min(bw / ARK_GRID.refWidth, bh / ARK_GRID.refHeight);
+        bctx.save();
+        applyPlaneTransform(bctx, bw, bh, bakeBaseScale, neutralCam, 0.48, 0.25);
+        renderCameraAnchoredFarPlane(bctx, neutralCam, style, chorusHub, 0, 0.24, 0.16, 1);
+        bctx.restore();
         if (!entry && owner.backdropCaches.size >= 12) {
           const oldest = owner.backdropCaches.keys().next().value;
           if (oldest !== undefined) owner.backdropCaches.delete(oldest);
@@ -1528,7 +1534,7 @@ function renderCompositedBackdropCached(
       ctx.globalAlpha = 1;
       ctx.drawImage(entry.canvas, -padX + panX, -padY + panY, width + padX * 2, height + padY * 2);
       ctx.restore();
-      return;
+      return true;
     }
   }
 
@@ -1555,6 +1561,7 @@ function renderCompositedBackdropCached(
     sceneVariant,
     section
   );
+  return false;
 }
 
 function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
@@ -1582,10 +1589,9 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
     atmosphereCacheOwner,
   } = p;
 
-  // V23 Composited half-res offscreen backdrop (bg + atmosphere + ambient cover fusion + scenic skyline)
-  // Eliminates 6-10 full-screen 4K overdraw passes per frame with zero visual quality loss!
+  // V25 Composited overscan backdrop (bg + atmosphere + cover fusion + scenic skyline + Far-Plane)
   const backdropActiveNode = cam.activeNodeIndex >= 0 ? plan.nodes[cam.activeNodeIndex] : undefined;
-  renderCompositedBackdropCached(
+  const farPlaneBaked = renderCompositedBackdropCached(
     ctx,
     width,
     height,
@@ -1598,11 +1604,12 @@ function renderWorldSceneForStyle(p: WorldSceneRenderParams): void {
     backdropActiveNode?.index ?? 0,
     backdropActiveNode?.section ?? "verse",
     Boolean(p.skipBackgroundFill),
+    plan.chorusHub,
     atmosphereCacheOwner
   );
 
-  // Plane 0: Camera-Anchored Far Architectural Space (z = +1100 * depthStrength)
-  const farProj = projectPinholePlane(cam.zoom, 1100 * depthStrength);
+  // Plane 0: Camera-Anchored Far Architectural Space (only drawn live if not already folded into cached backdrop)
+  const farProj = !farPlaneBaked ? projectPinholePlane(cam.zoom, 1100 * depthStrength) : null;
   if (farProj) {
     ctx.save();
     applyPlaneTransform(ctx, width, height, worldBaseScale, cam, farProj.scale, 0.25);
