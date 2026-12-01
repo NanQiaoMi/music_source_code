@@ -53,6 +53,7 @@
 - 不要引入破坏现有 localStorage/IndexedDB 数据格式的变更（对外品牌已统一为 `Canto`，但历史 `mimi-*` / `mimimusic_*` / `MimiMusicStorageDB` / `com.vibe.musicplayer` 持久化与协议键名必须保持兼容）
 - 不要提交 `.env`、`credentials.json` 等密钥文件
 - 不要删除不确定的代码（优先标记后保留）
+- **Canvas 渲染性能红线**：不要在用于 60fps `drawImage` 或 `CanvasPattern` 平铺绘制的长期缓存离屏画布上设置 `{ willReadFrequently: true }`（Windows Chromium 会强制其驻留 CPU 内存并触发软件回退/持续回传导致严重卡顿）；仅允许在一次性 `getImageData`/`putImageData` 临时烘焙画布上使用，烘焙完成后必须一次性拷贝到标准 GPU 驻留画布再缓存复用
 
 ---
 
