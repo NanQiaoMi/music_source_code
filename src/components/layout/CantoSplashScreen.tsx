@@ -69,21 +69,25 @@ const SPLASH_KEYFRAMES = `
   100% { stroke-dashoffset: 0; opacity: 0.6; }
 }
 @keyframes canto-node-ignite {
-  0% { opacity: 0; transform: scale(0) rotate(45deg); }
-  60% { opacity: 1; transform: scale(1.3) rotate(0deg); }
-  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+  0% { opacity: 0; transform: scale(0.78); filter: blur(1.5px); }
+  100% { opacity: 1; transform: scale(1); filter: blur(0px); }
 }
 @keyframes canto-crescent-in {
-  0% { opacity: 0; transform: scale(0.88); }
-  100% { opacity: 1; transform: scale(1); }
+  0% { opacity: 0; transform: scale(0.96); filter: blur(3px); }
+  100% { opacity: 1; transform: scale(1); filter: blur(0px); }
 }
 @keyframes canto-spear-cardinal {
-  0% { opacity: 0; transform: scale(0.24); }
-  100% { opacity: 1; transform: scale(1); }
+  0% { opacity: 0; filter: blur(4px); }
+  55% { opacity: 0.92; filter: blur(0.6px); }
+  100% { opacity: 1; filter: blur(0px); }
 }
 @keyframes canto-spear-needle {
-  0% { opacity: 0; transform: scale(0.24); }
-  100% { opacity: 0.88; transform: scale(1); }
+  0% { opacity: 0; filter: blur(3px); }
+  100% { opacity: 0.84; filter: blur(0px); }
+}
+@keyframes canto-emblem-breathe {
+  0% { transform: scale(0.965); }
+  100% { transform: scale(1); }
 }
 @keyframes canto-halo-pulse {
   0% { opacity: 0; transform: scale(0.72); }
@@ -385,6 +389,9 @@ export function CantoSplashScreen() {
             className="h-full w-full overflow-visible"
             xmlns="http://www.w3.org/2000/svg"
             aria-hidden="true"
+            style={{
+              animation: "canto-emblem-breathe 1.8s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both",
+            }}
           >
             <defs>
               {/* Warm Dawn Terracotta Material Gradient */}
@@ -463,7 +470,7 @@ export function CantoSplashScreen() {
               />
             </g>
 
-            {/* Act 2 Finale: Twin diamond star-nodes ignite at orbit terminals */}
+            {/* Act 2 Finale: Twin diamond star-nodes softly illuminate at orbit terminals */}
             {CANTO_ORBIT_NODES.map((node) => (
               <path
                 key={node.id}
@@ -472,28 +479,28 @@ export function CantoSplashScreen() {
                 filter="url(#cantoSacredGlow)"
                 className="canto-svg-node"
                 style={{
-                  animation: "canto-node-ignite 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.8s both",
+                  animation: "canto-node-ignite 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.82s both",
                 }}
               />
             ))}
 
-            {/* Act 3A: Sculpted high-contrast crescent C */}
+            {/* Act 3A: Sculpted high-contrast crescent C condenses like moonlight */}
             <path
               d={CANTO_CRESCENT_PATH}
               fill="url(#cantoSplashTerracotta)"
               className="canto-svg-center"
               style={{
-                animation: "canto-crescent-in 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.66s both",
+                animation: "canto-crescent-in 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.58s both",
               }}
             />
 
-            {/* Act 3B: 9 Soaring cathedral spears (Beat 1: Cardinal axis -> Beat 2: Harmonic choir) */}
+            {/* Act 3B: 9 cathedral light rays softly unveil in place (zero spiky outward poking) */}
             {CANTO_SPEARS.map((spear) => {
               const spearDelay =
                 spear.tier === "cardinal"
-                  ? 0.92 + spear.delayOrder * 0.055
-                  : 1.06 + (spear.delayOrder - 1) * 0.048;
-              const spearDuration = spear.tier === "cardinal" ? 0.46 : 0.38;
+                  ? 0.92 + spear.delayOrder * 0.07
+                  : 1.08 + (spear.delayOrder - 1) * 0.055;
+              const spearDuration = spear.tier === "cardinal" ? 0.72 : 0.66;
               const spearFill =
                 spear.tier === "needle" ? "url(#cantoSplashIvory)" : "url(#cantoSplashTerracotta)";
               const keyframe =
@@ -505,9 +512,8 @@ export function CantoSplashScreen() {
                   d={spear.d}
                   fill={spearFill}
                   filter={spear.tier === "cardinal" ? "url(#cantoSacredGlow)" : undefined}
-                  className="canto-svg-center"
                   style={{
-                    animation: `${keyframe} ${spearDuration}s cubic-bezier(0.16, 1, 0.3, 1) ${spearDelay.toFixed(3)}s both`,
+                    animation: `${keyframe} ${spearDuration}s cubic-bezier(0.22, 1, 0.36, 1) ${spearDelay.toFixed(3)}s both`,
                   }}
                 />
               );
