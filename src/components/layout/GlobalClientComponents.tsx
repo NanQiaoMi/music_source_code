@@ -29,6 +29,7 @@ import { AILinerNotes } from "@/components/widgets/AILinerNotes";
 import { TopEdgeSearchTrigger } from "@/components/layout/TopEdgeSearchTrigger";
 import { SourceManagementModal } from "@/components/sources/SourceManagementModal";
 import { GlassToastContainer } from "@/components/shared/GlassToast";
+import { CantoSplashScreen } from "@/components/layout/CantoSplashScreen";
 
 export function GlobalClientComponents() {
   useAudioPlayer();
@@ -103,6 +104,7 @@ export function GlobalClientComponents() {
 
   return (
     <>
+      <CantoSplashScreen />
       <TopEdgeSearchTrigger />
       {isDataManagerRoute ? (
         <DataManagerPlayerDock />

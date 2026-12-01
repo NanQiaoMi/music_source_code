@@ -8,9 +8,10 @@ The design language is centered around transparency, depth, and material honesty
 
 - **Primary Name**: `Canto` (unified English wordmark across Chinese and English interfaces; avoid literal Chinese transliteration).
 - **Art Direction**: Warm Humanist Sacred Minimalism (flat precision 2D vector craft, tactile matte warmth, zero 3D metal bevels or neon glow spam).
-- **Emblem (`Dawn Chorus C` / 破晓声芒 C)**: Mathematically pure circular inner `C` crescent seamlessly radiating 11 organic tapered sunbeams with musical cadence.
+- **Emblem (`Astrolabe Sanctum` / G2-A 穹顶星盘)**: High-contrast sculpted calligraphic `C` crescent (pure circular inner arc) radiating 9 soaring cathedral light spears, framed by dual celestial astrolabe orbit arcs and twin diamond star-nodes.
   - **App Icon & Favicon (`public/logo.svg`, `public/app-icon.ico`)**: Rounded-square (`rx=22%`) Sacred Terracotta tile (`#D97757`) with Alabaster emblem (`#FAF9F5`).
   - **In-App Toolbar Mark (`src/components/layout/Logo.tsx`)**: Transparent background with Sacred Terracotta emblem (`#D97757`), preserving subtle hover/tap spring scale (`1.05` / `0.95`).
+  - **Splash Boot Ritual (`src/components/layout/CantoSplashScreen.tsx`)**: Full-screen five-act choreography (~2.6s on every page refresh) on Warm Obsidian (`#141413`) with symmetrical astrolabe stroke drawing, staggered cardinal/harmonic spear ignition, and classical serif wordmark reveal (skippable via click or `Escape`; automatically bypassed on `?desktop-lyrics=true`).
 - **Wordmark Typography**: Editorial humanist serif (`Cormorant Garamond` / `Cinzel` / `Georgia`), refined sentence case `Canto` (or wide-tracked `C A N T O` for ceremonial headers).
 - **Sub-caption**: `Audio Sanctuary` or `Where sound becomes light.`
 

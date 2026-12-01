@@ -1,4 +1,4 @@
-"""Generate Canto desktop app icon (public/app-icon.ico) from Dawn Chorus C vector geometry."""
+"""Generate Canto desktop app icon (public/app-icon.ico) from G2-A Astrolabe Sanctum geometry."""
 
 import math
 from pathlib import Path
@@ -19,75 +19,78 @@ def sample_quad(p0, p1, p2, steps=24):
     return pts
 
 
-def sample_ring_arc(cx, cy, r_inner, r_outer, deg_start, deg_end, steps=96):
-    r_mid = (r_inner + r_outer) * 0.5
-    half_w = (r_outer - r_inner) * 0.5
-    pts = []
+def sample_sculpted_crescent(cx, cy, r_inner, max_thick, deg_start, deg_end, steps=128):
+    outer_pts = []
+    inner_pts = []
     for i in range(steps + 1):
-        a = math.radians(deg_start + (deg_end - deg_start) * (i / steps))
-        pts.append((cx + math.cos(a) * r_outer, cy + math.sin(a) * r_outer))
-    ae = math.radians(deg_end)
-    ecx, ecy = cx + math.cos(ae) * r_mid, cy + math.sin(ae) * r_mid
-    for k in range(1, 17):
-        th = ae + math.pi * (k / 16)
-        pts.append((ecx + math.cos(th) * half_w, ecy + math.sin(th) * half_w))
-    for i in range(steps, -1, -1):
-        a = math.radians(deg_start + (deg_end - deg_start) * (i / steps))
-        pts.append((cx + math.cos(a) * r_inner, cy + math.sin(a) * r_inner))
-    as_ = math.radians(deg_start)
-    scx, scy = cx + math.cos(as_) * r_mid, cy + math.sin(as_) * r_mid
-    for k in range(1, 17):
-        th = as_ + math.pi + math.pi * (k / 16)
-        pts.append((scx + math.cos(th) * half_w, scy + math.sin(th) * half_w))
-    return pts
+        t = i / steps
+        ang = math.radians(deg_start + (deg_end - deg_start) * t)
+        thick = max_thick * (math.sin(math.pi * t) ** 0.80)
+        ro = r_inner + thick
+        outer_pts.append((cx + math.cos(ang) * ro, cy + math.sin(ang) * ro))
+        inner_pts.append((cx + math.cos(ang) * r_inner, cy + math.sin(ang) * r_inner))
+    return outer_pts + list(reversed(inner_pts[:-1]))
 
 
-def sample_flared_ray(cx, cy, angle_deg, r_in, r_out, w_in, w_out, curve_bend=0.0):
+def sample_sacred_spear(cx, cy, angle_deg, r_in, r_out, w_in, concavity=0.22):
     a = math.radians(angle_deg)
     ux, uy = math.cos(a), math.sin(a)
     px, py = -uy, ux
-
     ix, iy = cx + ux * r_in, cy + uy * r_in
-    ox, oy = cx + ux * r_out, cy + uy * r_out
-    r_mid = r_in + (r_out - r_in) * 0.36
-    mx, my = cx + ux * r_mid + px * curve_bend, cy + uy * r_mid + py * curve_bend
-    w_mid = w_in * 0.44 + w_out * 0.56
-
+    tip = (cx + ux * r_out, cy + uy * r_out)
     i_l = (ix + px * w_in, iy + py * w_in)
     i_r = (ix - px * w_in, iy - py * w_in)
-    o_l = (ox + px * w_out, oy + py * w_out)
-    o_r = (ox - px * w_out, oy - py * w_out)
-    m_l = (mx + px * w_mid, my + py * w_mid)
-    m_r = (mx - px * w_mid, my - py * w_mid)
-
+    r_ctrl = r_in + (r_out - r_in) * 0.30
+    w_ctrl = w_in * concavity
+    c_l = (cx + ux * r_ctrl + px * w_ctrl, cy + uy * r_ctrl + py * w_ctrl)
+    c_r = (cx + ux * r_ctrl - px * w_ctrl, cy + uy * r_ctrl - py * w_ctrl)
     pts = [i_l]
-    pts += sample_quad(i_l, m_l, o_l, 18)
-    for k in range(1, 15):
-        th = (a + math.pi / 2) - math.pi * (k / 14)
-        pts.append((ox + math.cos(th) * w_out, oy + math.sin(th) * w_out))
-    pts += sample_quad(o_r, m_r, i_r, 18)
-    pts.append(i_l)
+    pts += sample_quad(i_l, c_l, tip, 22)
+    pts += sample_quad(tip, c_r, i_r, 22)
     return pts
 
 
-def dawn_chorus_c_polygons():
-    cx, cy = 55.5, 50.0
-    polys = [sample_ring_arc(cx, cy, 16.8, 22.8, 46.0, 314.0)]
-    ray_specs = [
-        (62, 19.8, 37.5, 2.9, 1.40, -0.45),
-        (85, 19.8, 43.2, 3.2, 1.50, -0.35),
-        (108, 19.8, 38.2, 2.9, 1.38, -0.20),
-        (132, 19.8, 45.2, 3.4, 1.60, -0.22),
-        (156, 19.8, 39.6, 3.0, 1.42, 0.00),
-        (180, 19.8, 46.8, 3.7, 1.72, 0.00),
-        (204, 19.8, 39.6, 3.0, 1.42, 0.00),
-        (228, 19.8, 45.2, 3.4, 1.60, 0.22),
-        (252, 19.8, 38.2, 2.9, 1.38, 0.20),
-        (275, 19.8, 43.2, 3.2, 1.50, 0.35),
-        (298, 19.8, 37.5, 2.9, 1.40, 0.45),
+def sample_hairline_arc(cx, cy, r_mid, half_w, deg_start, deg_end, steps=120):
+    outer_pts = []
+    inner_pts = []
+    for i in range(steps + 1):
+        t = i / steps
+        ang = math.radians(deg_start + (deg_end - deg_start) * t)
+        taper = min(1.0, math.sin(math.pi * t) * 5.0)
+        hw = half_w * (0.20 + 0.80 * taper)
+        outer_pts.append((cx + math.cos(ang) * (r_mid + hw), cy + math.sin(ang) * (r_mid + hw)))
+        inner_pts.append((cx + math.cos(ang) * (r_mid - hw), cy + math.sin(ang) * (r_mid - hw)))
+    return outer_pts + list(reversed(inner_pts[:-1]))
+
+
+def sample_diamond(cx, cy, rx, ry):
+    return [(cx, cy - ry), (cx + rx, cy), (cx, cy + ry), (cx - rx, cy)]
+
+
+def astrolabe_sanctum_polygons():
+    cx, cy = 56.0, 50.0
+    polys = [
+        sample_sculpted_crescent(cx, cy, r_inner=16.8, max_thick=7.2, deg_start=42.0, deg_end=318.0),
+        sample_hairline_arc(cx, cy, r_mid=33.0, half_w=1.05, deg_start=58.0, deg_end=302.0),
+        sample_hairline_arc(cx, cy, r_mid=27.2, half_w=0.58, deg_start=72.0, deg_end=288.0),
     ]
-    for spec in ray_specs:
-        polys.append(sample_flared_ray(cx, cy, *spec))
+    specs = [
+        (90, 19.5, 47.5, 3.2, 0.20),
+        (112, 19.8, 37.5, 1.55, 0.24),
+        (135, 19.4, 44.8, 3.1, 0.22),
+        (158, 19.8, 38.5, 1.55, 0.24),
+        (180, 19.2, 51.0, 4.1, 0.19),
+        (202, 19.8, 38.5, 1.55, 0.24),
+        (225, 19.4, 44.8, 3.1, 0.22),
+        (248, 19.8, 37.5, 1.55, 0.24),
+        (270, 19.5, 47.5, 3.2, 0.20),
+    ]
+    for spec in specs:
+        polys.append(sample_sacred_spear(cx, cy, *spec))
+    for ang in (54.0, 306.0):
+        rad = math.radians(ang)
+        nx, ny = cx + math.cos(rad) * 33.0, cy + math.sin(rad) * 33.0
+        polys.append(sample_diamond(nx, ny, 2.3, 2.3))
     return polys
 
 
@@ -99,7 +102,7 @@ def render_canto_icon(size_px: int, supersample: int = 4) -> Image.Image:
     radius = round(s * 0.22)
     draw.rounded_rectangle([0, 0, s - 1, s - 1], radius=radius, fill=TERRACOTTA)
 
-    for poly in dawn_chorus_c_polygons():
+    for poly in astrolabe_sanctum_polygons():
         scaled = [((14.0 + x * 0.72) / 100.0 * s, (14.0 + y * 0.72) / 100.0 * s) for x, y in poly]
         draw.polygon(scaled, fill=ALABASTER)
 
