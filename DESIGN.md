@@ -8,7 +8,7 @@ The design language is centered around transparency, depth, and material honesty
 
 - **Primary Name**: `Canto` (unified English wordmark across Chinese and English interfaces; avoid literal Chinese transliteration).
 - **Art Direction**: Warm Humanist Sacred Minimalism (flat precision 2D vector craft, tactile matte warmth, zero 3D metal bevels or neon glow spam).
-- **Emblem (`Halo of Light` / 圣光声环)**: Dual-ring acoustic vinyl halo parted by a sculpted four-pointed cathedral light star.
+- **Emblem (`Dawn Chorus C` / 破晓声芒 C)**: Mathematically pure circular inner `C` crescent seamlessly radiating 11 organic tapered sunbeams with musical cadence.
   - **App Icon & Favicon (`public/logo.svg`, `public/app-icon.ico`)**: Rounded-square (`rx=22%`) Sacred Terracotta tile (`#D97757`) with Alabaster emblem (`#FAF9F5`).
   - **In-App Toolbar Mark (`src/components/layout/Logo.tsx`)**: Transparent background with Sacred Terracotta emblem (`#D97757`), preserving subtle hover/tap spring scale (`1.05` / `0.95`).
 - **Wordmark Typography**: Editorial humanist serif (`Cormorant Garamond` / `Cinzel` / `Georgia`), refined sentence case `Canto` (or wide-tracked `C A N T O` for ceremonial headers).
