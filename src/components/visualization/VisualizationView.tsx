@@ -91,9 +91,6 @@ VisualizationFooterProgress.displayName = "VisualizationFooterProgress";
 const EFFECTS_LIST: { id: VisualizationEffect; name: string }[] = [
   { id: "arknightsKineticCanvas", name: "泰拉无限画布" },
   { id: "cinematicLyricDrift", name: "温光浮字" },
-  { id: "kiroHoloLyricMV", name: "全息恋人 MV" },
-  { id: "kiroSignalMotion", name: "AE 动力矩阵" },
-  { id: "kiroCinemaShowcase", name: "影院展映台" },
   // 暂时关闭: 动画手书 MV
   // { id: "animeHandwrittenMV", name: "动漫手书 MV" },
   { id: "orientalLandscape", name: "青绿千里" },
@@ -571,15 +568,6 @@ export function VisualizationView() {
             // 暂时关闭: 动漫手书 MV 回退到温光浮字
             Effects.drawCinematicLyricDrift(effectCtx);
             break;
-          case "kiroSignalMotion":
-            Effects.drawKiroSignalMotion(effectCtx);
-            break;
-          case "kiroHoloLyricMV":
-            Effects.drawKiroHoloLyricMV(effectCtx);
-            break;
-          case "kiroCinemaShowcase":
-            Effects.drawKiroCinemaShowcase(effectCtx);
-            break;
           case "arknightsKineticCanvas":
             Effects.drawArknightsKineticCanvas(effectCtx);
             break;
@@ -792,7 +780,7 @@ export function VisualizationView() {
                 <X className="w-5 h-5 text-white/90" />
               </button>
 
-              <div className="flex items-center gap-1.5 p-1 rounded-full bg-black/35 backdrop-blur-2xl border border-white/[0.12] overflow-x-auto max-w-[70vw] scrollbar-hide shadow-[0_8px_32px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.1)]">
+              <div className="flex items-center gap-1.5 p-1 rounded-full bg-black/55 backdrop-blur-md border border-white/[0.12] overflow-x-auto max-w-[70vw] scrollbar-hide shadow-[0_8px_32px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.1)]">
                 {effectsList.map((effect) => (
                   <button
                     key={effect.id}
@@ -854,7 +842,7 @@ export function VisualizationView() {
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
               className="absolute bottom-8 left-1/2 -translate-x-1/2 w-[90%] max-w-4xl z-10 pointer-events-auto"
             >
-              <div className="relative overflow-hidden rounded-[32px] bg-[#0a0c14]/70 backdrop-blur-2xl border border-white/[0.14] shadow-[0_24px_80px_rgba(0,0,0,0.75),inset_0_1px_1px_rgba(255,230,180,0.18)] p-8 md:p-10">
+              <div className="relative overflow-hidden rounded-[32px] bg-[#0a0c14]/78 backdrop-blur-md border border-white/[0.14] shadow-[0_24px_80px_rgba(0,0,0,0.75),inset_0_1px_1px_rgba(255,230,180,0.18)] p-8 md:p-10">
                 {/* Subtle highlight gradient matching silk warmth */}
                 <div className="absolute inset-0 bg-gradient-to-tr from-amber-500/[0.04] via-purple-500/[0.03] to-transparent opacity-80 pointer-events-none" />
 

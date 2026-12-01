@@ -214,7 +214,7 @@ export const AI_AGENT_TOOLS: ToolDefinition[] = [
           effect: {
             type: "string",
             description:
-              "可视化特效名称或别名，例如：arknightsKineticCanvas(泰拉无限画布/明日方舟/鹰角拉镜/多幕导演/叙拉古/怀黍离), cinematicLyricDrift(弧光伴字/流光歌词), kiroHoloLyricMV(全息恋人MV), kiroSignalMotion(AE动力矩阵), kiroCinemaShowcase(影院展映台), cinematicOrientalInk(东方水墨), orientalLandscape(水墨山水), spectrum(经典频谱), particleField(粒子场), starTrails(星轨), auroraWave(极光)",
+              "可视化特效名称或别名，例如：arknightsKineticCanvas(泰拉无限画布/明日方舟/鹰角拉镜/多幕导演/叙拉古/怀黍离), cinematicLyricDrift(弧光伴字/流光歌词), cinematicOrientalInk(东方水墨), orientalLandscape(水墨山水), spectrum(经典频谱), particleField(粒子场), starTrails(星轨), auroraWave(极光)",
           },
         },
         required: ["effect"],
@@ -333,26 +333,6 @@ function normalizeVisualizerEffect(input: string): string {
     trimmed.includes("拉镜")
   ) {
     return "arknightsKineticCanvas";
-  }
-  if (trimmed.includes("全息") || trimmed.includes("holo") || trimmed.includes("kiroholo")) {
-    return "kiroHoloLyricMV";
-  }
-  if (
-    trimmed.includes("动力矩阵") ||
-    trimmed.includes("signal") ||
-    trimmed.includes("kirosignal")
-  ) {
-    return "kiroSignalMotion";
-  }
-  if (
-    trimmed.includes("影院展映") ||
-    trimmed.includes("展映台") ||
-    trimmed.includes("展示片") ||
-    trimmed.includes("cinema") ||
-    trimmed.includes("showcase") ||
-    trimmed.includes("filmstrip")
-  ) {
-    return "kiroCinemaShowcase";
   }
   if (
     trimmed.includes("弧光") ||

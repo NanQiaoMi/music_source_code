@@ -74,8 +74,7 @@ export function RecordingPanel({ isOpen, onClose, canvasRef, effectName }: Recor
   const currentSong = useAudioStore((state) => state.currentSong);
   const currentTime = useAudioStore((state) => state.currentTime);
   const isPlaying = useAudioStore((state) => state.isPlaying);
-  const hasBuiltInCanvasLyrics =
-    effectName === "泰拉无限画布" || effectName === "温光浮字" || effectName === "全息恋人 MV";
+  const hasBuiltInCanvasLyrics = effectName === "泰拉无限画布" || effectName === "温光浮字";
 
   const autoSyncedBuiltInLyricsRef = useRef(false);
   useEffect(() => {

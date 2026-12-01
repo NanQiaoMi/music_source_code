@@ -16,9 +16,6 @@ export type VisualizationEffect =
   | "orientalLandscape"
   | "cinematicLyricDrift"
   | "animeHandwrittenMV"
-  | "kiroSignalMotion"
-  | "kiroHoloLyricMV"
-  | "kiroCinemaShowcase"
   | "arknightsKineticCanvas";
 
 export type NumericEffectSettings = Record<string, number>;
@@ -146,30 +143,6 @@ const defaultEffectSettings: EffectSettings = {
     colorScheme: 0,
     ambientGlow: 0.8,
   },
-  kiroSignalMotion: {
-    sceneMode: 0,
-    bpm: 120,
-    colorScheme: 0,
-    glitchIntensity: 1.0,
-    hudDetail: 1.0,
-    chromaAmount: 1.0,
-  },
-  kiroHoloLyricMV: {
-    sceneMode: 0,
-    colorScheme: 0,
-    showLyrics: 1,
-    letterbox: 1.0,
-    glowIntensity: 1.0,
-    glitchIntensity: 0.8,
-  },
-  kiroCinemaShowcase: {
-    sceneMode: 0,
-    bpm: 120,
-    colorScheme: 0,
-    letterbox: 0.7,
-    glitchIntensity: 1.0,
-    hudDetail: 1.0,
-  },
   arknightsKineticCanvas: {
     colorScheme: 0,
     styleMode: 0,
@@ -245,45 +218,6 @@ const defaultPresets: VisualizationPreset[] = [
       pulseSpeed: 1.0,
       accretionSpin: 0.9,
       bokehAmount: 0.9,
-    },
-  },
-  {
-    id: "preset-kiro-signal-klein",
-    name: "KIRO AE 克莱因矩阵 (Klein Signal)",
-    effect: "kiroSignalMotion",
-    settings: {
-      sceneMode: 0,
-      bpm: 120,
-      colorScheme: 0,
-      glitchIntensity: 1.1,
-      hudDetail: 1.0,
-      chromaAmount: 1.1,
-    },
-  },
-  {
-    id: "preset-kiro-holo-mv",
-    name: "KIRO 全息恋人歌词 MV (Holo MV)",
-    effect: "kiroHoloLyricMV",
-    settings: {
-      sceneMode: 0,
-      colorScheme: 0,
-      showLyrics: 1,
-      letterbox: 1.0,
-      glowIntensity: 1.1,
-      glitchIntensity: 0.85,
-    },
-  },
-  {
-    id: "preset-kiro-cinema-showcase",
-    name: "KIRO 影院展映台 (Cinema Showcase)",
-    effect: "kiroCinemaShowcase",
-    settings: {
-      sceneMode: 0,
-      bpm: 120,
-      colorScheme: 0,
-      letterbox: 0.7,
-      glitchIntensity: 1.0,
-      hudDetail: 1.0,
     },
   },
   {
