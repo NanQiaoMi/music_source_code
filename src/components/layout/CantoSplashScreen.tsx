@@ -20,12 +20,12 @@ import {
 } from "./cantoEmblemPaths";
 
 export const CANTO_SPLASH_TIMING = {
-  /** Full geometric deconstruction & lockup sequence before exit begins (ms) */
-  fullSequenceMs: 2750,
+  /** Full unhurried four-act geometric deconstruction & lockup sequence before exit begins (ms) */
+  fullSequenceMs: 4650,
   /** Calm static duration when prefers-reduced-motion is active (ms) */
-  reducedSequenceMs: 1200,
+  reducedSequenceMs: 1400,
   /** Serene cross-dissolve & subtle lift exit duration (ms) */
-  exitDurationMs: 650,
+  exitDurationMs: 800,
 } as const;
 
 type SplashPhase = "playing" | "exiting" | "done";
@@ -87,7 +87,7 @@ const SPLASH_KEYFRAMES = `
 @keyframes canto-ink-bloom {
   0% { transform: scale(0.01); opacity: 0.25; }
   22% { opacity: 1; }
-  100% { transform: scale(1.18); opacity: 1; }
+  100% { transform: scale(1.56); opacity: 1; }
 }
 @keyframes canto-node-lock {
   0% { opacity: 0; transform: scale(0.38) rotate(22deg); }
@@ -240,7 +240,7 @@ export function CantoSplashScreen() {
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-5 sm:inset-8"
-        style={anim("canto-fade-in 0.55s ease 0.08s both")}
+        style={anim("canto-fade-in 0.65s ease 0.08s both")}
       >
         <span className="absolute top-0 left-0 h-3.5 w-3.5 border-t border-l border-[#191715]/18" />
         <span className="absolute top-0 right-0 h-3.5 w-3.5 border-t border-r border-[#191715]/18" />
@@ -286,7 +286,7 @@ export function CantoSplashScreen() {
                   r="64"
                   fill="url(#cantoInkBloomGrad)"
                   className="canto-fill-center"
-                  style={anim("canto-ink-bloom 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.96s both")}
+                  style={anim("canto-ink-bloom 0.92s cubic-bezier(0.22, 1, 0.36, 1) 2.42s both")}
                 />
               </mask>
             </defs>
@@ -301,7 +301,7 @@ export function CantoSplashScreen() {
                   ? { opacity: 0.085 }
                   : {
                       animation:
-                        "canto-draft-exhale 0.58s cubic-bezier(0.22, 1, 0.36, 1) 1.38s forwards",
+                        "canto-draft-exhale 0.72s cubic-bezier(0.22, 1, 0.36, 1) 2.82s forwards",
                     }
               }
             >
@@ -311,13 +311,13 @@ export function CantoSplashScreen() {
                   d={`M -10.00 ${cy.toFixed(2)} L 148.00 ${cy.toFixed(2)}`}
                   pathLength={100}
                   strokeDasharray="102"
-                  style={anim("canto-stroke-draw 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0.02s both")}
+                  style={anim("canto-stroke-draw 0.78s cubic-bezier(0.22, 1, 0.36, 1) 0.04s both")}
                 />
                 <path
                   d={`M ${cx.toFixed(2)} -8.00 L ${cx.toFixed(2)} 108.00`}
                   pathLength={100}
                   strokeDasharray="102"
-                  style={anim("canto-stroke-draw 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0.04s both")}
+                  style={anim("canto-stroke-draw 0.78s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both")}
                 />
               </g>
 
@@ -325,7 +325,7 @@ export function CantoSplashScreen() {
               <g
                 stroke="rgba(217, 119, 87, 0.7)"
                 strokeWidth="0.26"
-                style={anim("canto-fade-in 0.36s ease 0.06s both")}
+                style={anim("canto-fade-in 0.48s ease 0.14s both")}
               >
                 <circle cx={cx} cy={cy} r="1.45" />
                 <line x1={cx - 2.8} y1={cy} x2={cx + 2.8} y2={cy} />
@@ -341,7 +341,7 @@ export function CantoSplashScreen() {
                   stroke="rgba(217, 119, 87, 0.52)"
                   strokeWidth="0.26"
                   strokeDasharray="102"
-                  style={anim("canto-stroke-draw 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both")}
+                  style={anim("canto-stroke-draw 0.78s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both")}
                 />
                 <path
                   d={CANTO_CONSTRUCTION_CIRCLES.innerSanctuary.lower}
@@ -349,7 +349,7 @@ export function CantoSplashScreen() {
                   stroke="rgba(217, 119, 87, 0.52)"
                   strokeWidth="0.26"
                   strokeDasharray="102"
-                  style={anim("canto-stroke-draw 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both")}
+                  style={anim("canto-stroke-draw 0.78s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both")}
                 />
 
                 {/* R2 = 27.20 Golden-Ratio Inner Orbit Circle */}
@@ -359,7 +359,7 @@ export function CantoSplashScreen() {
                   stroke="rgba(217, 119, 87, 0.36)"
                   strokeWidth="0.22"
                   strokeDasharray="102"
-                  style={anim("canto-stroke-draw 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both")}
+                  style={anim("canto-stroke-draw 0.82s cubic-bezier(0.22, 1, 0.36, 1) 0.32s both")}
                 />
                 <path
                   d={CANTO_CONSTRUCTION_CIRCLES.innerOrbit.lower}
@@ -367,7 +367,7 @@ export function CantoSplashScreen() {
                   stroke="rgba(217, 119, 87, 0.36)"
                   strokeWidth="0.22"
                   strokeDasharray="102"
-                  style={anim("canto-stroke-draw 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both")}
+                  style={anim("canto-stroke-draw 0.82s cubic-bezier(0.22, 1, 0.36, 1) 0.32s both")}
                 />
 
                 {/* R3 = 33.00 Outer Astrolabe Orbit Circle */}
@@ -377,7 +377,7 @@ export function CantoSplashScreen() {
                   stroke="rgba(25, 23, 21, 0.28)"
                   strokeWidth="0.24"
                   strokeDasharray="102"
-                  style={anim("canto-stroke-draw 0.64s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both")}
+                  style={anim("canto-stroke-draw 0.84s cubic-bezier(0.22, 1, 0.36, 1) 0.46s both")}
                 />
                 <path
                   d={CANTO_CONSTRUCTION_CIRCLES.outerOrbit.lower}
@@ -385,7 +385,7 @@ export function CantoSplashScreen() {
                   stroke="rgba(25, 23, 21, 0.28)"
                   strokeWidth="0.24"
                   strokeDasharray="102"
-                  style={anim("canto-stroke-draw 0.64s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both")}
+                  style={anim("canto-stroke-draw 0.84s cubic-bezier(0.22, 1, 0.36, 1) 0.46s both")}
                 />
               </g>
 
@@ -396,7 +396,7 @@ export function CantoSplashScreen() {
                 stroke="rgba(25, 23, 21, 0.14)"
                 strokeWidth="0.18"
                 strokeDasharray="102"
-                style={anim("canto-stroke-draw 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.28s both")}
+                style={anim("canto-stroke-draw 0.76s cubic-bezier(0.22, 1, 0.36, 1) 0.56s both")}
               />
               <path
                 d={CANTO_CONSTRUCTION_CIRCLES.vernierDialWest}
@@ -404,11 +404,11 @@ export function CantoSplashScreen() {
                 stroke="rgba(25, 23, 21, 0.24)"
                 strokeWidth="0.22"
                 strokeDasharray="102"
-                style={anim("canto-stroke-draw 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.32s both")}
+                style={anim("canto-stroke-draw 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.64s both")}
               />
 
               {/* 9 Exact Radial Spear Axes & Vernier Protractor Degree Ticks */}
-              <g style={anim("canto-fade-in 0.45s ease 0.34s both")}>
+              <g style={anim("canto-fade-in 0.56s ease 0.72s both")}>
                 {CANTO_SPEAR_ANATOMY.map((spear) => {
                   const isCardinal = spear.tier === "cardinal";
                   const isDiagonal = spear.tier === "diagonal";
@@ -450,7 +450,7 @@ export function CantoSplashScreen() {
               <g
                 stroke="rgba(25, 23, 21, 0.32)"
                 strokeWidth="0.2"
-                style={anim("canto-fade-in 0.36s ease 0.4s both")}
+                style={anim("canto-fade-in 0.48s ease 0.82s both")}
               >
                 <line
                   x1={CANTO_CRESCENT_GEOMETRY.outerWestX}
@@ -467,7 +467,7 @@ export function CantoSplashScreen() {
               </g>
 
               {/* Eastern Acoustic Aperture (±42° Cusp Rays & 84° Dimension Arc) + ±54° Star-Node Construction */}
-              <g style={anim("canto-fade-in 0.42s ease 0.38s both")}>
+              <g style={anim("canto-fade-in 0.56s ease 0.78s both")}>
                 {/* ±42° rays passing strictly through crescent cusps */}
                 <line
                   x1={cx}
@@ -511,7 +511,7 @@ export function CantoSplashScreen() {
                   stroke="rgba(217, 119, 87, 0.65)"
                   strokeWidth="0.28"
                   strokeDasharray="102"
-                  style={anim("canto-stroke-draw 0.44s cubic-bezier(0.22, 1, 0.36, 1) 0.44s both")}
+                  style={anim("canto-stroke-draw 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0.88s both")}
                 />
 
                 {/* ±54° Twin Diamond Star-Node Construction Rays & Precision Halos */}
@@ -570,7 +570,7 @@ export function CantoSplashScreen() {
                 fill="none"
                 style={{
                   animation:
-                    "canto-temp-exhale 0.48s cubic-bezier(0.22, 1, 0.36, 1) 1.32s forwards",
+                    "canto-temp-exhale 0.56s cubic-bezier(0.22, 1, 0.36, 1) 2.72s forwards",
                 }}
               >
                 {/* Sculpted Calligraphic C Crescent Blueprint Contour */}
@@ -581,13 +581,13 @@ export function CantoSplashScreen() {
                   strokeWidth="0.46"
                   strokeDasharray="102"
                   style={{
-                    animation: "canto-stroke-draw 0.64s cubic-bezier(0.22, 1, 0.36, 1) 0.4s both",
+                    animation: "canto-stroke-draw 0.82s cubic-bezier(0.22, 1, 0.36, 1) 0.85s both",
                   }}
                 />
 
                 {/* 9 Concave Spears Wireframe Outlines staggered strictly by geometric tier */}
                 {CANTO_SPEARS.map((spear) => {
-                  const delay = (0.48 + spear.delayOrder * 0.045).toFixed(3);
+                  const delay = (0.98 + spear.delayOrder * 0.075).toFixed(3);
                   return (
                     <path
                       key={`wire-${spear.id}`}
@@ -595,20 +595,20 @@ export function CantoSplashScreen() {
                       pathLength={100}
                       stroke={
                         spear.tier === "needle"
-                          ? "rgba(25, 23, 21, 0.56)"
-                          : "rgba(217, 119, 87, 0.78)"
+                          ? "rgba(217, 119, 87, 0.62)"
+                          : "rgba(217, 119, 87, 0.84)"
                       }
                       strokeWidth={spear.tier === "cardinal" ? "0.36" : "0.28"}
                       strokeDasharray="102"
                       style={{
-                        animation: `canto-stroke-draw 0.48s cubic-bezier(0.22, 1, 0.36, 1) ${delay}s both`,
+                        animation: `canto-stroke-draw 0.62s cubic-bezier(0.22, 1, 0.36, 1) ${delay}s both`,
                       }}
                     />
                   );
                 })}
 
                 {/* Authentic Quadratic Bezier Control Polygon & Handles on West Cardinal Spear */}
-                <g style={{ animation: "canto-fade-in 0.34s ease 0.56s both" }}>
+                <g style={{ animation: "canto-fade-in 0.46s ease 1.18s both" }}>
                   <polyline
                     points={`${westBezier.anchor1.x},${westBezier.anchor1.y} ${westBezier.control1.x},${westBezier.control1.y} ${westBezier.tip.x},${westBezier.tip.y}`}
                     stroke="rgba(217, 119, 87, 0.78)"
@@ -658,7 +658,7 @@ export function CantoSplashScreen() {
                 fill="none"
                 style={{
                   animation:
-                    "canto-temp-exhale 0.48s cubic-bezier(0.22, 1, 0.36, 1) 1.38s forwards",
+                    "canto-temp-exhale 0.58s cubic-bezier(0.22, 1, 0.36, 1) 2.82s forwards",
                 }}
               >
                 {CANTO_PRECISION_CALLOUTS.map((callout) => {
@@ -667,7 +667,7 @@ export function CantoSplashScreen() {
                     <g
                       key={callout.id}
                       style={{
-                        animation: `canto-fade-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) ${callout.delaySec.toFixed(2)}s both`,
+                        animation: `canto-fade-in 0.46s cubic-bezier(0.22, 1, 0.36, 1) ${callout.delaySec.toFixed(2)}s both`,
                       }}
                     >
                       <polyline
@@ -701,7 +701,7 @@ export function CantoSplashScreen() {
               </g>
             )}
 
-            {/* ACT III: CONVERGED SOLID G2-A BRAND EMBLEM (100% EXACT COINCIDENT COORDINATES) */}
+            {/* ACT III: CONVERGED SOLID G2-A BRAND EMBLEM (100% EXACT COINCIDENT LOGO.TSX FIDELITY) */}
             <g data-testid="canto-emblem-layer">
               {/* Single Subtle Acoustic Resonance Ring on Emblem Lock */}
               {!reducedMotion && (
@@ -714,68 +714,61 @@ export function CantoSplashScreen() {
                   strokeWidth="0.35"
                   className="canto-fill-center"
                   style={{
-                    animation: "canto-acoustic-echo 0.95s cubic-bezier(0.16, 1, 0.3, 1) 1.18s both",
+                    animation: "canto-acoustic-echo 1.15s cubic-bezier(0.16, 1, 0.3, 1) 2.88s both",
                   }}
                 />
               )}
 
-              {/* Symmetrical Dual Celestial Astrolabe Orbit Arcs locking onto R33.0 & R27.2 */}
-              <g fill="none" strokeLinecap="round">
+              {/* Symmetrical Dual Celestial Astrolabe Orbit Arcs matching Logo.tsx (#D97757, 2.1 / 1.2@0.88) */}
+              <g fill="none" stroke="#D97757" strokeLinecap="round">
                 <path
                   d={CANTO_ORBIT_ARCS.outerUp}
                   pathLength={100}
-                  stroke="#191715"
-                  strokeWidth="2.0"
+                  strokeWidth="2.1"
                   strokeDasharray={reducedMotion ? undefined : "102"}
-                  style={anim("canto-orbit-lock 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.8s both")}
+                  style={anim("canto-orbit-lock 0.8s cubic-bezier(0.22, 1, 0.36, 1) 2.15s both")}
                 />
                 <path
                   d={CANTO_ORBIT_ARCS.outerDown}
                   pathLength={100}
-                  stroke="#191715"
-                  strokeWidth="2.0"
+                  strokeWidth="2.1"
                   strokeDasharray={reducedMotion ? undefined : "102"}
-                  style={anim("canto-orbit-lock 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.8s both")}
+                  style={anim("canto-orbit-lock 0.8s cubic-bezier(0.22, 1, 0.36, 1) 2.15s both")}
                 />
                 <path
                   d={CANTO_ORBIT_ARCS.innerUp}
                   pathLength={100}
-                  stroke="#D97757"
                   strokeWidth="1.2"
+                  opacity="0.88"
                   strokeDasharray={reducedMotion ? undefined : "102"}
-                  style={anim("canto-orbit-lock 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0.9s both")}
+                  style={anim("canto-orbit-lock 0.72s cubic-bezier(0.22, 1, 0.36, 1) 2.28s both")}
                 />
                 <path
                   d={CANTO_ORBIT_ARCS.innerDown}
                   pathLength={100}
-                  stroke="#D97757"
                   strokeWidth="1.2"
+                  opacity="0.88"
                   strokeDasharray={reducedMotion ? undefined : "102"}
-                  style={anim("canto-orbit-lock 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0.9s both")}
+                  style={anim("canto-orbit-lock 0.72s cubic-bezier(0.22, 1, 0.36, 1) 2.28s both")}
                 />
               </g>
 
-              {/* Solid Sacred Terracotta Crescent + 9 Cathedral Rays condensing in-place */}
+              {/* Solid Sacred Terracotta Crescent + All 9 Cathedral Rays (100% #D97757, full opacity) */}
               <g mask={reducedMotion ? undefined : "url(#cantoInkBloomMask)"}>
                 <path d={CANTO_CRESCENT_PATH} fill="#D97757" />
                 {CANTO_SPEARS.map((spear) => (
-                  <path
-                    key={spear.id}
-                    d={spear.d}
-                    fill={spear.tier === "needle" ? "#191715" : "#D97757"}
-                    opacity={spear.tier === "needle" ? 0.86 : 1}
-                  />
+                  <path key={spear.id} d={spear.d} fill="#D97757" />
                 ))}
               </g>
 
-              {/* Twin Deep-Ink Diamond Star-Nodes snapping into ±54° on R33.0 */}
+              {/* Twin Sacred Terracotta Diamond Star-Nodes snapping into ±54° on R33.0 */}
               {CANTO_ORBIT_NODES.map((node) => (
                 <path
                   key={node.id}
                   d={node.d}
-                  fill="#191715"
+                  fill="#D97757"
                   className="canto-fill-center"
-                  style={anim("canto-node-lock 0.44s cubic-bezier(0.22, 1, 0.36, 1) 1.16s both")}
+                  style={anim("canto-node-lock 0.52s cubic-bezier(0.22, 1, 0.36, 1) 2.82s both")}
                 />
               ))}
             </g>
@@ -794,13 +787,13 @@ export function CantoSplashScreen() {
                 <div
                   className="absolute inset-x-0 top-[19%] h-px origin-center bg-[#D97757]/35"
                   style={{
-                    animation: "canto-type-guide 0.86s cubic-bezier(0.22, 1, 0.36, 1) 1.34s both",
+                    animation: "canto-type-guide 1.05s cubic-bezier(0.22, 1, 0.36, 1) 2.96s both",
                   }}
                 />
                 <div
                   className="absolute inset-x-0 bottom-[16%] h-px origin-center bg-[#191715]/22"
                   style={{
-                    animation: "canto-type-guide 0.86s cubic-bezier(0.22, 1, 0.36, 1) 1.38s both",
+                    animation: "canto-type-guide 1.05s cubic-bezier(0.22, 1, 0.36, 1) 3.02s both",
                   }}
                 />
               </div>
@@ -820,7 +813,7 @@ export function CantoSplashScreen() {
                   key={char}
                   className="inline-block"
                   style={anim(
-                    `canto-letter-rise 0.64s cubic-bezier(0.19, 1, 0.22, 1) ${(1.4 + index * 0.045).toFixed(3)}s both`
+                    `canto-letter-rise 0.72s cubic-bezier(0.19, 1, 0.22, 1) ${(3.08 + index * 0.062).toFixed(3)}s both`
                   )}
                 >
                   {char}
@@ -833,15 +826,15 @@ export function CantoSplashScreen() {
           <div aria-hidden="true" className="mt-3 flex items-center gap-3">
             <span
               className="h-px w-12 origin-right bg-gradient-to-r from-transparent to-[#D97757]/75"
-              style={anim("canto-wing-spread 0.54s cubic-bezier(0.22, 1, 0.36, 1) 1.72s both")}
+              style={anim("canto-wing-spread 0.62s cubic-bezier(0.22, 1, 0.36, 1) 3.52s both")}
             />
             <span
               className="h-1.5 w-1.5 rotate-45 bg-[#D97757]"
-              style={anim("canto-diamond-pop 0.42s cubic-bezier(0.22, 1, 0.36, 1) 1.66s both")}
+              style={anim("canto-diamond-pop 0.48s cubic-bezier(0.22, 1, 0.36, 1) 3.46s both")}
             />
             <span
               className="h-px w-12 origin-left bg-gradient-to-l from-transparent to-[#D97757]/75"
-              style={anim("canto-wing-spread 0.54s cubic-bezier(0.22, 1, 0.36, 1) 1.72s both")}
+              style={anim("canto-wing-spread 0.62s cubic-bezier(0.22, 1, 0.36, 1) 3.52s both")}
             />
           </div>
 
@@ -851,7 +844,7 @@ export function CantoSplashScreen() {
               className="text-sm italic tracking-[0.2em] text-[#5E564C] sm:text-[15px]"
               style={{
                 fontFamily: '"Cormorant Garamond", Georgia, serif',
-                ...anim("canto-tagline-rise 0.58s cubic-bezier(0.19, 1, 0.22, 1) 1.8s both"),
+                ...anim("canto-tagline-rise 0.68s cubic-bezier(0.19, 1, 0.22, 1) 3.62s both"),
               }}
             >
               Where sound becomes light.
@@ -870,7 +863,7 @@ export function CantoSplashScreen() {
           style={
             reducedMotion
               ? { opacity: 0.42 }
-              : { animation: "canto-hint-fade 0.55s ease 0.95s both" }
+              : { animation: "canto-hint-fade 0.65s ease 1.2s both" }
           }
         >
           点击任意处或按 ESC 跳过

@@ -118,8 +118,19 @@ describe("CantoSplashScreen", () => {
     expect(container.querySelector('[data-testid="canto-draft-layer"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="canto-wireframe-layer"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="canto-annotations-layer"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="canto-emblem-layer"]')).not.toBeNull();
+    const emblemLayer = container.querySelector('[data-testid="canto-emblem-layer"]');
+    expect(emblemLayer).not.toBeNull();
     expect(container.querySelectorAll('path[pathLength="100"]').length).toBeGreaterThanOrEqual(12);
+
+    // 100% fidelity to Logo.tsx & public/logo.svg: pure #D97757 emblem with exact orbit strokes
+    const orbitGroup = emblemLayer?.querySelector('g[stroke="#D97757"]');
+    expect(orbitGroup).not.toBeNull();
+    expect(orbitGroup?.querySelectorAll('path[stroke-width="2.1"]')).toHaveLength(2);
+    const innerOrbits = orbitGroup?.querySelectorAll('path[stroke-width="1.2"][opacity="0.88"]');
+    expect(innerOrbits).toHaveLength(2);
+    const filledEmblemPaths = emblemLayer?.querySelectorAll('path[fill="#D97757"]');
+    expect(filledEmblemPaths).toHaveLength(12); // 1 crescent + 9 spears + 2 diamond star-nodes
+    expect(emblemLayer?.querySelectorAll('path[fill="#191715"]')).toHaveLength(0);
 
     // Still playing right before fullSequenceMs elapses
     act(() => {

@@ -317,7 +317,7 @@ export const CANTO_PRECISION_CALLOUTS: readonly PrecisionCallout[] = [
     textY: -1.4,
     textAnchor: "start",
     accent: "ink",
-    delaySec: 0.6,
+    delaySec: 1.22,
   },
   {
     id: "outer-orbit-node",
@@ -328,7 +328,7 @@ export const CANTO_PRECISION_CALLOUTS: readonly PrecisionCallout[] = [
     textY: 7.2,
     textAnchor: "end",
     accent: "terracotta",
-    delaySec: 0.66,
+    delaySec: 1.34,
   },
   {
     id: "vocal-aperture",
@@ -339,7 +339,7 @@ export const CANTO_PRECISION_CALLOUTS: readonly PrecisionCallout[] = [
     textY: 47.0,
     textAnchor: "end",
     accent: "ink",
-    delaySec: 0.72,
+    delaySec: 1.46,
   },
   {
     id: "golden-ratio",
@@ -350,6 +350,6 @@ export const CANTO_PRECISION_CALLOUTS: readonly PrecisionCallout[] = [
     textY: round2(CANTO_GOLDEN_SPAN.elbowPoint.y - 2.8),
     textAnchor: "end",
     accent: "terracotta",
-    delaySec: 0.78,
+    delaySec: 1.58,
   },
 ] as const;
