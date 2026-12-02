@@ -20,7 +20,7 @@ _A high-performance web & desktop audio workstation built with Next.js 16, React
 [![Electron](https://img.shields.io/badge/Electron-41.1-47848F?style=flat-square&logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![License](https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square)](LICENSE)
 
-[Showcase](#showcase) · [Core Capabilities](#core-capabilities) · [Architecture](#system-architecture) · [Quick Start](#quick-start) · [Shortcuts](#keyboard-shortcuts)
+[Interface Showcase](#interface-showcase) · [Visualizer Suite Gallery](#visualizer-suite-gallery) · [Core Capabilities](#core-capabilities) · [Architecture](#system-architecture) · [Quick Start](#quick-start) · [Shortcuts](#keyboard-shortcuts)
 
 </div>
 
@@ -36,7 +36,9 @@ Canto pairs a singleton Web Audio DSP pipeline directly with real-time WebGL/Can
 
 ---
 
-## Showcase
+## Interface Showcase
+
+Core application surfaces captured live on `http://localhost:3025`:
 
 <table width="100%">
   <tr>
@@ -46,30 +48,117 @@ Canto pairs a singleton Web Audio DSP pipeline directly with real-time WebGL/Can
       <sub><b>Immersive Player Stage</b><br />Hi-Res Lossless FLAC 24-bit/96kHz playback, synchronized glowing lyrics, and tactile glass transport dock.</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="./docs/assets/readme/visualizer-theater.png" width="100%" alt="Audio Visualizer Theater" />
-      <br />
-      <sub><b>Audio-Reactive Visualizer Theater</b><br />14+ live 2048-sample FFT engines at 60 FPS — zero prerendered video, driven strictly by acoustic energy.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" align="center" valign="top">
       <img src="./docs/assets/readme/spatial-shelf-3d.png" width="100%" alt="Mineradio 3D Spatial Shelf" />
       <br />
       <sub><b>Mineradio 3D Spatial Shelf</b><br />Stage &amp; 55° Side perspective modes with rounded liquid-glass rims and seamless wheel navigation.</sub>
     </td>
+  </tr>
+  <tr>
     <td width="50%" align="center" valign="top">
       <img src="./docs/assets/readme/dsp-emotion-panel.png" width="100%" alt="DSP PRO & 2D Emotion Matrix" />
       <br />
       <sub><b>DSP PRO &amp; 2D Emotion Matrix</b><br />Biquad beat analyzer, live oscilloscope, 4/4 metronome, and Valence × Energy mood mapping.</sub>
     </td>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/splash-astrolabe.png" width="100%" alt="Canto Sacred-Folio Astrolabe Splash" />
+      <br />
+      <sub><b>Sacred-Folio Astrolabe Splash</b><br />Geometric precision-drafted launch choreography unveiling the Canto astrolabe emblem.</sub>
+    </td>
   </tr>
 </table>
 
-<p align="center">
-  <img src="./docs/assets/readme/splash-astrolabe.png" width="76%" alt="Canto Sacred-Folio Astrolabe Splash" />
-  <br />
-  <sub><b>Sacred-Folio Astrolabe Splash</b> — Geometric precision-drafted launch choreography unveiling the Canto astrolabe emblem.</sub>
-</p>
+---
+
+## Visualizer Suite Gallery
+
+All **14 live audio-reactive engines** computed directly from real-time 2048-sample FFT frequency and transient data at 60 FPS (zero prerendered video):
+
+<table width="100%">
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-01-arknights-kinetic.png" width="100%" alt="Arknights Kinetic Canvas" />
+      <br />
+      <sub><b>01 · Arknights Kinetic Canvas (泰拉无限画布)</b><br />Kazimierz tactical HUD telemetry, orbital rings, and kinetic beat-synced lyric typography.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-02-cinematic-lyric-drift.png" width="100%" alt="Cinematic Lyric Drift" />
+      <br />
+      <sub><b>02 · Cinematic Lyric Drift (温光浮字)</b><br />Warm tactile paper folio with botanical sketches and floating handwritten calligraphy.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-03-oriental-landscape.png" width="100%" alt="Oriental Landscape" />
+      <br />
+      <sub><b>03 · Oriental Landscape (青绿千里)</b><br />Layered emerald-and-gold mountain ridges undulating with low-frequency energy under moonlight.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-04-cinematic-oriental-ink.png" width="100%" alt="Cinematic Oriental Ink" />
+      <br />
+      <sub><b>04 · Cinematic Oriental Ink (千里江山)</b><br />Starlit ink-wash peaks, rippling water reflections, and classical vertical calligraphy.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-05-silk-aurora.png" width="100%" alt="Silk Aurora" />
+      <br />
+      <sub><b>05 · Silk Aurora (流金丝绸)</b><br />Navier-Stokes velocity fields sculpting luminous silk ribbons displaced by acoustic waves.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-06-spatial-mesh.png" width="100%" alt="Spatial Mesh 3D" />
+      <br />
+      <sub><b>06 · Spatial Mesh 3D (流光幻境)</b><br />WebGL ambient gradient field framing album artwork with harmonic Fresnel bloom.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-07-cyberpunk-particles.png" width="100%" alt="Cyberpunk Particles" />
+      <br />
+      <sub><b>07 · Cyberpunk Particles (神经之网)</b><br />3,000+ charged neural nodes and electrostatic filaments pulsing across geometric constellations.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-08-organic-fluid.png" width="100%" alt="Organic Fluid" />
+      <br />
+      <sub><b>08 · Organic Fluid (生命流体)</b><br />Fluid spectral ribbons and neural burst telemetry orbiting the center vinyl sleeve.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-09-aurora-wave.png" width="100%" alt="Aurora Wave" />
+      <br />
+      <sub><b>09 · Aurora Wave (极光幻影)</b><br />Radial polar spectrum rays erupting around sacred polyhedral geometry.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-10-nebula-field.png" width="100%" alt="Nebula Field" />
+      <br />
+      <sub><b>10 · Nebula Field (星海漫游)</b><br />3D deep-space stellar core with bass-driven warp horizon lines and orbital markers.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-11-vinyl-groove.png" width="100%" alt="Vinyl Groove" />
+      <br />
+      <sub><b>11 · Vinyl Groove (量子空间)</b><br />Chromatic optical disc plane with live quantum bus telemetry and macro groove reflections.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-12-cyber-matrix.png" width="100%" alt="Cyber Matrix" />
+      <br />
+      <sub><b>12 · Cyber Matrix (赛博矩阵)</b><br />High-frequency transient code rain, chromatic aberration glints, and live memory stack HUD.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-13-prism-pulse.png" width="100%" alt="Prism Pulse" />
+      <br />
+      <sub><b>13 · Prism Pulse (棱镜脉冲)</b><br />Rotating crystalline wireframes refracting radial light beams on percussive attacks.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-14-gravitational-field.png" width="100%" alt="Gravitational Field" />
+      <br />
+      <sub><b>14 · Gravitational Field (重力场)</b><br />Singularity gravity well warping elliptical particle orbits with real-time entropy telemetry.</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -83,31 +172,10 @@ Canto pairs a singleton Web Audio DSP pipeline directly with real-time WebGL/Can
 - **Gapless Crossfade & AB Loop**: Configurable 0–15s logarithmic crossfade mixer and millisecond-accurate AB loop markers for music study.
 - **Native Hi-Res & DSD Decoding**: Client-side parsing for DSF/DFF (DSD64/128/256), 24-bit/96kHz+ FLAC, APE, WAV, OGG, and M4A.
 
-### 2. Audio-Reactive Visual Suite (`14+` Live Engines)
+### 2. Real-Time Audio-Reactive Visualization (`14` Live Engines)
 
-Every visualizer computes directly from live 2048-sample FFT frequency and transient data at 60 FPS:
-
-<details>
-<summary><b>Explore all 14+ real-time WebGL &amp; Canvas 2D visualizers</b></summary>
-
-| Engine                     | Visual & Acoustic Mechanism                                                                                                               |
-| :------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
-| **Anime Handwritten MV**   | AE-style 3D camera dolly, multiplane depth-of-field, warm light sweeps, film grain, ink splatter, and lyric-synchronized breath phrasing. |
-| **Cinematic Lyric Drift**  | Volumetric glowing typography floating through depth planes with subtle subsurface scattering.                                            |
-| **Oriental Landscape**     | Multi-layered mountain silhouettes modulated dynamically by low-frequency energy and mid-band mist.                                       |
-| **Cinematic Oriental Ink** | Generative watercolor and ink dispersion driven by percussive transient attacks.                                                          |
-| **Silk Aurora**            | Navier-Stokes fluid velocity field displaced by multi-band acoustic pulses.                                                               |
-| **Spatial Mesh 3D**        | WebGL 3D topology mesh with normal vector harmonic displacement and Fresnel sheen.                                                        |
-| **Cyberpunk Particles**    | 3,000+ charged particles interacting with electrostatic spring physics.                                                                   |
-| **Organic Fluid**          | Liquid mercury sphere physics with real-time acoustic surface deformation and specular reflections.                                       |
-| **Aurora Wave**            | Multi-layer Gaussian wave interference bands simulating atmospheric aurorae.                                                              |
-| **Spectrum Ring**          | Circular radar beam dispersion mapping frequency bins onto radial polar coordinates.                                                      |
-| **Nebula Field**           | 3D warp-drive starfield with velocity and FOV scaling driven by bass transients.                                                          |
-| **Vinyl Groove**           | Macro 3D vinyl record simulation with groove reflections and tonearm tracking.                                                            |
-| **Cyber Matrix**           | Digital code rain triggered and accelerated by high-frequency transients.                                                                 |
-| **Prism Pulse**            | Optical prism refraction splitting light beams into chromatic dispersion pulses.                                                          |
-
-</details>
+- Driven purely by a live `2048`-sample `AnalyserNode` FFT loop at 60 FPS with smooth cross-dissolve switching (`280ms` transition buffer) and Zen auto-hide HUD.
+- See all 14 live engine renders side-by-side in the [Visualizer Suite Gallery](#visualizer-suite-gallery) above.
 
 ### 3. Mineradio 3D Spatial Shelf & Progressive Dynamic Island
 
@@ -142,8 +210,8 @@ Every visualizer computes directly from live 2048-sample FFT frequency and trans
 │                         Presentation Layer (React 19)                      │
 │  ┌───────────────┐  ┌──────────────────┐  ┌─────────────────────────────┐  │
 │  │ Primary Views │  │ Feature Panels   │  │ Visualizers (V7 Engine)     │  │
-│  │ (Home/Player/ │  │ (Queue/Search/   │  │ 14+ Canvas/WebGL Effects    │  │
-│  │  Emotion3D)   │  │  Settings/EQ...) │  │ + Handwritten MV + Folia    │  │
+│  │ (Home/Player/ │  │ (Queue/Search/   │  │ 14 Canvas/WebGL Engines     │  │
+│  │  Emotion3D)   │  │  Settings/EQ...) │  │ + Arknights Kinetic Canvas  │  │
 │  └───────┬───────┘  └────────┬─────────┘  └──────────────┬──────────────┘  │
 │          └───────────────────┼───────────────────────────┘                 │
 ├──────────────────────────────┴─────────────────────────────────────────────┤

@@ -20,7 +20,7 @@ _基于 Next.js 16、React 19、Web Audio API 与 Three.js 构建的高性能 We
 [![Electron](https://img.shields.io/badge/Electron-41.1-47848F?style=flat-square&logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![License](https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square)](LICENSE)
 
-[界面演示](#界面演示) · [核心能力](#核心能力) · [系统架构](#系统架构) · [快速启动](#快速启动) · [快捷键](#常用快捷键)
+[核心界面展示](#核心界面展示) · [声学可视化引擎全览](#声学可视化引擎全览) · [核心能力](#核心能力) · [系统架构](#系统架构) · [快速启动](#快速启动) · [快捷键](#常用快捷键)
 
 </div>
 
@@ -36,7 +36,9 @@ Canto 将单例 Web Audio DSP 音频管线直接接入实时 WebGL / Canvas 着�
 
 ---
 
-## 界面演示
+## 核心界面展示
+
+以下界面均在 `http://localhost:3025` 实机运行截取：
 
 <table width="100%">
   <tr>
@@ -46,30 +48,117 @@ Canto 将单例 Web Audio DSP 音频管线直接接入实时 WebGL / Canvas 着�
       <sub><b>沉浸式播放器舞台</b><br />Hi-Res Lossless FLAC 24-bit/96kHz 无损标识、流光逐行同步歌词与极简玻璃播控坞。</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="./docs/assets/readme/visualizer-theater.png" width="100%" alt="声学可视化视听剧场" />
-      <br />
-      <sub><b>声学可视化剧场</b><br />14+ 套基于 2048 点实时 FFT（60 FPS）硬运算的 WebGL / Canvas 引擎，零预渲染假视频。</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" align="center" valign="top">
       <img src="./docs/assets/readme/spatial-shelf-3d.png" width="100%" alt="Mineradio 3D 空间唱片架" />
       <br />
       <sub><b>Mineradio 3D 空间唱片架</b><br />支持舞台展开（Stage）与 55° 侧栏透视双模态、圆角液态玻璃内发光边缘与无痕滚轮横滑。</sub>
     </td>
+  </tr>
+  <tr>
     <td width="50%" align="center" valign="top">
       <img src="./docs/assets/readme/dsp-emotion-panel.png" width="100%" alt="DSP PRO 节拍分析与 2D 情感矩阵" />
       <br />
       <sub><b>DSP PRO 与 2D 情感矩阵</b><br />Biquad 双二阶节拍分析仪、实时数字示波器、4/4 节拍器与愉悦度 × 能量值二维情绪象限。</sub>
     </td>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/splash-astrolabe.png" width="100%" alt="Canto 几何星盘手稿开屏动画" />
+      <br />
+      <sub><b>几何星盘手稿开屏序列</b><br />单一坐标系精密绘制的星盘徽标与 Canto 字标渐进式点亮演绎。</sub>
+    </td>
   </tr>
 </table>
 
-<p align="center">
-  <img src="./docs/assets/readme/splash-astrolabe.png" width="76%" alt="Canto 几何星盘手稿开屏动画" />
-  <br />
-  <sub><b>几何星盘手稿开屏序列</b> — 单一坐标系精密绘制的星盘徽标与 Canto 字标渐进式点亮演绎。</sub>
-</p>
+---
+
+## 声学可视化引擎全览
+
+全部 **14 款实时可视化效果**均基于底层 2048 点实时 FFT 频谱与瞬态能量数据以 60 FPS 硬运算驱动（零预渲染假视频）：
+
+<table width="100%">
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-01-arknights-kinetic.png" width="100%" alt="泰拉无限画布" />
+      <br />
+      <sub><b>01 · 泰拉无限画布 (Arknights Kinetic Canvas)</b><br />卡西米尔战术遥测 HUD、环形轨道标尺与节拍驱动的动态居中歌词排版。</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-02-cinematic-lyric-drift.png" width="100%" alt="温光浮字" />
+      <br />
+      <sub><b>02 · 温光浮字 (Cinematic Lyric Drift)</b><br />温润素纸质感搭配手绘插画与漂浮手写体同步歌词演绎。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-03-oriental-landscape.png" width="100%" alt="青绿千里" />
+      <br />
+      <sub><b>03 · 青绿千里 (Oriental Landscape)</b><br />层峦青绿金线山脊随低频起伏律动，明月飞鹤映照水面微光。</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-04-cinematic-oriental-ink.png" width="100%" alt="千里江山" />
+      <br />
+      <sub><b>04 · 千里江山 (Cinematic Oriental Ink)</b><br />星夜水墨层峰、点滴涟漪扩散与古典竖排诗词题跋。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-05-silk-aurora.png" width="100%" alt="流金丝绸" />
+      <br />
+      <sub><b>05 · 流金丝绸 (Silk Aurora)</b><br />纳维-斯托克斯流体物理速度场模拟，流光丝绸随声波冲击拂动。</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-06-spatial-mesh.png" width="100%" alt="流光幻境" />
+      <br />
+      <sub><b>06 · 流光幻境 (Spatial Mesh 3D)</b><br />WebGL 沉浸式色域光场环绕专辑封面，呈现谐波菲涅尔光晕。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-07-cyberpunk-particles.png" width="100%" alt="神经之网" />
+      <br />
+      <sub><b>07 · 神经之网 (Cyberpunk Particles)</b><br />3,000+ 带电粒子与静电连线在几何星象力场中随节奏放电震颤。</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-08-organic-fluid.png" width="100%" alt="生命流体" />
+      <br />
+      <sub><b>08 · 生命流体 (Organic Fluid)</b><br />高频谱带流光与神经节点遥测框围绕中心专辑唱片实时脉动。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-09-aurora-wave.png" width="100%" alt="极光幻影" />
+      <br />
+      <sub><b>09 · 极光幻影 (Aurora Wave)</b><br />极坐标系圆周放射频谱光束环绕神圣多面体几何中心极速迸发。</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-10-nebula-field.png" width="100%" alt="星海漫游" />
+      <br />
+      <sub><b>10 · 星海漫游 (Nebula Field)</b><br />3D 深空星云核心配合低频驱动的跃迁透视地平线与轨道光点。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-11-vinyl-groove.png" width="100%" alt="量子空间" />
+      <br />
+      <sub><b>11 · 量子空间 (Vinyl Groove)</b><br />色散光轨切面融合量子总线遥测数据流与微距黑胶盘面反射。</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-12-cyber-matrix.png" width="100%" alt="赛博矩阵" />
+      <br />
+      <sub><b>12 · 赛博矩阵 (Cyber Matrix)</b><br />高频瞬态触发赛博代码雨、RGB 色散闪烁与实时堆栈数据流监控。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-13-prism-pulse.png" width="100%" alt="棱镜脉冲" />
+      <br />
+      <sub><b>13 · 棱镜脉冲 (Prism Pulse)</b><br />旋转多棱镜几何线框在打击乐瞬态冲击下折射出径向脉冲光束。</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="./docs/assets/readme/visualizers/vis-14-gravitational-field.png" width="100%" alt="重力场" />
+      <br />
+      <sub><b>14 · 重力场 (Gravitational Field)</b><br />奇点引力井牵引椭圆粒子轨道与高熵核心，实时输出引力场遥测数值。</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -83,31 +172,10 @@ Canto 将单例 Web Audio DSP 音频管线直接接入实时 WebGL / Canvas 着�
 - **无缝交叉混音与 AB 循环**：0～15 秒对数音量曲线交叉淡入淡出切歌；毫秒级 AB 点标记与片段循环。
 - **DSD 与高解析本地解码**：纯前端解析 DSF/DFF（DSD64/128/256）、24-bit/96kHz+ FLAC、APE、WAV、OGG 与 M4A。
 
-### 2. 真实声学驱动的可视化套件（14+ 引擎）
+### 2. 真实声学驱动可视化（14 款实机引擎）
 
-全部可视化效果均基于底层 2048 采样点实时 FFT 频谱与瞬态冲击数据驱动，60 FPS 流畅渲染：
-
-<details>
-<summary><b>展开查看全部 14+ 款实时 WebGL / Canvas 2D 可视化引擎</b></summary>
-
-| 引擎名称                               | 核心技术与视觉逻辑                                                                      |
-| :------------------------------------- | :-------------------------------------------------------------------------------------- |
-| **动漫手书 MV (Anime Handwritten MV)** | AE 风格 3D 连续推镜与多平面景深分层，暖光掠影、胶片颗粒、水墨溅射粒子与逐字呼吸感歌词。 |
-| **温光浮字 (Cinematic Lyric Drift)**   | 电影级流光字体穿越景深平面，带微弱次表面散射与镜头呼吸。                                |
-| **青绿千里 (Oriental Landscape)**      | 多重山脊线随低频起伏沉降，云雾在山谷间随中频流动飘逸。                                  |
-| **千里江山 (Cinematic Oriental Ink)**  | 宣纸水墨渗化质感，重低音落笔泼墨，高音提笔游丝。                                        |
-| **流金丝绸 (Silk Aurora)**             | 纳维-斯托克斯流体物理速度场模拟，金色丝绸受声波冲击波拂动。                             |
-| **流光幻境 (Spatial Mesh 3D)**         | WebGL 三维拓扑网格动态形变，法线随泛音颤动产生实时菲涅尔高光。                          |
-| **神经之网 (Cyberpunk Particles)**     | 3,000+ 带电粒子在力场突触节点间产生动态静电震颤。                                       |
-| **生命流体 (Organic Fluid)**           | 水银液态金属球物理表面张力解算，随节奏产生有机形变与镜面反射。                          |
-| **极光幻影 (Aurora Wave)**             | 多层高斯流光波纹交织起伏，模拟极光等离子体波动与径向光束。                              |
-| **频谱奇点 (Spectrum Ring)**           | 环形引力场奇点，圆周多频段雷达波束在极坐标系中发散激荡。                                |
-| **星海漫游 (Nebula Field)**            | 3D 星际跃迁穿越视效，飞行速度与视角随重低音瞬态动态拉伸。                               |
-| **量子空间 (Vinyl Groove)**            | 3D 旋转黑胶唱盘与微距音轨沟槽微观模拟，光轨在唱针间流淌。                               |
-| **赛博矩阵 (Cyber Matrix)**            | 赛博数码雨代码流，受高频瞬态冲击触发字符雨爆冲。                                        |
-| **棱镜脉冲 (Prism Pulse)**             | 多棱镜光学折射几何分形，白光束穿透晶体产生光谱色散脉冲。                                |
-
-</details>
+- 基于全局单例 `AnalyserNode` 的 `2048` 采样点实时 FFT 频谱闭环，支持 60 FPS 硬渲染、`280ms` 平滑交叉淡入切换与极简禅意自动隐藏 HUD。
+- 全部 14 款引擎的实机渲染图请见上方 [声学可视化引擎全览](#声学可视化引擎全览)。
 
 ### 3. Mineradio 3D 空间唱片架与灵动岛多形态交互
 
@@ -142,8 +210,8 @@ Canto 将单例 Web Audio DSP 音频管线直接接入实时 WebGL / Canvas 着�
 │                         Presentation Layer (React 19)                      │
 │  ┌───────────────┐  ┌──────────────────┐  ┌─────────────────────────────┐  │
 │  │ Primary Views │  │ Feature Panels   │  │ Visualizers (V7 Engine)     │  │
-│  │ (Home/Player/ │  │ (Queue/Search/   │  │ 14+ Canvas/WebGL Effects    │  │
-│  │  Emotion3D)   │  │  Settings/EQ...) │  │ + Handwritten MV + Folia    │  │
+│  │ (Home/Player/ │  │ (Queue/Search/   │  │ 14 Canvas/WebGL Engines     │  │
+│  │  Emotion3D)   │  │  Settings/EQ...) │  │ + Arknights Kinetic Canvas  │  │
 │  └───────┬───────┘  └────────┬─────────┘  └──────────────┬──────────────┘  │
 │          └───────────────────┼───────────────────────────┘                 │
 ├──────────────────────────────┴─────────────────────────────────────────────┤
