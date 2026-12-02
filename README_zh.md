@@ -259,8 +259,8 @@ Canto 将单例 Web Audio DSP 音频管线直接接入实时 WebGL / Canvas 着�
 
 ```bash
 # 1. 克隆仓库
-git clone https://github.com/NanQiaoMi/music_source_code.git
-cd music_source_code
+git clone https://github.com/NanQiaoMi/Canto.git
+cd Canto
 
 # 2. 安装依赖
 npm install --legacy-peer-deps
