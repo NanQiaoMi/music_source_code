@@ -1,8 +1,8 @@
 # Canto (MIMI Music Player) 全功能实机演示视频制作计划
 
 > 创建日期：2026-12-03  
-> 目标成片：`output/demo-video/Canto-Full-Demo-1080p60.mp4`  
-> 规格：1920×1080 · 60fps · H.264 (`yuv420p`) · AAC 48kHz 立体声 · 约 5 分 25 秒 · 纯实机音乐 + 精致中文字幕与章节卡
+> 目标成片：`output/demo-video/Canto-Full-Demo-2048x1280-60fps.mp4`  
+> 规格：自适应当前电脑屏幕逻辑分辨率与比例（实测本机 `2048×1280` · 16:10）· 60fps · H.264 (`yuv420p`) · AAC 48kHz 立体声 · 约 5 分 25 秒 · 纯实机音乐 + 精致中文字幕与章节卡
 
 ---
 
