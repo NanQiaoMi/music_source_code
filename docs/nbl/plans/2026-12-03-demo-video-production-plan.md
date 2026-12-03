@@ -33,13 +33,13 @@
      13. `prismPulse`（棱镜脉冲）
      14. `gravitationalField`（重力场 · 隐藏彩蛋）
      - 附带 `VisualizationSettingsPanel`（实时调参）、`RecordingPanel`（内置录屏）、Zen 自动隐藏 HUD
-   - **全部 43 个 `PanelOrchestrator` 功能面板** + `SourceManagementModal`：
+   - **全部 42 个 `PanelOrchestrator` 功能面板** + `SourceManagementModal` + 隔空手势 HUD：
      - 播放与外观：`queue`, `playerSkins`, `settings`, `visualSettings`, `sleepTimer`, `keyboardShortcuts`
      - 歌词与海报：`lyricSettings`, `lyricsSearch`, `lyricsImport`, `lyricsCoverEditor`, `share`
      - 声学与专业工具：`eq`, `professionalTools`, `professionalMode`, `formatConverter`, `dsdConverter`, `trackCutter`, `crossfadeMixer`, `fingerprintScanner`
-     - 情感与 AI 智能：`emotionMatrix`, `aiAgent`, `aiSettings`, `dailyRecommendation`, `dnaJournal`, `listeningJournal`, `statsAchievements`, `instantMix`, `smartMixSession`, `smartRandom`
+     - 情感与 AI 智能：`GlassRadarWidget`（交互式 2D 情绪偏好矩阵）+ `aiAgent`, `aiSettings`, `dailyRecommendation`, `dnaJournal`, `listeningJournal`, `statsAchievements`, `instantMix`, `smartMixSession`, `smartRandom`（`emotionMatrix` 在当前分支为占位桩，演示中以 `GlassRadarWidget` 为核心情绪矩阵）
      - 多源、曲库与数据：`audioSourceManager`, `accountCenter`, `cloudMusic`, `dataManager`, `search`, `libraryManager`, `smartPlaylist`, `offlineCache`, `libraryHealth`, `backupRestore`, `history`, `listeningHistory`, `shelf3D`
-     - 交互感知：`gestureSettings`（+ `GestureFeedback` 隔空手势 HUD 演示）
+     - 交互感知：顶部导航岛手势开关 + `GestureFeedback`（音量条/速度卡/模式提示/心动动画）+ `VirtualCursor` 虚拟光点
 
 ---
 
@@ -53,9 +53,9 @@
 | **Ch04 · 全屏歌词与高定海报工坊** | ~34s                | `FullscreenLyrics` 三语同步与逐字发光 + `DesktopLyrics` 桌面歌词 → 滑过 `lyricSettings`/`lyricsSearch`/`lyricsImport`/`lyricsCoverEditor` → `share` 高定海报工坊模板切换与 Fabric 画布微调                                                                                        | 全屏歌词排版与 4K 歌词海报工坊          |
 | **Ch05 · 14 套声学可视化巡礼**    | ~80s                | 切入 `VisualizationView`，高能副歌 2048-FFT 实时驱动，按诗意东方→流体星穹→赛博战术→晶体彩蛋 4 组完整切换全部 14 套可视化 + `VisualizationSettingsPanel` 调参 + `RecordingPanel` + Zen 禅模式                                                                                      | 14 套 60fps 实时声学可视化引擎          |
 | **Ch06 · 声学 DSP 与专业工坊**    | ~36s                | `eq` 30 段均衡器预设与频段调节 + 17 节点 DSP 效果链与 2D XY 声场盘 → `professionalTools` & `professionalMode` → 依次展示格式转换、DSD、CUE 切割、Crossfade 混音、声学指纹                                                                                                         | 30 段均衡器、17 节点 DSP 与专业音频工具 |
-| **Ch07 · 2D 情感矩阵与 AI 智能**  | ~34s                | `emotionMatrix` 拖拽框选生成情绪队列 → `aiAgent` 输入需求生成 AI 歌单推荐 → `aiSettings`、`dailyRecommendation`、`dnaJournal`、`listeningJournal`、`statsAchievements`、`instantMix`/`smartMixSession`/`smartRandom`                                                              | 2D 情感矩阵、AI 找歌与听歌基因          |
+| **Ch07 · 2D 情感矩阵与 AI 智能**  | ~34s                | `GlassRadarWidget` 展开并拖拽演示四象限情绪打标 → `aiAgent` 输入需求生成 AI 歌单推荐 → `aiSettings`、`dailyRecommendation`、`dnaJournal`、`listeningJournal`、`statsAchievements`、`instantMix`/`smartMixSession`/`smartRandom`                                                   | 2D 情感矩阵、AI 找歌与听歌基因          |
 | **Ch08 · 多源生态与数据中枢**     | ~34s                | `SourceManagementModal`、`audioSourceManager`、`accountCenter`（脱敏态）、`cloudMusic` → 跳转 `/data-manager` 切过全部 7 大页签 → 展示 `search`、`libraryManager`、`smartPlaylist`、`offlineCache`、`libraryHealth`、`backupRestore`、`history`/`listeningHistory`、`dataManager` | 全网多音源矩阵与 7 大页签数据中枢       |
-| **Ch09 · 隔空手势与系统调校**     | ~18s                | `gestureSettings` 展示 + 触发 3 次模拟隔空手势 HUD 反馈 → `visualSettings`、`sleepTimer`、`keyboardShortcuts`、`settings`                                                                                                                                                         | MediaPipe 隔空手势与系统设置            |
+| **Ch09 · 隔空手势与系统调校**     | ~18s                | 顶部导航岛开启隔空手势 + 触发 `GestureFeedback`（音量条/速度卡/模式提示）与 `VirtualCursor` 虚拟光点 → `visualSettings`、`sleepTimer`、`keyboardShortcuts`、`settings`                                                                                                            | MediaPipe 隔空手势与系统设置            |
 | **Ch10 · 尾声收官**               | ~15s (含 4s 尾声卡) | 切回全屏「千里江山」/「星海漫游」沉浸舞台远景淡出 → 特性总览与 Canto Logo 落幕                                                                                                                                                                                                    | Where sound becomes light.              |
 
 ---
