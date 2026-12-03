@@ -259,8 +259,8 @@ All **14 live audio-reactive engines** computed directly from real-time 2048-sam
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/NanQiaoMi/music_source_code.git
-cd music_source_code
+git clone https://github.com/NanQiaoMi/Canto.git
+cd Canto
 
 # 2. Install dependencies
 npm install --legacy-peer-deps
