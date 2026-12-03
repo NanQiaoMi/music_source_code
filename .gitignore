@@ -106,3 +106,7 @@ mimimusic-promo/
 .worktrees/
 .zcode/
 .cache/
+
+# Demo video production cache & outputs
+.demo-video-cache/
+output/demo-video/
