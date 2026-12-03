@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <link rel="stylesheet" href="apple_glass_base.css" />
+  <style>
+    .top-bar { display:flex; align-items:flex-end; justify-content:space-between; margin-bottom:24px; }
+    .split { display:grid; grid-template-columns:1fr 1.28fr; gap:24px; height:810px; }
+    .left-panel { padding:28px 30px; display:flex; flex-direction:column; justify-content:space-between; }
+    .bento-hub { display:grid; grid-template-columns:repeat(3, 1fr); grid-auto-rows:1fr; gap:16px; }
+    .hub-card { padding:22px 22px; display:flex; flex-direction:column; justify-content:space-between; transition:transform 0.4s cubic-bezier(0.22,1,0.36,1), border-color 0.4s ease; }
+    .hub-card.active {
+      border-color:rgba(92,225,230,0.7);
+      background:linear-gradient(155deg, rgba(59,158,255,0.22), rgba(24,29,44,0.72));
+      transform:translateY(-4px);
+    }
+    .hub-card.wide { grid-column:span 2; }
+    .hub-name { font-size:20px; font-weight:700; display:flex; justify-content:space-between; align-items:center; }
+    .hub-desc { font-size:13.5px; color:var(--text-2); line-height:1.5; margin-top:6px; }
+    .cover-strip { display:flex; gap:10px; align-items:center; margin-top:8px; }
+    .cover-strip img { width:44px; height:44px; border-radius:9px; object-fit:cover; border:1px solid rgba(255,255,255,0.2); }
+    .metric-big { font-size:32px; font-weight:700; color:#5ce1e6; font-variant-numeric:tabular-nums; }
+  </style>
+</head>
+<body>
+  <div class="ambient"></div>
+  <div class="grid-bg"></div>
+  <div class="stage">
+    <div class="top-bar enter-1">
+      <div>
+        <div class="pill"><span class="dot"></span>Multi-Source Resolver & 7-Tab Data Hub</div>
+        <h1 class="headline" style="margin-top:12px;">全网多音源生态与 7 大曲库数据中枢</h1>
+      </div>
+      <div style="display:flex; gap:12px;">
+        <span class="badge-chip">自动熔断与音质竞速</span>
+        <span class="badge-chip">IndexedDB 离线持久化</span>
+        <span class="badge-chip">Web Worker ID3 解析</span>
+      </div>
+    </div>
+
+    <div class="split">
+      <!-- Left: Multi-Source Auto-Failover Topology -->
+      <div class="glass-card left-panel enter-2">
+        <div>
+          <div style="font-size:23px; font-weight:700;">多音源智能调度与自动熔断</div>
+          <div style="font-size:14px; color:var(--text-2); margin-top:4px;">网易云 / QQ / 酷狗 / 酷我 / 本地库并发测速 · 节点波动毫秒级平滑切换</div>
+        </div>
+        <div style="flex:1; margin:12px 0;">
+          <canvas id="topoCanvas" style="width:100%; height:100%; display:block;"></canvas>
+        </div>
+        <div id="routeStatus" style="padding:14px 18px; border-radius:16px; background:rgba(52,211,153,0.12); border:1px solid rgba(52,211,153,0.35); font-size:14px; display:flex; justify-content:space-between;">
+          <span>主链路状态：<strong id="statusText" style="color:#34d399;">全节点健康 · 无损 1411 kbps 直连中</strong></span>
+          <span class="kpi-num" id="latencyText" style="color:#5ce1e6;">24 ms</span>
+        </div>
+      </div>
+
+      <!-- Right: 7-Tab Data Hub Cascading Bento Showcase -->
+      <div class="bento-hub enter-3" id="bentoGrid">
+        <div class="glass-card hub-card active" data-tab="0">
+          <div>
+            <div class="hub-name"><span>01 · 全网聚搜</span><span class="badge-chip">Multi-Search</span></div>
+            <div class="hub-desc">单框聚合全网源曲库直链试听与音质标签对比。</div>
+          </div>
+          <div class="metric-big">5 源并行</div>
+        </div>
+        <div class="glass-card hub-card" data-tab="1">
+          <div>
+            <div class="hub-name"><span>02 · 云端曲库</span><span class="badge-chip">Sync</span></div>
+            <div class="hub-desc">多平台喜欢列表与自建歌单无缝汇聚。</div>
+          </div>
+          <div class="cover-strip" id="strip1"></div>
+        </div>
+        <div class="glass-card hub-card" data-tab="2">
+          <div>
+            <div class="hub-name"><span>03 · 离线下载</span><span class="badge-chip">Offline</span></div>
+            <div class="hub-desc">无损音轨与内嵌封面永久缓存，支持 Pin 锁保护。</div>
+          </div>
+          <div class="metric-big" id="cacheCount">15 首</div>
+        </div>
+        <div class="glass-card hub-card" data-tab="3">
+          <div>
+            <div class="hub-name"><span>04 · 歌单编排</span><span class="badge-chip">Groups</span></div>
+            <div class="hub-desc">按场景、心情与可视化风格自由分组编排队列。</div>
+          </div>
+          <div style="font-size:14px; color:var(--amber); font-weight:600;">3 组精选已同步</div>
+        </div>
+        <div class="glass-card hub-card" data-tab="4">
+          <div>
+            <div class="hub-name"><span>05 · 本地导入</span><span class="badge-chip">Worker</span></div>
+            <div class="hub-desc">批量扫描本地目录，自动解析 APIC 封面与 LRC。</div>
+          </div>
+          <div style="font-size:14px; color:var(--cyan); font-weight:600;">D:\CloudMusic 已入库</div>
+        </div>
+        <div class="glass-card hub-card" data-tab="5">
+          <div>
+            <div class="hub-name"><span>06 · 存储体检</span><span class="badge-chip">Health</span></div>
+            <div class="hub-desc">IndexedDB 配额检测、冗余碎片一键清理与导出。</div>
+          </div>
+          <div style="font-size:14px; color:var(--emerald); font-weight:600;">完整率 100% · 无断链</div>
+        </div>
+        <div class="glass-card hub-card wide" data-tab="6">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div>
+              <div class="hub-name" style="gap:14px;"><span>07 · 全景数据看板</span><span class="badge-chip" style="color:#5ce1e6;">Data Manager Overview</span></div>
+              <div class="hub-desc">一屏掌握全网连接率、离线缓存体积、本地真封面曲库与备份恢复快照。</div>
+            </div>
+            <div style="text-align:right;">
+              <div class="metric-big" style="font-size:38px;">100%</div>
+              <div style="font-size:12.5px; color:var(--text-2);">封面与歌词对齐度</div>
+            </div>
+          </div>
+          <div class="cover-strip" id="strip2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tracks = window.__CANTO_MOTION_TRACKS__ || [];
+    const strip1 = document.getElementById("strip1");
+    const strip2 = document.getElementById("strip2");
+    tracks.slice(0, 4).forEach((s) => {
+      const im = document.createElement("img"); im.src = s.cover; strip1.appendChild(im);
+    });
+    tracks.slice(0, 10).forEach((s) => {
+      const im = document.createElement("img"); im.src = s.cover; strip2.appendChild(im);
+    });
+
+    const topoC = document.getElementById("topoCanvas");
+    function fit(c) {
+      const r = c.getBoundingClientRect();
+      c.width = Math.max(10, Math.round(r.width * 2));
+      c.height = Math.max(10, Math.round(r.height * 2));
+      return c.getContext("2d");
+    }
+
+    const sources = [
+      { name: "本地无损 VibeDB", latency: "2 ms", color: "#34d399" },
+      { name: "网易云无损通道", latency: "28 ms", color: "#5ce1e6" },
+      { name: "QQ 音乐母带节点", latency: "36 ms", color: "#3b9eff" },
+      { name: "酷狗 Hi-Res 节点", latency: "49 ms", color: "#a855f7" },
+      { name: "酷我备用节点", latency: "54 ms", color: "#f5b759" },
+    ];
+
+    const t0 = performance.now();
+    function loop() {
+      const t = (performance.now() - t0) / 1000;
+
+      // Highlight Bento cards sequentially
+      const activeIdx = Math.floor(t / 2.6) % 7;
+      document.querySelectorAll(".hub-card").forEach((el, i) => {
+        el.classList.toggle("active", i === activeIdx);
+      });
+
+      // Simulated failover between 7s and 12s on node 2
+      const inFailover = t > 7.0 && t < 12.2;
+      document.getElementById("statusText").textContent = inFailover
+        ? "QQ 节点超时自动熔断 · 无缝降级至 本地/网易云直连"
+        : "全节点健康 · D:\\CloudMusic & 云端通道协同就绪";
+      document.getElementById("latencyText").textContent = inFailover ? "18 ms (兜底)" : "24 ms";
+
+      const ctx = fit(topoC);
+      const w = topoC.width, h = topoC.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const hubX = w * 0.78, hubY = h * 0.5;
+      sources.forEach((src, i) => {
+        const sx = w * 0.22;
+        const sy = h * (0.14 + (i / (sources.length - 1)) * 0.72);
+        const broken = inFailover && i === 2;
+
+        // Curve path
+        ctx.beginPath();
+        ctx.moveTo(sx + 130, sy);
+        ctx.bezierCurveTo(w * 0.48, sy, w * 0.54, hubY, hubX - 95, hubY);
+        ctx.strokeStyle = broken ? "rgba(251,113,133,0.45)" : `${src.color}66`;
+        ctx.setLineDash(broken ? [10, 10] : []);
+        ctx.lineWidth = broken ? 3 : 4;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Animated packet along curve
+        if (!broken) {
+          const p = (t * 0.65 + i * 0.22) % 1;
+          const u = 1 - p;
+          const x0 = sx + 130, y0 = sy, x1 = w * 0.48, y1 = sy, x2 = w * 0.54, y2 = hubY, x3 = hubX - 95, y3 = hubY;
+          const px = u*u*u*x0 + 3*u*u*p*x1 + 3*u*p*p*x2 + p*p*p*x3;
+          const py = u*u*u*y0 + 3*u*u*p*y1 + 3*u*p*p*y2 + p*p*p*y3;
+          ctx.beginPath();
+          ctx.arc(px, py, 8, 0, Math.PI * 2);
+          ctx.fillStyle = src.color;
+          ctx.shadowColor = src.color;
+          ctx.shadowBlur = 16;
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        }
+
+        // Source pill node
+        ctx.fillStyle = broken ? "rgba(251,113,133,0.14)" : "rgba(255,255,255,0.07)";
+        ctx.strokeStyle = broken ? "#fb7185" : src.color;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(sx - 140, sy - 34, 270, 68, 18);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#fff";
+        ctx.font = "700 22px 'Microsoft YaHei UI', sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(src.name, sx - 118, sy - 8);
+        ctx.fillStyle = broken ? "#fda4af" : "rgba(214,226,250,0.68)";
+        ctx.font = "500 18px 'Microsoft YaHei UI', sans-serif";
+        ctx.fillText(broken ? "熔断冷却中 (60s)" : `延迟 ${src.latency}`, sx - 118, sy + 16);
+      });
+
+      // Central Resolver Node
+      const pulse = 8 + Math.sin(t * 4) * 5;
+      ctx.beginPath();
+      ctx.arc(hubX, hubY, 92 + pulse, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(59,158,255,0.12)";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(hubX, hubY, 84, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(18,24,42,0.92)";
+      ctx.strokeStyle = "#5ce1e6";
+      ctx.lineWidth = 4;
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#fff";
+      ctx.font = "700 26px 'Microsoft YaHei UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Canto", hubX, hubY - 12);
+      ctx.fillStyle = "#5ce1e6";
+      ctx.font = "600 19px 'Microsoft YaHei UI', sans-serif";
+      ctx.fillText("竞速聚合核心", hubX, hubY + 18);
+
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

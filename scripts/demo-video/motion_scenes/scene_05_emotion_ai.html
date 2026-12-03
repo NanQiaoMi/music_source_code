@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <link rel="stylesheet" href="apple_glass_base.css" />
+  <style>
+    .top-bar { display:flex; align-items:flex-end; justify-content:space-between; margin-bottom:24px; }
+    .layout { display:grid; grid-template-columns:1.12fr 1.05fr 0.88fr; gap:22px; height:810px; }
+    .panel { padding:26px 28px; display:flex; flex-direction:column; justify-content:space-between; }
+    .radar-wrap { flex:1; position:relative; margin-top:12px; }
+    .chat-bubble-user {
+      align-self:flex-end; background:rgba(59,158,255,0.28); border:1px solid rgba(92,225,230,0.45);
+      padding:12px 18px; border-radius:18px 18px 4px 18px; font-size:15px; max-width:85%;
+    }
+    .chat-bubble-ai {
+      background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.13);
+      padding:16px 18px; border-radius:18px 18px 18px 4px; font-size:14.5px; line-height:1.55;
+    }
+    .rec-row {
+      display:flex; align-items:center; gap:14px; padding:11px 14px; border-radius:16px;
+      background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1);
+      transition: transform 0.5s ease, opacity 0.5s ease;
+    }
+    .rec-row img { width:48px; height:48px; border-radius:10px; object-fit:cover; }
+    .badge-item {
+      display:flex; align-items:center; gap:14px; padding:12px 14px; border-radius:16px;
+      background:rgba(255,255,255,0.045); border:1px solid rgba(255,255,255,0.1);
+    }
+    .badge-icon {
+      width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center;
+      font-weight:700; font-size:16px; background:linear-gradient(135deg, rgba(245,183,89,0.38), rgba(168,85,247,0.32));
+      border:1px solid rgba(245,183,89,0.5); color:#fde68a;
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient"></div>
+  <div class="grid-bg"></div>
+  <div class="stage">
+    <div class="top-bar enter-1">
+      <div>
+        <div class="pill"><span class="dot"></span>2D Valence × Energy · AI Music Agent</div>
+        <h1 class="headline" style="margin-top:12px;">2D 情绪雷达与 AI 音乐策展智能</h1>
+      </div>
+      <div style="display:flex; gap:12px;">
+        <span class="badge-chip">四象限情绪坐标系</span>
+        <span class="badge-chip">多模型 AI 智能体</span>
+        <span class="badge-chip">听歌基因 & 成就殿堂</span>
+      </div>
+    </div>
+
+    <div class="layout">
+      <!-- 1. 2D Emotion Matrix Radar with Real Covers -->
+      <div class="glass-card panel enter-2">
+        <div>
+          <div style="font-size:23px; font-weight:700;">Valence × Energy 情绪坐标</div>
+          <div style="font-size:14px; color:var(--text-2); margin-top:4px;">真实专辑封面按音频情感分布四象限，拖拽坐标即时生成电台</div>
+        </div>
+        <div class="radar-wrap">
+          <canvas id="radarCanvas" style="width:100%; height:100%; display:block;"></canvas>
+        </div>
+        <div style="display:flex; justify-content:space-between; font-size:13px; color:var(--text-2);">
+          <span>锁定焦点: <strong id="focusSong" style="color:#5ce1e6;">旅行的意义 · 陈绮贞</strong></span>
+          <span>适配可视化: <strong style="color:#fff;">温光浮字 / 青绿千里</strong></span>
+        </div>
+      </div>
+
+      <!-- 2. AI Music Agent Curator Card -->
+      <div class="glass-card panel enter-3">
+        <div>
+          <div style="font-size:23px; font-weight:700;">AI 找歌助手 · Curator Agent</div>
+          <div style="font-size:14px; color:var(--text-2); margin-top:4px;">自然语言检索情绪、节拍与场景，本地无损歌单秒级编排</div>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:14px; flex:1; justify-content:center; margin-top:14px;">
+          <div class="chat-bubble-user">“匹配一组既有陈绮贞民谣叙事感、又有深空电子脉冲的沉浸歌单。”</div>
+          <div class="chat-bubble-ai">
+            <div style="color:#5ce1e6; font-weight:700; margin-bottom:8px;">已从本地 D:\CloudMusic 曲库编排 3 首高契合音轨：</div>
+            <div id="aiTracks" style="display:flex; flex-direction:column; gap:10px;"></div>
+          </div>
+        </div>
+        <div style="display:flex; justify-content:space-between; font-size:13px; color:var(--text-2);">
+          <span>引擎路由: DeepSeek / Kimi / SenseNova</span>
+          <span style="color:var(--emerald);">Function Calling Ready</span>
+        </div>
+      </div>
+
+      <!-- 3. Auditory DNA & Achievements -->
+      <div class="glass-card panel enter-4">
+        <div>
+          <div style="font-size:23px; font-weight:700;">听歌基因 & 成就殿堂</div>
+          <div style="font-size:14px; color:var(--text-2); margin-top:4px;">多维风味雷达与沉浸聆听里程碑</div>
+        </div>
+        <div style="height:260px; margin-top:6px;">
+          <canvas id="dnaCanvas" style="width:100%; height:100%; display:block;"></canvas>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <div class="badge-item">
+            <div class="badge-icon">2048</div>
+            <div>
+              <div style="font-size:15px; font-weight:700;">声学视效大师 · 全解锁</div>
+              <div style="font-size:12.5px; color:var(--text-2);">体验全部 14 套实时频谱引擎与隐藏重力场</div>
+            </div>
+          </div>
+          <div class="badge-item">
+            <div class="badge-icon">DNA</div>
+            <div>
+              <div style="font-size:15px; font-weight:700;">华语民谣 × 深空脉冲混音玩家</div>
+              <div style="font-size:12.5px; color:var(--text-2);">累计无损聆听 148 小时 · 连续 18 日心流记录</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tracks = window.__CANTO_MOTION_TRACKS__ || [];
+    const loadedImgs = tracks.map((t) => {
+      const im = new Image();
+      im.src = t.cover;
+      return im;
+    });
+
+    // Populate AI curator cards using real CloudMusic tracks [0, 1, 11]
+    const pickIndices = [0, 1, 11].filter((i) => i < tracks.length);
+    const aiBox = document.getElementById("aiTracks");
+    pickIndices.forEach((idx, order) => {
+      const s = tracks[idx];
+      const div = document.createElement("div");
+      div.className = "rec-row";
+      div.style.animation = `fadeUp 0.6s cubic-bezier(0.22,1,0.36,1) ${0.9 + order * 0.45}s both`;
+      div.innerHTML = `<img src="${s.cover}" alt=""/><div style="flex:1;"><div style="font-weight:700;font-size:15px;">${s.title} <span style="font-weight:400;color:rgba(214,226,250,0.65);">— ${s.artist}</span></div><div style="font-size:12.5px;color:rgba(214,226,250,0.65);margin-top:2px;">${s.linerNote}</div></div>`;
+      aiBox.appendChild(div);
+    });
+
+    const radarC = document.getElementById("radarCanvas");
+    const dnaC = document.getElementById("dnaCanvas");
+    function fit(c) {
+      const r = c.getBoundingClientRect();
+      c.width = Math.max(10, Math.round(r.width * 2));
+      c.height = Math.max(10, Math.round(r.height * 2));
+      return c.getContext("2d");
+    }
+
+    const t0 = performance.now();
+    function loop() {
+      const t = (performance.now() - t0) / 1000;
+
+      // 1. 2D Emotion Matrix Radar
+      const ctx = fit(radarC);
+      const w = radarC.width, h = radarC.height, cx = w / 2, cy = h / 2;
+      const rad = Math.min(w, h) * 0.42;
+      ctx.clearRect(0, 0, w, h);
+
+      // Rings & Axes
+      [0.33, 0.66, 1.0].forEach((r) => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad * r, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(255,255,255,0.08)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      });
+      ctx.strokeStyle = "rgba(255,255,255,0.14)";
+      ctx.beginPath(); ctx.moveTo(cx - rad, cy); ctx.lineTo(cx + rad, cy); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx, cy - rad); ctx.lineTo(cx, cy + rad); ctx.stroke();
+
+      // Quadrant labels
+      ctx.font = "600 22px 'Microsoft YaHei UI', sans-serif";
+      ctx.fillStyle = "rgba(214,226,250,0.45)";
+      ctx.fillText("高燃 / 史诗 (+E, +V)", cx + rad * 0.36, cy - rad * 0.85);
+      ctx.fillText("空灵 / 深空 (+E, -V)", cx - rad * 0.96, cy - rad * 0.85);
+      ctx.fillText("治愈 / 诗意 (-E, +V)", cx + rad * 0.36, cy + rad * 0.90);
+      ctx.fillText("静谧 / 沉思 (-E, -V)", cx - rad * 0.96, cy + rad * 0.90);
+
+      // Orbiting focus reticle moving smoothly between featured songs
+      const featured = [0, 1, 7, 11].filter((i) => i < tracks.length);
+      const step = (t / 4.2) % featured.length;
+      const fA = featured[Math.floor(step)], fB = featured[(Math.floor(step) + 1) % featured.length];
+      const frac = Math.max(0, Math.min(1, (step % 1) * 1.6 - 0.3));
+      const eA = tracks[fA]?.emotion || { x: 0, y: 0 }, eB = tracks[fB]?.emotion || { x: 0, y: 0 };
+      const fx = cx + (eA.x + (eB.x - eA.x) * frac) * rad * 0.82;
+      const fy = cy - (eA.y + (eB.y - eA.y) * frac) * rad * 0.82;
+      const activeTrack = tracks[frac < 0.5 ? fA : fB];
+      if (activeTrack) {
+        document.getElementById("focusSong").textContent = `${activeTrack.title} · ${activeTrack.artist}`;
+      }
+
+      // Radar pulse glow at focus
+      const glow = ctx.createRadialGradient(fx, fy, 8, fx, fy, 110);
+      glow.addColorStop(0, "rgba(92,225,230,0.38)");
+      glow.addColorStop(1, "rgba(92,225,230,0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(fx, fy, 110, 0, Math.PI * 2); ctx.fill();
+
+      // Plot real album thumbnails on radar
+      tracks.forEach((tr, idx) => {
+        const px = cx + tr.emotion.x * rad * 0.82;
+        const py = cy - tr.emotion.y * rad * 0.82;
+        const im = loadedImgs[idx];
+        const isMain = idx === fA || idx === fB;
+        const rThumb = isMain ? 30 : 20;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(px, py, rThumb, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        if (im && im.complete && im.naturalWidth > 0) {
+          ctx.drawImage(im, px - rThumb, py - rThumb, rThumb * 2, rThumb * 2);
+        }
+        ctx.restore();
+        ctx.beginPath();
+        ctx.arc(px, py, rThumb, 0, Math.PI * 2);
+        ctx.strokeStyle = isMain ? "#5ce1e6" : "rgba(255,255,255,0.45)";
+        ctx.lineWidth = isMain ? 4 : 2;
+        ctx.stroke();
+      });
+
+      // Focus cursor ring
+      ctx.beginPath();
+      ctx.arc(fx, fy, 42 + Math.sin(t * 5) * 4, 0, Math.PI * 2);
+      ctx.strokeStyle = "#5ce1e6";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // 2. DNA Polygon Chart
+      const cd = fit(dnaC);
+      const dw = dnaC.width, dh = dnaC.height, dcx = dw / 2, dcy = dh / 2;
+      const dr = Math.min(dw, dh) * 0.36;
+      cd.clearRect(0, 0, dw, dh);
+      const labels = ["民谣叙事", "国风史诗", "深空 Slowed", "高燃脉冲", "无损 Hi-Res", "高频夜听"];
+      const vals = [0.88, 0.72, 0.78, 0.92, 0.96, 0.82];
+      [0.4, 0.7, 1.0].forEach((s) => {
+        cd.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = -Math.PI / 2 + (i * Math.PI * 2) / 6;
+          const x = dcx + Math.cos(a) * dr * s, y = dcy + Math.sin(a) * dr * s;
+          i === 0 ? cd.moveTo(x, y) : cd.lineTo(x, y);
+        }
+        cd.closePath();
+        cd.strokeStyle = "rgba(255,255,255,0.1)";
+        cd.lineWidth = 2;
+        cd.stroke();
+      });
+      cd.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI * 2) / 6;
+        const v = vals[i] * (0.94 + 0.06 * Math.sin(t * 2.5 + i));
+        const x = dcx + Math.cos(a) * dr * v, y = dcy + Math.sin(a) * dr * v;
+        i === 0 ? cd.moveTo(x, y) : cd.lineTo(x, y);
+        cd.fillStyle = "rgba(220,235,255,0.85)";
+        cd.font = "600 22px 'Microsoft YaHei UI', sans-serif";
+        cd.textAlign = "center";
+        cd.fillText(labels[i], dcx + Math.cos(a) * (dr + 36), dcy + Math.sin(a) * (dr + 28));
+      }
+      cd.closePath();
+      cd.fillStyle = "rgba(168,85,247,0.28)";
+      cd.fill();
+      cd.strokeStyle = "#c084fc";
+      cd.lineWidth = 3.5;
+      cd.stroke();
+
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

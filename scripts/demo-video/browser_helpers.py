@@ -385,7 +385,32 @@ class ChapterRecorder:
         }
 
 
-def launch_demo_browser(playwright: Playwright) -> tuple[Browser, BrowserContext, Page, CDPSession, list[dict[str, Any]]]:
+def sync_demo_library(page: Page, songs: list[dict[str, Any]]) -> None:
+    """Atomically replace playlistStore/queueStore/audioStore/linerNotesStore with real D:\\CloudMusic tracks."""
+    notes_map = seed_demo_state.build_liner_notes_map(songs)
+    page.evaluate(
+        "([items, notes]) => window.__CANTO_DEMO__?.replaceLibrary?.(items, notes)",
+        [songs, notes_map],
+    )
+    # Wait up to 4s for cover images to decode in DOM
+    try:
+        page.wait_for_function(
+            """() => {
+              const imgs = Array.from(document.querySelectorAll('img'));
+              if (imgs.length === 0) return true;
+              const loaded = imgs.filter((i) => i.complete && i.naturalWidth > 0);
+              return loaded.length >= Math.min(3, imgs.length);
+            }""",
+            timeout=4500,
+        )
+    except Exception:
+        pass
+
+
+def launch_demo_browser(
+    playwright: Playwright,
+    capture_startup: bool = False,
+) -> tuple[Browser, BrowserContext, Page, CDPSession, list[dict[str, Any]]]:
     manifest = seed_demo_state.load_manifest()
     songs = seed_demo_state.build_demo_songs(manifest)
     storage_payload = seed_demo_state.build_local_storage_payload(songs)
@@ -419,7 +444,87 @@ def launch_demo_browser(playwright: Playwright) -> tuple[Browser, BrowserContext
     seed_demo_state.install_demo_routes(page, songs)
     cdp = context.new_cdp_session(page)
 
-    page.goto(config.BASE_URL, wait_until="domcontentloaded", timeout=60000)
-    page.wait_for_function("() => Boolean(window.__CANTO_DEMO__)", timeout=30000)
-    page.wait_for_timeout(1500)
+    if not capture_startup:
+        page.goto(config.BASE_URL, wait_until="domcontentloaded", timeout=60000)
+        page.wait_for_function("() => Boolean(window.__CANTO_DEMO__)", timeout=30000)
+        sync_demo_library(page, songs)
+        page.wait_for_timeout(1200)
     return browser, context, page, cdp, songs
+
+
+def record_motion_scene(
+    playwright: Playwright,
+    chapter_id: str,
+    html_path: Path,
+    cues: list[tuple[str, str, float]],
+    songs: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Render an HTML5/Canvas Apple liquid-glass motion scene at exact 2048x1280 @ 60fps."""
+    launch_args = [
+        "--headless=new",
+        "--use-gl=angle",
+        "--use-angle=d3d11",
+        "--enable-webgl",
+        "--ignore-gpu-blocklist",
+        f"--window-size={config.WIDTH},{config.HEIGHT}",
+    ]
+    browser = playwright.chromium.launch(
+        executable_path=str(config.CHROME_PATH) if config.CHROME_PATH.exists() else None,
+        headless=True,
+        args=launch_args,
+    )
+    context = browser.new_context(
+        viewport={"width": config.WIDTH, "height": config.HEIGHT},
+        device_scale_factor=1,
+    )
+    compact_tracks = [
+        {
+            "id": s["id"],
+            "title": s["title"],
+            "artist": s["artist"],
+            "album": s["album"],
+            "cover": f"http://127.0.0.1:{config.PORT}{s['cover']}",
+            "duration": s["duration"],
+            "style_group": s["style_group"],
+            "emotion": s["emotion"],
+            "linerNote": s["linerNote"],
+        }
+        for s in songs
+    ]
+    context.add_init_script(
+        f"window.__CANTO_MOTION_TRACKS__ = {json.dumps(compact_tracks, ensure_ascii=False)};"
+    )
+    page = context.new_page()
+    seed_demo_state.install_demo_routes(page, songs)
+    # Serve the local motion scene HTML + shared base CSS via virtual local HTTP URL so covers load cleanly
+    motion_dir = html_path.parent
+
+    def _serve_motion_file(route):
+        url = route.request.url.split("?")[0]
+        fname = url.rsplit("/", 1)[-1]
+        fp = motion_dir / fname
+        if fp.exists() and fp.is_file():
+            ctype = "text/css; charset=utf-8" if fp.suffix == ".css" else "text/html; charset=utf-8"
+            route.fulfill(status=200, headers={"Content-Type": ctype}, body=fp.read_bytes())
+        else:
+            route.continue_()
+
+    page.route("http://127.0.0.1:3025/__motion__/*", _serve_motion_file)
+    cdp = context.new_cdp_session(page)
+
+    try:
+        page.goto(f"http://127.0.0.1:{config.PORT}/__motion__/{html_path.name}", wait_until="load", timeout=30000)
+        page.wait_for_function("() => document.fonts ? document.fonts.ready.then(() => true) : true", timeout=8000)
+        page.wait_for_timeout(250)
+
+        rec = ChapterRecorder(chapter_id=chapter_id, page=page, cdp=cdp, songs=songs)
+        rec.start()
+        rec.mark_audio(0, 30.0)
+        for title, detail, dur in cues:
+            rec.mark_sub(title, detail, dur)
+            rec.wait(dur)
+        rec.close_last_sub()
+        return rec.stop_and_encode()
+    finally:
+        context.close()
+        browser.close()

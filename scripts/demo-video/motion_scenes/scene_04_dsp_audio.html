@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <link rel="stylesheet" href="apple_glass_base.css" />
+  <style>
+    .top-bar {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      margin-bottom: 24px;
+    }
+    .grid-main {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      grid-template-rows: 1fr 220px;
+      gap: 22px;
+      height: 820px;
+    }
+    .eq-panel {
+      grid-column: 1 / 2;
+      grid-row: 1 / 2;
+      padding: 26px 30px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .dsp-panel {
+      grid-column: 2 / 3;
+      grid-row: 1 / 2;
+      padding: 26px 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .pro-strip {
+      grid-column: 1 / 3;
+      grid-row: 2 / 3;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 18px;
+    }
+    .preset-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .preset-btn {
+      padding: 7px 16px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-2);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .preset-btn.active {
+      color: #fff;
+      background: linear-gradient(135deg, rgba(59, 158, 255, 0.42), rgba(92, 225, 230, 0.25));
+      border-color: rgba(92, 225, 230, 0.65);
+      box-shadow: 0 0 22px rgba(59, 158, 255, 0.35);
+      transform: translateY(-2px);
+    }
+    canvas.full { width: 100%; height: 100%; display: block; }
+    .pro-card {
+      padding: 22px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .pro-title { font-size: 20px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+    .pro-desc { font-size: 14px; color: var(--text-2); line-height: 1.5; }
+    .meter-track {
+      height: 8px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+    .meter-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, var(--blue), var(--cyan));
+      box-shadow: 0 0 14px rgba(92, 225, 230, 0.6);
+    }
+    .chain-title { font-size: 22px; font-weight: 700; }
+    .chain-sub { font-size: 14px; color: var(--text-2); margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <div class="ambient"></div>
+  <div class="grid-bg"></div>
+  <div class="stage">
+    <div class="top-bar enter-1">
+      <div>
+        <div class="pill"><span class="dot"></span>32-Bit Floating Point · Web Audio Studio</div>
+        <h1 class="headline" style="margin-top: 12px;">声学 DSP 引擎与专业音频工作站</h1>
+      </div>
+      <div style="display:flex; gap:12px;">
+        <span class="badge-chip">30-Band Biquad EQ</span>
+        <span class="badge-chip">17-Node Effect Graph</span>
+        <span class="badge-chip">DSD64/128/256 Direct Decode</span>
+      </div>
+    </div>
+
+    <div class="grid-main">
+      <!-- 30-Band EQ Live Animated Canvas -->
+      <div class="glass-card eq-panel enter-2">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+          <div>
+            <div style="font-size:24px; font-weight:700;">30 段高精度参量均衡器</div>
+            <div style="font-size:14px; color:var(--text-2); margin-top:4px;">20 Hz – 16 kHz 双二阶滤波器实时幅频响应 · 零相位失真插值</div>
+          </div>
+          <div id="presetLabel" class="badge-chip" style="color:#5ce1e6; border-color:rgba(92,225,230,0.4);">Preset: Studio Flat</div>
+        </div>
+        <div class="preset-row" id="presets">
+          <div class="preset-btn active" data-i="0">平坦参考 Flat</div>
+          <div class="preset-btn" data-i="1">民谣人声 Vocal+</div>
+          <div class="preset-btn" data-i="2">深潜重低音 Sub-Bass</div>
+          <div class="preset-btn" data-i="3">赛博全景声 Spatial</div>
+        </div>
+        <div style="flex:1; margin-top:16px; position:relative;">
+          <canvas id="eqCanvas" class="full"></canvas>
+        </div>
+      </div>
+
+      <!-- 17-Node Signal Graph -->
+      <div class="glass-card dsp-panel enter-3">
+        <div>
+          <div class="chain-title">17 节点 Web Audio DSP 拓扑</div>
+          <div class="chain-sub">Pre-Gain → 30-Band Biquad → 立体声拓展 → 动态限幅器 → 2048 FFT</div>
+        </div>
+        <div style="flex:1; margin-top:14px; position:relative;">
+          <canvas id="dspCanvas" class="full"></canvas>
+        </div>
+        <div style="display:flex; justify-content:space-between; font-size:13px; color:var(--text-2);">
+          <span>采样率: <strong style="color:#fff;">48,000 Hz</strong></span>
+          <span>余量保护: <strong style="color:var(--emerald);">-1.0 dBTP</strong></span>
+          <span>延迟: <strong style="color:var(--cyan);">2.6 ms</strong></span>
+        </div>
+      </div>
+
+      <!-- Bottom 4 Pro Audio Studio Tools -->
+      <div class="pro-strip enter-4">
+        <div class="glass-card pro-card">
+          <div class="pro-title"><span>无损格式转码</span><span class="badge-chip" style="color:var(--cyan);">Worker</span></div>
+          <div class="pro-desc">FLAC / WAV / MP3 / OGG 多线程零卡顿转码，保留完整封面与 ID3 元数据。</div>
+          <div>
+            <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:6px;">
+              <span>旅行的意义 · FLAC 24-bit</span><span id="pct1" class="kpi-num">0%</span>
+            </div>
+            <div class="meter-track"><div id="bar1" class="meter-fill" style="width:0%"></div></div>
+          </div>
+        </div>
+
+        <div class="glass-card pro-card">
+          <div class="pro-title"><span>DSD 原声直解</span><span class="badge-chip" style="color:var(--amber);">DSD256</span></div>
+          <div class="pro-desc">浏览器直解 DSF / DFF 1-bit PDM 母带流，11.2 MHz 超高频细节重构。</div>
+          <canvas id="dsdCanvas" style="width:100%; height:44px;"></canvas>
+        </div>
+
+        <div class="glass-card pro-card">
+          <div class="pro-title"><span>CUE 整轨精准切割</span><span class="badge-chip" style="color:var(--purple);">毫秒级</span></div>
+          <div class="pro-desc">高潮段自适应波形标定，对数淡入淡出曲线无损裁剪导出。</div>
+          <canvas id="cueCanvas" style="width:100%; height:44px;"></canvas>
+        </div>
+
+        <div class="glass-card pro-card">
+          <div class="pro-title"><span>声学指纹雷达</span><span class="badge-chip" style="color:var(--emerald);">99.4%</span></div>
+          <div class="pro-desc">本地快速傅里叶峰值哈希提取，毫秒级去重检错与曲库标签校准。</div>
+          <canvas id="fpCanvas" style="width:100%; height:44px;"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const eqCanvas = document.getElementById("eqCanvas");
+    const dspCanvas = document.getElementById("dspCanvas");
+    const dsdCanvas = document.getElementById("dsdCanvas");
+    const cueCanvas = document.getElementById("cueCanvas");
+    const fpCanvas = document.getElementById("fpCanvas");
+
+    function fitCanvas(c) {
+      const r = c.getBoundingClientRect();
+      c.width = Math.max(10, Math.round(r.width * 2));
+      c.height = Math.max(10, Math.round(r.height * 2));
+      return c.getContext("2d");
+    }
+
+    const eqPresets = [
+      { name: "Studio Flat", curve: Array.from({ length: 30 }, () => 0.0) },
+      {
+        name: "Vocal Clarity",
+        curve: Array.from({ length: 30 }, (_, i) =>
+          -0.2 + 0.72 * Math.exp(-Math.pow((i - 15) / 5.5, 2)) + 0.35 * Math.exp(-Math.pow((i - 23) / 4.0, 2))
+        ),
+      },
+      {
+        name: "Sub-Bass Punch",
+        curve: Array.from({ length: 30 }, (_, i) =>
+          0.92 * Math.exp(-Math.pow((i - 3) / 4.2, 2)) - 0.15 * Math.exp(-Math.pow((i - 12) / 4.0, 2)) + 0.38 * Math.exp(-Math.pow((i - 24) / 4.5, 2))
+        ),
+      },
+      {
+        name: "Apple Spatial Air",
+        curve: Array.from({ length: 30 }, (_, i) =>
+          0.55 * Math.exp(-Math.pow((i - 4) / 3.8, 2)) + 0.25 * Math.sin(i * 0.28) + 0.75 * Math.exp(-Math.pow((i - 25) / 4.2, 2))
+        ),
+      },
+    ];
+
+    let curBands = Array(30).fill(0);
+    const dspNodes = [
+      "Input", "PreGain", "LowShelf", "Biquad x10", "Presence", "HighShelf",
+      "Crossfade", "Stereo", "Surround", "Limiter", "Analyser"
+    ];
+
+    const t0 = performance.now();
+    function frame() {
+      const t = (performance.now() - t0) / 1000;
+
+      // Preset cycling every 4.2s
+      const pIdx = Math.min(3, Math.floor(t / 4.2));
+      document.querySelectorAll(".preset-btn").forEach((el, idx) => {
+        el.classList.toggle("active", idx === pIdx);
+      });
+      document.getElementById("presetLabel").textContent = "Preset: " + eqPresets[pIdx].name;
+
+      // 1. Draw 30-Band EQ
+      const ctxE = fitCanvas(eqCanvas);
+      const ew = eqCanvas.width, eh = eqCanvas.height;
+      ctxE.clearRect(0, 0, ew, eh);
+      const padX = 36, padY = 26, gw = ew - padX * 2, gh = eh - padY * 2;
+      const target = eqPresets[pIdx].curve;
+      for (let i = 0; i < 30; i++) {
+        const micro = 0.08 * Math.sin(t * 4.5 + i * 0.55);
+        curBands[i] += (target[i] + micro - curBands[i]) * 0.12;
+      }
+      // Grid lines
+      ctxE.strokeStyle = "rgba(255,255,255,0.07)";
+      ctxE.lineWidth = 1.5;
+      for (let g = -2; g <= 2; g++) {
+        const y = padY + gh * 0.5 + (g / 2) * (gh * 0.42);
+        ctxE.beginPath(); ctxE.moveTo(padX, y); ctxE.lineTo(ew - padX, y); ctxE.stroke();
+      }
+      // 30 Vertical Sliders
+      const pts = [];
+      for (let i = 0; i < 30; i++) {
+        const x = padX + (i / 29) * gw;
+        const y = padY + gh * 0.5 - curBands[i] * (gh * 0.42);
+        pts.push([x, y]);
+        ctxE.fillStyle = "rgba(255,255,255,0.08)";
+        ctxE.fillRect(x - 3, padY + 12, 6, gh - 24);
+        const hBar = (padY + gh * 0.5) - y;
+        const gradBar = ctxE.createLinearGradient(x, y, x, padY + gh * 0.5);
+        gradBar.addColorStop(0, "#5ce1e6");
+        gradBar.addColorStop(1, "rgba(59,158,255,0.22)");
+        ctxE.fillStyle = gradBar;
+        ctxE.fillRect(x - 4, Math.min(y, padY + gh * 0.5), 8, Math.abs(hBar));
+      }
+      // Smooth Bezier Response Curve + Fill
+      ctxE.beginPath();
+      ctxE.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) {
+        const xc = (pts[i - 1][0] + pts[i][0]) * 0.5;
+        const yc = (pts[i - 1][1] + pts[i][1]) * 0.5;
+        ctxE.quadraticCurveTo(pts[i - 1][0], pts[i - 1][1], xc, yc);
+      }
+      ctxE.lineTo(pts[29][0], pts[29][1]);
+      ctxE.strokeStyle = "#7dd3fc";
+      ctxE.lineWidth = 4.5;
+      ctxE.shadowColor = "rgba(92,225,230,0.75)";
+      ctxE.shadowBlur = 18;
+      ctxE.stroke();
+      ctxE.shadowBlur = 0;
+      ctxE.lineTo(pts[29][0], padY + gh * 0.5);
+      ctxE.lineTo(pts[0][0], padY + gh * 0.5);
+      ctxE.closePath();
+      const fillG = ctxE.createLinearGradient(0, padY, 0, padY + gh);
+      fillG.addColorStop(0, "rgba(92,225,230,0.34)");
+      fillG.addColorStop(1, "rgba(59,158,255,0.02)");
+      ctxE.fillStyle = fillG;
+      ctxE.fill();
+      for (let i = 0; i < 30; i += 2) {
+        ctxE.beginPath();
+        ctxE.arc(pts[i][0], pts[i][1], 7, 0, Math.PI * 2);
+        ctxE.fillStyle = "#ffffff";
+        ctxE.fill();
+      }
+
+      // 2. Draw 17-Node DSP Signal Flow Graph
+      const ctxD = fitCanvas(dspCanvas);
+      const dw = dspCanvas.width, dh = dspCanvas.height;
+      ctxD.clearRect(0, 0, dw, dh);
+      const cols = 3, rows = 4;
+      const nodeCoords = [];
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const idx = r * cols + c;
+          if (idx >= dspNodes.length) break;
+          const rev = r % 2 === 1 ? (cols - 1 - c) : c;
+          nodeCoords.push({
+            x: 115 + rev * ((dw - 230) / (cols - 1)),
+            y: 64 + r * ((dh - 128) / (rows - 1)),
+            label: dspNodes[idx],
+          });
+        }
+      }
+      // Connect lines + moving signal packet
+      ctxD.strokeStyle = "rgba(92,225,230,0.28)";
+      ctxD.lineWidth = 3;
+      ctxD.beginPath();
+      nodeCoords.forEach((n, i) => (i === 0 ? ctxD.moveTo(n.x, n.y) : ctxD.lineTo(n.x, n.y)));
+      ctxD.stroke();
+
+      const segProg = (t * 2.2) % (nodeCoords.length - 1);
+      const si = Math.floor(segProg);
+      const sf = segProg - si;
+      const pA = nodeCoords[si], pB = nodeCoords[si + 1];
+      const px = pA.x + (pB.x - pA.x) * sf;
+      const py = pA.y + (pB.y - pA.y) * sf;
+      ctxD.beginPath();
+      ctxD.arc(px, py, 10, 0, Math.PI * 2);
+      ctxD.fillStyle = "#5ce1e6";
+      ctxD.shadowColor = "#5ce1e6";
+      ctxD.shadowBlur = 22;
+      ctxD.fill();
+      ctxD.shadowBlur = 0;
+
+      nodeCoords.forEach((n, idx) => {
+        const active = Math.abs(segProg - idx) < 0.7;
+        ctxD.fillStyle = active ? "rgba(59,158,255,0.34)" : "rgba(255,255,255,0.06)";
+        ctxD.strokeStyle = active ? "rgba(92,225,230,0.85)" : "rgba(255,255,255,0.18)";
+        ctxD.lineWidth = 2;
+        ctxD.beginPath();
+        ctxD.roundRect(n.x - 86, n.y - 26, 172, 52, 14);
+        ctxD.fill();
+        ctxD.stroke();
+        ctxD.fillStyle = active ? "#ffffff" : "rgba(220,232,255,0.8)";
+        ctxD.font = "600 22px 'Microsoft YaHei UI', sans-serif";
+        ctxD.textAlign = "center";
+        ctxD.textBaseline = "middle";
+        ctxD.fillText(n.label, n.x, n.y);
+      });
+
+      // 3. Pro Tool Micro-Animations
+      const pct = Math.min(100, Math.round(((t * 14) % 105)));
+      document.getElementById("pct1").textContent = pct + "%";
+      document.getElementById("bar1").style.width = pct + "%";
+
+      // DSD wave
+      const cDsd = fitCanvas(dsdCanvas);
+      cDsd.clearRect(0, 0, dsdCanvas.width, dsdCanvas.height);
+      cDsd.beginPath();
+      for (let x = 0; x < dsdCanvas.width; x += 6) {
+        const y = dsdCanvas.height / 2 + Math.sin(x * 0.045 - t * 7) * (14 + 10 * Math.sin(x * 0.01 + t));
+        x === 0 ? cDsd.moveTo(x, y) : cDsd.lineTo(x, y);
+      }
+      cDsd.strokeStyle = "#f5b759";
+      cDsd.lineWidth = 3.5;
+      cDsd.stroke();
+
+      // CUE bar spectrum
+      const cCue = fitCanvas(cueCanvas);
+      cCue.clearRect(0, 0, cueCanvas.width, cueCanvas.height);
+      for (let i = 0; i < 42; i++) {
+        const bw = cueCanvas.width / 42;
+        const bh = 12 + Math.abs(Math.sin(i * 0.4 + t * 3.5)) * (cueCanvas.height - 20);
+        const inRange = i >= 12 && i <= 29;
+        cCue.fillStyle = inRange ? "#a855f7" : "rgba(255,255,255,0.18)";
+        cCue.fillRect(i * bw + 2, (cueCanvas.height - bh) / 2, bw - 5, bh);
+      }
+
+      // Fingerprint scan bar
+      const cFp = fitCanvas(fpCanvas);
+      cFp.clearRect(0, 0, fpCanvas.width, fpCanvas.height);
+      for (let i = 0; i < 32; i++) {
+        const x = (i / 31) * (fpCanvas.width - 20) + 10;
+        const y = (Math.sin(i * 1.9) * 0.35 + 0.5) * fpCanvas.height;
+        const scanX = ((t * 0.55) % 1) * fpCanvas.width;
+        const near = Math.abs(x - scanX) < 55;
+        cFp.fillStyle = near ? "#34d399" : "rgba(255,255,255,0.22)";
+        cFp.beginPath();
+        cFp.arc(x, y, near ? 5.5 : 3, 0, Math.PI * 2);
+        cFp.fill();
+      }
+      const scanX = ((t * 0.55) % 1) * fpCanvas.width;
+      cFp.fillStyle = "rgba(52,211,153,0.75)";
+      cFp.fillRect(scanX, 0, 3, fpCanvas.height);
+
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

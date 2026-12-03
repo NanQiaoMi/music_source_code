@@ -4,6 +4,7 @@ import { usePlayerStore } from "@/store/playerStore";
 import { usePlaylistStore } from "@/store/playlistStore";
 import { useQueueStore } from "@/store/queueStore";
 import { AudioContextWatchdog } from "@/lib/audio/AudioContextWatchdog";
+import type { Song } from "@/types/song";
 
 let bootstrapPromise: Promise<boolean> | null = null;
 let hasRestoredPlaybackState = false;
@@ -90,12 +91,14 @@ async function installDemoBridge(): Promise<void> {
     { useVisualizationStore },
     { useGestureStore },
     { useSourceConfigStore },
+    { useLinerNotesStore },
     { AudioEngine },
   ] = await Promise.all([
     import("@/store/uiStore"),
     import("@/store/visualizationStore"),
     import("@/store/gestureStore"),
     import("@/store/sourceConfigStore"),
+    import("@/store/linerNotesStore"),
     import("@/lib/audio/AudioEngine"),
   ]);
 
@@ -202,6 +205,30 @@ async function installDemoBridge(): Promise<void> {
     },
     setDesktopLyricsMode: (enabled: boolean) => {
       (window as Window & { isDesktopLyricsMode?: boolean }).isDesktopLyricsMode = enabled;
+    },
+    replaceLibrary: (songs: Song[], linerNotes?: Record<string, string>) => {
+      usePlaylistStore.setState({
+        songs,
+        filteredSongs: songs,
+        recentPlayed: songs,
+        selectedSong: songs[0] ?? null,
+      });
+      useQueueStore.setState({
+        queue: songs,
+        currentIndex: 0,
+      });
+      useAudioStore.setState({
+        queue: songs,
+        currentIndex: 0,
+        currentSong: songs[0] ?? null,
+        duration: songs[0]?.duration ?? 0,
+      });
+      if (linerNotes) {
+        useLinerNotesStore.setState({
+          notes: linerNotes,
+          isGenerating: false,
+        });
+      }
     },
   };
 

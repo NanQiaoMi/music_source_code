@@ -23,30 +23,10 @@ def load_manifest() -> dict[str, Any]:
 
 
 def build_demo_songs(manifest: dict[str, Any]) -> list[dict[str, Any]]:
-    style_priority = {"oriental": 0, "dreamy": 1, "cyber": 2, "bass": 3}
-    real_tracks = sorted(
-        manifest["tracks"],
-        key=lambda t: (
-            style_priority.get(t.get("style_group", ""), 9),
-            -len(t.get("lyrics", "")),
-        ),
-    )
+    """Build 15 authentic tracks directly from D:\\CloudMusic (zero fake catalog or placeholder covers)."""
     now_ms = int(time.time() * 1000)
-
-    # Curated catalog entries reusing verified local audio so Cover Flow, 3D Shelf,
-    # Emotion Matrix, and Data Manager look rich and populated.
-    extra_catalog = [
-        ("光年之外", "G.E.M. 邓紫棋", "光年之外", {"x": 0.45, "y": 0.72}),
-        ("告白气球", "周杰伦", "周杰伦的床边故事", {"x": 0.82, "y": 0.35}),
-        ("平凡之路", "朴树", "猎户星座", {"x": -0.15, "y": -0.10}),
-        ("夜空中最亮的星", "逃跑计划", "世界", {"x": 0.28, "y": 0.58}),
-        ("大鱼", "周深", "大鱼海棠原声", {"x": -0.38, "y": -0.42}),
-        ("后来", "刘若英", "我等你", {"x": -0.52, "y": -0.55}),
-        ("如愿", "王菲", "我和我的父辈", {"x": 0.12, "y": -0.25}),
-    ]
-
     songs: list[dict[str, Any]] = []
-    for i, t in enumerate(real_tracks):
+    for i, t in enumerate(manifest["tracks"]):
         songs.append(
             {
                 "id": t["id"],
@@ -56,42 +36,26 @@ def build_demo_songs(manifest: dict[str, Any]) -> list[dict[str, Any]]:
                 "cover": f"/demo-media/{t['cover_file']}",
                 "audioUrl": f"/demo-media/{t['audio_file']}",
                 "duration": t["duration"],
-                "source": "local",
-                "format": "flac" if i == 0 else "mp3",
-                "bitrate": 1411 if i == 0 else 320,
-                "lyrics": t["lyrics"],
-                "translationLyrics": t.get("translation_lyrics") or "",
-                "addedAt": now_ms - i * 86_400_000,
-                "playCount": 38 - i * 4,
-                "emotion": t["emotion"],
-                "style_group": t.get("style_group", t.get("mood", "warm")),
-            }
-        )
-
-    for j, (title, artist, album, emo) in enumerate(extra_catalog):
-        base = real_tracks[j % len(real_tracks)]
-        idx = len(real_tracks) + j
-        songs.append(
-            {
-                "id": f"demo-extra-{idx + 1}",
-                "title": title,
-                "artist": artist,
-                "album": album,
-                "cover": f"/demo-media/{base['cover_file']}",
-                "audioUrl": f"/demo-media/{base['audio_file']}",
-                "duration": base["duration"],
+                "chorusStart": t.get("chorus_start", 35.0),
                 "source": "local",
                 "format": "mp3",
                 "bitrate": 320,
-                "lyrics": base["lyrics"],
-                "translationLyrics": base.get("translation_lyrics") or "",
-                "addedAt": now_ms - idx * 86_400_000,
-                "playCount": max(3, 18 - j * 2),
-                "emotion": emo,
-                "style_group": base.get("style_group", "warm"),
+                "lyrics": t["lyrics"],
+                "translationLyrics": t.get("translation_lyrics") or "",
+                "addedAt": now_ms - i * 86_400_000,
+                "playCount": 42 - i * 2,
+                "emotion": t["emotion"],
+                "style_group": t.get("style_group", "poetic"),
+                "linerNote": t.get("liner_note")
+                or f"细腻声场与立体节奏编排，呈现《{t['title']}》极具辨识度的听觉张力。",
             }
         )
     return songs
+
+
+def build_liner_notes_map(songs: list[dict[str, Any]]) -> dict[str, str]:
+    """Exact case-sensitive `${artist}-${title}` keys matching src/store/linerNotesStore.ts."""
+    return {f"{s['artist']}-{s['title']}": s["linerNote"] for s in songs}
 
 
 def build_local_storage_payload(songs: list[dict[str, Any]]) -> dict[str, str]:
@@ -336,13 +300,9 @@ def build_local_storage_payload(songs: list[dict[str, Any]]) -> dict[str, str]:
             },
             "version": 0,
         },
-        "liner-notes-store-v1": {
+        "mimi-liner-notes-store": {
             "state": {
-                "notes": {
-                    f"{first_song['artist']}-{first_song['title']}".lower(): (
-                        "前奏木吉他与晴朗鼓组拉开回忆的胶片感，中频人声温润通透，适合搭配『温光浮字』缓慢流淌。"
-                    )
-                }
+                "notes": build_liner_notes_map(songs),
             },
             "version": 0,
         },
@@ -467,6 +427,37 @@ def install_demo_routes(page: Page, songs: list[dict[str, Any]]) -> None:
         )
 
     def handle_ai_chat(route: Route) -> None:
+        raw_post = route.request.post_data or ""
+        is_liner_request = any(
+            k in raw_post.lower() for k in ("通感", "乐评", "评语", "一句话", "liner", "notes")
+        )
+
+        if is_liner_request:
+            matched_note = songs[0]["linerNote"]
+            for s in songs:
+                if s["title"] in raw_post or s["artist"] in raw_post:
+                    matched_note = s["linerNote"]
+                    break
+            body = {
+                "id": "chatcmpl-canto-liner",
+                "object": "chat.completion",
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {"role": "assistant", "content": matched_note},
+                        "finish_reason": "stop",
+                    }
+                ],
+                "reply": matched_note,
+                "content": matched_note,
+            }
+            route.fulfill(
+                status=200,
+                headers={"Content-Type": "application/json"},
+                body=json.dumps(body, ensure_ascii=False),
+            )
+            return
+
         songs_preview = [
             {
                 "id": s["id"],
@@ -481,11 +472,10 @@ def install_demo_routes(page: Page, songs: list[dict[str, Any]]) -> None:
             for s in songs[:4]
         ]
         reply_text = (
-            "已为你从本地无损曲库与情绪雷达中筛选出 4 首适合深夜专注与沉浸聆听的精选曲目：\n\n"
-            f"1. **《{songs[0]['title']}》— {songs[0]['artist']}**（古风戏腔与弦乐，适配「温光浮字 / 千里江山」）\n"
-            f"2. **《{songs[1]['title']}》— {songs[1]['artist']}**（空灵律动，适配「流光幻境 / 生命流体」）\n"
-            f"3. **《{songs[2]['title']}》— {songs[2]['artist']}**（电子脉冲，适配「赛博矩阵 / 神经之网」）\n\n"
-            "建议搭配 Studio EQ「人声 / 重低音」预设与「温光浮字」可视化开启沉浸聆听。"
+            "已为你从本地无损曲库与情绪雷达中筛选出 3 首适配当前意境的精选曲目：\n\n"
+            f"1. **《{songs[0]['title']}》— {songs[0]['artist']}**\n"
+            f"2. **《{songs[1]['title']}》— {songs[1]['artist']}**\n"
+            f"3. **《{songs[7]['title']}》— {songs[7]['artist']}**"
         )
         body = {
             "id": "chatcmpl-canto-demo",
@@ -493,10 +483,7 @@ def install_demo_routes(page: Page, songs: list[dict[str, Any]]) -> None:
             "choices": [
                 {
                     "index": 0,
-                    "message": {
-                        "role": "assistant",
-                        "content": reply_text,
-                    },
+                    "message": {"role": "assistant", "content": reply_text},
                     "finish_reason": "stop",
                 }
             ],

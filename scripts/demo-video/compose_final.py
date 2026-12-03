@@ -1,4 +1,4 @@
-"""Compose final 2048x1280 60fps MP4 with chapter transitions, ASS subtitles, real music mix & contact sheet."""
+"""Compose final 2048x1280 60fps MP4 (real startup opening + real visualizers + Apple motion scenes)."""
 
 from __future__ import annotations
 
@@ -33,12 +33,11 @@ def ffprobe_duration(media_path: Path) -> float:
 
 
 def build_video_timeline(cards: dict[str, Path]) -> tuple[list[Path], list[dict[str, Any]], float]:
-    """Assemble ordered video segments and compute exact chapter start offsets for subtitles."""
-    segments: list[Path] = [cards["intro"]]
+    """Assemble ordered video segments starting directly on ch01 real launch screen (no black intro card)."""
+    segments: list[Path] = []
     chapter_offsets: list[dict[str, Any]] = []
     xfade_d = 0.35
-
-    cursor = ffprobe_duration(cards["intro"])
+    cursor = 0.0
 
     for ch in config.CHAPTERS:
         clip_path = config.CLIPS_DIR / f"{ch.id}.mp4"
@@ -47,11 +46,16 @@ def build_video_timeline(cards: dict[str, Path]) -> tuple[list[Path], list[dict[
 
         if ch.card_before and f"card_{ch.id}" in cards:
             card_p = cards[f"card_{ch.id}"]
-            segments.append(card_p)
-            cursor = cursor - xfade_d + ffprobe_duration(card_p)
+            card_dur = ffprobe_duration(card_p)
+            if not segments:
+                segments.append(card_p)
+                cursor = card_dur
+            else:
+                segments.append(card_p)
+                cursor = cursor - xfade_d + card_dur
 
-        clip_start = max(0.0, cursor - xfade_d)
         clip_dur = ffprobe_duration(clip_path)
+        clip_start = 0.0 if not segments else max(0.0, cursor - xfade_d)
         segments.append(clip_path)
         chapter_offsets.append(
             {
@@ -63,14 +67,12 @@ def build_video_timeline(cards: dict[str, Path]) -> tuple[list[Path], list[dict[
         )
         cursor = clip_start + clip_dur
 
-    outro_p = cards["outro"]
-    segments.append(outro_p)
-    total_dur = cursor - xfade_d + ffprobe_duration(outro_p)
+    total_dur = cursor
     return segments, chapter_offsets, total_dur
 
 
 def stitch_video_with_xfade(segments: list[Path], out_video_only: Path) -> None:
-    """Stitch all segment MP4s smoothly with 0.35s xfade transitions."""
+    """Stitch all segment MP4s smoothly with 0.35s xfade transitions + clean closing fade-out."""
     xfade_d = 0.35
     durations = [ffprobe_duration(p) for p in segments]
     cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"]
@@ -78,7 +80,6 @@ def stitch_video_with_xfade(segments: list[Path], out_video_only: Path) -> None:
         cmd.extend(["-i", str(p)])
 
     filter_parts: list[str] = []
-    # Normalize timebase & fps for xfade
     for i in range(len(segments)):
         filter_parts.append(f"[{i}:v]fps={config.FPS},settb=AVTB,format=yuv420p[v{i}]")
 
@@ -86,12 +87,15 @@ def stitch_video_with_xfade(segments: list[Path], out_video_only: Path) -> None:
     cur_dur = durations[0]
     for i in range(1, len(segments)):
         offset = max(0.0, cur_dur - xfade_d)
-        next_label = f"[vx{i}]" if i < len(segments) - 1 else "[vout]"
+        next_label = f"[vx{i}]" if i < len(segments) - 1 else "[vxfade]"
         filter_parts.append(
             f"{cur_label}[v{i}]xfade=transition=fade:duration={xfade_d:.2f}:offset={offset:.3f}{next_label}"
         )
         cur_label = next_label
         cur_dur = offset + durations[i]
+
+    fade_st = max(1.0, cur_dur - 0.9)
+    filter_parts.append(f"[vxfade]fade=t=out:st={fade_st:.2f}:d=0.90[vout]")
 
     cmd.extend(
         [
@@ -134,47 +138,43 @@ def build_audio_soundtrack(
     chapter_offsets: list[dict[str, Any]],
     out_audio_wav: Path,
 ) -> None:
-    """Create a style-matched crossfaded soundtrack aligned to chapters & Ch05 visualizer groups."""
+    """Create a style-matched crossfaded soundtrack exclusively from real D:\\CloudMusic tracks."""
     manifest = json.loads(config.MANIFEST_PATH.read_text(encoding="utf-8"))
     tracks = manifest["tracks"]
     off_map = {c["chapter_id"]: c for c in chapter_offsets}
 
-    ch05 = off_map.get("ch05")
-    ch06 = off_map.get("ch06")
-    ch07 = off_map.get("ch07")
+    ch03 = off_map.get("ch03")
+    ch04 = off_map.get("ch04")
     fade_d = 2.0
 
-    # Define musical movements aligned with Ch01-10 + Ch05's 4 visualizer aesthetic groups
-    if ch05 and ch06 and ch07:
-        t1_end = ch05["start"] + 22.5   # Intro + Ch01-04 + Ch05 Poetic Oriental (01-04)
-        t2_end = ch05["start"] + 43.5   # Ch05 Fluid & Nebula (05-08)
-        t3_end = ch05["start"] + 68.5   # Ch05 Cyber & Tactical (09-12)
-        t4_end = ch06["end"]            # Ch05 Prism & Gravity (13-14) + Ch06 Pro Audio
+    # Movements: Poetic (ch01-ch02) -> Oriental (ch03 01-04) -> Dreamy (ch03 05-08) -> Cyber (ch03 09-12) -> Bass (ch03 13-14 + ch04) -> Poetic/Dreamy Finale (ch05-ch08)
+    if ch03 and ch04:
+        t1_end = ch03["start"] + 21.0
+        t2_end = ch03["start"] + 41.5
+        t3_end = ch03["start"] + 63.5
+        t4_end = ch04["end"]
         boundaries = [
-            ("oriental", max(10.0, t1_end)),
-            ("dreamy", max(10.0, t2_end - t1_end)),
-            ("cyber", max(10.0, t3_end - t2_end)),
-            ("bass", max(10.0, t4_end - t3_end)),
-            ("dreamy", max(10.0, total_duration - t4_end)),
+            ("poetic", max(10.0, t1_end)),
+            ("oriental", max(10.0, t2_end - t1_end)),
+            ("dreamy", max(10.0, t3_end - t2_end)),
+            ("cyber", max(10.0, t4_end - t3_end)),
+            ("bass", max(10.0, (off_map["ch06"]["start"] if "ch06" in off_map else t4_end + 18.0) - t4_end)),
+            ("poetic", max(10.0, total_duration - (off_map["ch06"]["start"] if "ch06" in off_map else t4_end + 18.0))),
         ]
     else:
         seg_len = total_duration / 4.0
         boundaries = [
+            ("poetic", seg_len),
             ("oriental", seg_len),
             ("dreamy", seg_len),
             ("cyber", seg_len),
-            ("bass", seg_len),
         ]
 
     used_files: set[str] = set()
     chosen_segs: list[tuple[dict[str, Any], float]] = []
     for idx, (style, dur_s) in enumerate(boundaries):
-        if idx == len(boundaries) - 1 and len(tracks) > 2:
-            t = _pick_track_by_style(tracks, style, exclude_files={chosen_segs[0][0]["audio_file"]})
-        else:
-            t = _pick_track_by_style(tracks, style, exclude_files=used_files)
-            used_files.add(t["audio_file"])
-        # Add crossfade overlap except on the last segment
+        t = _pick_track_by_style(tracks, style, exclude_files=used_files)
+        used_files.add(t["audio_file"])
         eff_dur = dur_s + (fade_d if idx < len(boundaries) - 1 else 0.5)
         chosen_segs.append((t, eff_dur))
 
@@ -185,7 +185,7 @@ def build_audio_soundtrack(
         audio_path = config.MEDIA_DIR / t["audio_file"]
         dur = float(t["duration"])
         chorus = float(t.get("chorus_start", 38.0))
-        start_s = max(8.0, min(chorus - 10.0, max(8.0, dur - seg_dur - 2.0)))
+        start_s = max(8.0, min(chorus - 8.0, max(8.0, dur - seg_dur - 2.0)))
         take_s = min(seg_dur + 1.0, max(12.0, dur - start_s))
         cmd.extend(["-ss", f"{start_s:.2f}", "-t", f"{take_s:.2f}", "-i", str(audio_path)])
         filter_parts.append(
@@ -203,10 +203,10 @@ def build_audio_soundtrack(
     if len(chosen_segs) == 1:
         filter_parts.append("[a0]anull[amix]")
 
-    fade_out_st = max(1.0, total_duration - 3.2)
+    fade_out_st = max(1.0, total_duration - 2.8)
     filter_parts.append(
         f"[amix]atrim=duration={total_duration:.3f},"
-        f"afade=t=in:st=0:d=1.5,afade=t=out:st={fade_out_st:.2f}:d=3.2,"
+        f"afade=t=in:st=0:d=1.0,afade=t=out:st={fade_out_st:.2f}:d=2.8,"
         f"loudnorm=I=-14:TP=-1.5:LRA=11[afinal]"
     )
 
@@ -238,42 +238,37 @@ def _find_sub_sample(chapter_id: str, off_map: dict[str, Any], keyword: str, rat
 
 
 def generate_verification_contact_sheet(final_mp4: Path, chapter_offsets: list[dict[str, Any]]) -> Path:
-    """Extract 24 representative frames (surfaces + all 14 visualizers + pro panels) into a 4x6 grid."""
+    """Extract 24 representative frames (Launch, Stage+AI, Shelf, Lyrics, 14 Visualizers, 4 Motion Scenes)."""
     sample_points: list[tuple[str, float]] = []
     off_map = {c["chapter_id"]: c for c in chapter_offsets}
 
-    # Main surfaces & panels
     if "ch01" in off_map:
-        sample_points.append(("Ch01 · 首页全景", _find_sub_sample("ch01", off_map, "首页全景", 0.45, 2.0)))
-        sample_points.append(("Ch01 · 液态导航岛", _find_sub_sample("ch01", off_map, "液态", 0.55, 7.0)))
+        sample_points.append(("Ch01 · 实机启动页", _find_sub_sample("ch01", off_map, "启动", 0.72, 3.5)))
+        sample_points.append(("Ch01 · 真实专辑流", _find_sub_sample("ch01", off_map, "Cover Flow", 0.55, 8.0)))
+        sample_points.append(("Ch01 · 液态导航岛", _find_sub_sample("ch01", off_map, "导航岛", 0.55, 14.0)))
     if "ch02" in off_map:
-        sample_points.append(("Ch02 · 3D播放舞台", _find_sub_sample("ch02", off_map, "播放舞台", 0.5, 2.5)))
-        sample_points.append(("Ch02 · 黑胶皮肤", _find_sub_sample("ch02", off_map, "皮肤", 0.5, 18.0)))
+        sample_points.append(("Ch02 · 舞台&AI短评", _find_sub_sample("ch02", off_map, "沉浸播放舞台", 0.5, 4.0)))
+        sample_points.append(("Ch02 · 3D唱片架", _find_sub_sample("ch02", off_map, "Side Cascade", 0.55, 18.0)))
+        sample_points.append(("Ch02 · 全屏歌词", _find_sub_sample("ch02", off_map, "全屏沉浸歌词", 0.45, 25.0)))
+
+    # All 14 visualizers from ch03
     if "ch03" in off_map:
-        sample_points.append(("Ch03 · 3D唱片架", _find_sub_sample("ch03", off_map, "瀑布", 0.5, 9.0)))
-    if "ch04" in off_map:
-        sample_points.append(("Ch04 · 全屏歌词", _find_sub_sample("ch04", off_map, "全屏沉浸歌词", 0.5, 3.0)))
-        sample_points.append(("Ch04 · 海报工坊", _find_sub_sample("ch04", off_map, "海报工坊", 0.45, 25.0)))
-
-    # All 14 visualizers from Ch05 (using exact recorded subtitle timestamps)
-    if "ch05" in off_map:
-        t_cur = off_map["ch05"]["start"] + 2.5
-        for idx, (_eid, cname, _desc, dur) in enumerate(config.VISUALIZER_EFFECTS):
-            ts_vis = _find_sub_sample("ch05", off_map, f"可视化 {idx + 1:02d}/14", 0.55, t_cur - off_map["ch05"]["start"])
+        for idx, (_eid, cname, _desc, _dur) in enumerate(config.VISUALIZER_EFFECTS):
+            ts_vis = _find_sub_sample("ch03", off_map, f"可视化 {idx + 1:02d}/14", 0.55, 2.5 + idx * 5.0)
             sample_points.append((f"Vis{idx + 1:02d} · {cname}", ts_vis))
-            t_cur += dur
 
-    # Pro Audio, Emotion/AI, Data Hub
+    if "ch04" in off_map:
+        sample_points.append(("Ch04 · DSP声学动画", off_map["ch04"]["start"] + 6.0))
+    if "ch05" in off_map:
+        sample_points.append(("Ch05 · 情绪与AI动画", off_map["ch05"]["start"] + 8.0))
     if "ch06" in off_map:
-        sample_points.append(("Ch06 · 30段EQ", _find_sub_sample("ch06", off_map, "均衡器", 0.55, 3.0)))
+        sample_points.append(("Ch06 · 多源数据动画", off_map["ch06"]["start"] + 10.0))
     if "ch07" in off_map:
-        sample_points.append(("Ch07 · AI找歌", _find_sub_sample("ch07", off_map, "AI 找歌", 0.72, 11.0)))
-    if "ch08" in off_map:
-        sample_points.append(("Ch08 · 数据中枢", _find_sub_sample("ch08", off_map, "全网聚搜", 0.5, 18.0)))
+        sample_points.append(("Ch07 · 手势与海报动画", off_map["ch07"]["start"] + 7.5))
 
     sample_points = sample_points[:24]
     cols, rows = 4, 6
-    cell_w, cell_h = 512, 320  # exact 16:10 aspect ratio per cell
+    cell_w, cell_h = 512, 320
     sheet = Image.new("RGB", (cols * cell_w, rows * cell_h), (12, 13, 18))
     draw = ImageDraw.Draw(sheet)
     font_path = config.resolve_font()
@@ -305,7 +300,7 @@ def generate_verification_contact_sheet(final_mp4: Path, chapter_offsets: list[d
         r = idx // cols
         x0, y0 = c * cell_w, r * cell_h
         sheet.paste(tile, (x0, y0))
-        draw.rectangle([x0 + 8, y0 + cell_h - 34, x0 + 250, y0 + cell_h - 6], fill=(10, 12, 18))
+        draw.rectangle([x0 + 8, y0 + cell_h - 34, x0 + 258, y0 + cell_h - 6], fill=(10, 12, 18))
         draw.text((x0 + 16, y0 + cell_h - 28), label, fill=(255, 255, 255), font=font)
 
     tmp_frame.unlink(missing_ok=True)
@@ -315,7 +310,7 @@ def generate_verification_contact_sheet(final_mp4: Path, chapter_offsets: list[d
 
 def compose_final() -> Path:
     config.ensure_directories()
-    print("[compose] Rendering intro/chapter/outro cards ...")
+    print("[compose] Rendering chapter divider cards ...")
     cards = render_cards_and_subs.render_all_cards()
 
     print("[compose] Building timeline ...")
@@ -329,11 +324,10 @@ def compose_final() -> Path:
     print("[compose] Stitching video transitions with FFmpeg ...")
     stitch_video_with_xfade(segments, video_only)
 
-    print("[compose] Building crossfaded & loudnorm soundtrack ...")
+    print("[compose] Building crossfaded & loudnorm D:\\CloudMusic soundtrack ...")
     build_audio_soundtrack(ffprobe_duration(video_only), chapter_offsets, audio_wav)
 
-    print("[compose] Burning ASS subtitles & muxing final 16:10 60fps MP4 ...")
-    # Run with cwd=CACHE_DIR so ASS relative filename avoids Windows drive colon escaping quirks
+    print("[compose] Burning top-center ASS subtitles & muxing final 16:10 60fps MP4 ...")
     subprocess.run(
         [
             "ffmpeg",
@@ -369,6 +363,27 @@ def compose_final() -> Path:
             str(config.FINAL_VIDEO_PATH),
         ],
         cwd=str(config.CACHE_DIR),
+        check=True,
+    )
+
+    # Save thumbnail from Ch08 closing finale scene
+    off_map = {c["chapter_id"]: c for c in chapter_offsets}
+    thumb_ts = off_map["ch08"]["start"] + 3.6 if "ch08" in off_map else max(1.0, total_dur - 3.0)
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-ss",
+            f"{thumb_ts:.2f}",
+            "-i",
+            str(config.FINAL_VIDEO_PATH),
+            "-frames:v",
+            "1",
+            str(config.THUMBNAIL_PATH),
+        ],
         check=True,
     )
 

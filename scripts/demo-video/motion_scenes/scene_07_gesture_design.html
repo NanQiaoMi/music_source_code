@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <link rel="stylesheet" href="apple_glass_base.css" />
+  <style>
+    .top-bar { display:flex; align-items:flex-end; justify-content:space-between; margin-bottom:24px; }
+    .tri-grid { display:grid; grid-template-columns:1fr 1.05fr 0.92fr; gap:22px; height:810px; }
+    .panel { padding:26px 28px; display:flex; flex-direction:column; justify-content:space-between; }
+    .hud-pill {
+      display:flex; align-items:center; justify-content:space-between;
+      padding:12px 18px; border-radius:16px;
+      background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.14);
+      font-size:15px; transition:all 0.35s ease;
+    }
+    .hud-pill.active {
+      background:rgba(59,158,255,0.24); border-color:rgba(92,225,230,0.7);
+      box-shadow:0 0 20px rgba(59,158,255,0.28);
+    }
+    .poster-stage { position:relative; flex:1; display:flex; align-items:center; justify-content:center; perspective:1100px; }
+    .poster-card {
+      position:absolute; width:275px; height:430px; border-radius:22px; padding:22px;
+      display:flex; flex-direction:column; justify-content:space-between;
+      border:1px solid rgba(255,255,255,0.22); box-shadow:0 28px 65px rgba(0,0,0,0.65);
+      transition:transform 0.9s cubic-bezier(0.22,1,0.36,1);
+    }
+    .poster-card img { width:100%; aspect-ratio:1; border-radius:14px; object-fit:cover; }
+    .theme-chip {
+      padding:14px 18px; border-radius:18px; display:flex; align-items:center; justify-content:space-between;
+      border:1px solid rgba(255,255,255,0.12); background:rgba(255,255,255,0.045);
+      transition:all 0.4s ease;
+    }
+    .theme-chip.active { border-color:rgba(255,255,255,0.48); background:rgba(255,255,255,0.12); transform:scale(1.02); }
+    .swatch { width:44px; height:24px; border-radius:99px; }
+  </style>
+</head>
+<body>
+  <div class="ambient" id="amb"></div>
+  <div class="grid-bg"></div>
+  <div class="stage">
+    <div class="top-bar enter-1">
+      <div>
+        <div class="pill"><span class="dot"></span>MediaPipe 21-Keypoint · 4K Poster · OKLCH</div>
+        <h1 class="headline" style="margin-top:12px;">隔空手势交互 · 4K 海报工坊 · 动态视觉美学</h1>
+      </div>
+      <div style="display:flex; gap:12px;">
+        <span class="badge-chip">本地零上传手势追踪</span>
+        <span class="badge-chip">2x/3x 超分海报导出</span>
+        <span class="badge-chip">桌面悬浮大字歌词</span>
+      </div>
+    </div>
+
+    <div class="tri-grid">
+      <!-- 1. MediaPipe 21-Keypoint Air Gesture Canvas -->
+      <div class="glass-card panel enter-2">
+        <div>
+          <div style="font-size:23px; font-weight:700;">MediaPipe 21 关键点隔空手势</div>
+          <div style="font-size:14px; color:var(--text-2); margin-top:4px;">浏览器本地 Wasm 实时推理，挥手切歌、捏合调节音量与倍速</div>
+        </div>
+        <div style="flex:1; margin:10px 0;">
+          <canvas id="handCanvas" style="width:100%; height:100%; display:block;"></canvas>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <div class="hud-pill active" id="g0"><span>隔空挥手 · Wave Skip</span><strong style="color:#5ce1e6;">下一曲 →</strong></div>
+          <div class="hud-pill" id="g1"><span>双指捏合 · Pinch Volume</span><strong style="color:#34d399;">音量 86%</strong></div>
+          <div class="hud-pill" id="g2"><span>掌心上扬 · Speed HUD</span><strong style="color:#f5b759;">1.25× 倍速</strong></div>
+        </div>
+      </div>
+
+      <!-- 2. High-Res 4K Poster Workshop Fan + Desktop Lyrics -->
+      <div class="glass-card panel enter-3">
+        <div>
+          <div style="font-size:23px; font-weight:700;">高定歌词海报工坊 & 桌面浮词</div>
+          <div style="font-size:14px; color:var(--text-2); margin-top:4px;">真实专辑封面与精选歌词一键排版，支持透明桌面大字伴唱</div>
+        </div>
+        <div class="poster-stage" id="posterStage"></div>
+        <div style="padding:12px 18px; border-radius:16px; background:rgba(0,0,0,0.45); border:1px solid rgba(255,255,255,0.14); text-align:center;">
+          <div style="font-size:11px; letter-spacing:0.2em; color:var(--amber); text-transform:uppercase;">Desktop Floating Lyrics Preview</div>
+          <div id="floatLyric" style="font-size:21px; font-weight:700; margin-top:4px; color:#fff;">“你离开我 就是旅行的意义”</div>
+        </div>
+      </div>
+
+      <!-- 3. OKLCH Dynamic Theme & System Preferences -->
+      <div class="glass-card panel enter-4">
+        <div>
+          <div style="font-size:23px; font-weight:700;">OKLCH 动态主题与快捷键体系</div>
+          <div style="font-size:14px; color:var(--text-2); margin-top:4px;">广色域流畅插值 · 睡眠渐弱定时 · 全局快捷键全键盘掌控</div>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:12px; flex:1; justify-content:center;">
+          <div class="theme-chip active" data-th="0">
+            <div><div style="font-weight:700; font-size:16px;">深空obsidian · 默认液态玻璃</div><div style="font-size:12.5px; color:var(--text-2);">低功耗护眼暗调 + 高透光泽边框</div></div>
+            <div class="swatch" style="background:linear-gradient(90deg, #0b1020, #3b9eff);"></div>
+          </div>
+          <div class="theme-chip" data-th="1">
+            <div><div style="font-weight:700; font-size:16px;">极光紫 · Aurora Velvet</div><div style="font-size:12.5px; color:var(--text-2);">紫罗兰星云色调共振专辑封面</div></div>
+            <div class="swatch" style="background:linear-gradient(90deg, #3b0764, #c084fc);"></div>
+          </div>
+          <div class="theme-chip" data-th="2">
+            <div><div style="font-weight:700; font-size:16px;">赛博蓝 · Cyber Cyan</div><div style="font-size:12.5px; color:var(--text-2);">高对比冷冽霓虹科技感 HUD</div></div>
+            <div class="swatch" style="background:linear-gradient(90deg, #042f2e, #5ce1e6);"></div>
+          </div>
+          <div class="theme-chip" data-th="3">
+            <div><div style="font-weight:700; font-size:16px;">暖金黑胶 · Warm Amber</div><div style="font-size:12.5px; color:var(--text-2);">模拟真空管功放的温暖琥珀光晕</div></div>
+            <div class="swatch" style="background:linear-gradient(90deg, #451a03, #f5b759);"></div>
+          </div>
+        </div>
+        <div style="display:flex; justify-content:space-between; font-size:13px; color:var(--text-2);">
+          <span>⌘K 全局检索 · Space 播停 · ⌘L 唱片架</span>
+          <span style="color:var(--emerald);">60fps 硬件加速</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tracks = window.__CANTO_MOTION_TRACKS__ || [];
+    const stage = document.getElementById("posterStage");
+    const posterSpecs = [
+      { idx: 0, bg: "linear-gradient(155deg,#1e3a5f,#0f172a)", quote: "看过许多美景，你在身旁才是意义" },
+      { idx: 1, bg: "linear-gradient(155deg,#2e1065,#090d16)", quote: "星河长明处，听见东方壮阔声场" },
+      { idx: 11, bg: "linear-gradient(155deg,#18181b,#09090b)", quote: "零重力脉冲切开深空暗夜边界" },
+    ];
+    posterSpecs.forEach((p, i) => {
+      const s = tracks[p.idx] || tracks[0] || {};
+      const el = document.createElement("div");
+      el.className = "poster-card";
+      el.id = `poster-${i}`;
+      el.style.background = p.bg;
+      el.innerHTML = `<img src="${s.cover || ''}" alt=""/><div><div style="font-size:18px;font-weight:700;">${s.title || ''}</div><div style="font-size:13px;color:rgba(214,226,250,0.7);margin-top:2px;">${s.artist || ''}</div><div style="font-size:12.5px;color:#fde68a;margin-top:8px;line-height:1.45;">“${p.quote}”</div></div>`;
+      stage.appendChild(el);
+    });
+
+    const lyricsLines = [
+      "“你离开我 就是旅行的意义”",
+      "“向前跑 迎着冷眼和嘲笑”",
+      "“在深空微光里 感受每一次低频震颤”",
+    ];
+
+    // Simplified anatomical 21-keypoint hand skeleton
+    const handC = document.getElementById("handCanvas");
+    function fit(c) {
+      const r = c.getBoundingClientRect();
+      c.width = Math.max(10, Math.round(r.width * 2));
+      c.height = Math.max(10, Math.round(r.height * 2));
+      return c.getContext("2d");
+    }
+
+    const chains = [
+      [0, 1, 2, 3, 4],     // Thumb
+      [0, 5, 6, 7, 8],     // Index
+      [0, 9, 10, 11, 12],  // Middle
+      [0, 13, 14, 15, 16], // Ring
+      [0, 17, 18, 19, 20], // Pinky
+    ];
+    const basePts = [
+      [0, 0.42],
+      [-0.18, 0.30], [-0.30, 0.16], [-0.40, 0.02], [-0.46, -0.10],
+      [-0.14, 0.02], [-0.18, -0.18], [-0.20, -0.34], [-0.21, -0.46],
+      [0.0, 0.00], [0.0, -0.22], [0.0, -0.40], [0.0, -0.52],
+      [0.14, 0.04], [0.16, -0.16], [0.18, -0.32], [0.19, -0.44],
+      [0.27, 0.12], [0.32, -0.04], [0.36, -0.16], [0.39, -0.26],
+    ];
+
+    const t0 = performance.now();
+    function loop() {
+      const t = (performance.now() - t0) / 1000;
+
+      // Gesture state cycling
+      const gIdx = Math.floor(t / 5.5) % 3;
+      for (let i = 0; i < 3; i++) document.getElementById(`g${i}`).classList.toggle("active", i === gIdx);
+
+      // Theme cycling
+      const thIdx = Math.floor(t / 4.2) % 4;
+      document.querySelectorAll(".theme-chip").forEach((el, i) => el.classList.toggle("active", i === thIdx));
+      document.getElementById("floatLyric").textContent = lyricsLines[gIdx];
+
+      // Poster 3D fan smooth sway
+      const centerIdx = Math.floor(t / 5.5) % 3;
+      for (let i = 0; i < 3; i++) {
+        const el = document.getElementById(`poster-${i}`);
+        const rel = i - centerIdx;
+        const dx = rel * 165 + Math.sin(t * 1.4 + i) * 8;
+        const rotY = -rel * 16;
+        const scale = rel === 0 ? 1.06 : 0.84;
+        const z = rel === 0 ? 30 : 10 - Math.abs(rel);
+        el.style.zIndex = String(z);
+        el.style.transform = `translateX(${dx}px) scale(${scale}) rotateY(${rotY}deg)`;
+        el.style.opacity = rel === 0 ? "1" : "0.78";
+      }
+
+      // Draw MediaPipe 21 keypoints
+      const ctx = fit(handC);
+      const w = handC.width, h = handC.height, cx = w * 0.5, cy = h * 0.54;
+      const scale = Math.min(w, h) * 0.72;
+      ctx.clearRect(0, 0, w, h);
+
+      const waveX = gIdx === 0 ? Math.sin(t * 3.8) * 55 : 0;
+      const pinch = gIdx === 1 ? (0.5 + 0.5 * Math.sin(t * 4.2)) : 0;
+
+      const pts = basePts.map(([bx, by], idx) => {
+        let x = bx, y = by;
+        if (pinch > 0 && idx >= 3 && idx <= 4) {
+          x += 0.22 * pinch; y -= 0.16 * pinch;
+        }
+        if (pinch > 0 && idx >= 7 && idx <= 8) {
+          x -= 0.04 * pinch; y += 0.14 * pinch;
+        }
+        return [cx + waveX + x * scale, cy + y * scale];
+      });
+
+      // Connections
+      ctx.strokeStyle = "rgba(92,225,230,0.75)";
+      ctx.lineWidth = 5;
+      chains.forEach((ch) => {
+        ctx.beginPath();
+        ch.forEach((pi, k) => (k === 0 ? ctx.moveTo(pts[pi][0], pts[pi][1]) : ctx.lineTo(pts[pi][0], pts[pi][1])));
+        ctx.stroke();
+      });
+
+      // Palm bridge
+      ctx.beginPath();
+      [5, 9, 13, 17].forEach((pi, k) => (k === 0 ? ctx.moveTo(pts[pi][0], pts[pi][1]) : ctx.lineTo(pts[pi][0], pts[pi][1])));
+      ctx.stroke();
+
+      // Joints
+      pts.forEach(([px, py], idx) => {
+        const isTip = idx === 4 || idx === 8 || idx === 12 || idx === 16 || idx === 20;
+        ctx.beginPath();
+        ctx.arc(px, py, isTip ? 10 : 7, 0, Math.PI * 2);
+        ctx.fillStyle = isTip ? "#34d399" : "#ffffff";
+        ctx.shadowColor = isTip ? "#34d399" : "#5ce1e6";
+        ctx.shadowBlur = 14;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      });
+
+      // Pinch ring highlight between thumb tip (4) and index tip (8)
+      const mx = (pts[4][0] + pts[8][0]) / 2, my = (pts[4][1] + pts[8][1]) / 2;
+      ctx.beginPath();
+      ctx.arc(mx, my, 24 + Math.sin(t * 6) * 4, 0, Math.PI * 2);
+      ctx.strokeStyle = gIdx === 1 ? "rgba(52,211,153,0.9)" : "rgba(92,225,230,0.35)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

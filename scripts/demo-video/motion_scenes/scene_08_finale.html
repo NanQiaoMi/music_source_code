@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <link rel="stylesheet" href="apple_glass_base.css" />
+  <style>
+    .center-wrap {
+      position:relative; width:100%; height:100%;
+      display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;
+    }
+    .brand-title {
+      font-size:132px; font-weight:700; letter-spacing:-0.02em;
+      font-family:"Georgia", "Noto Serif SC", serif;
+      background:linear-gradient(180deg, #ffffff 35%, #dbeafe 100%);
+      -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+      filter:drop-shadow(0 18px 48px rgba(59,158,255,0.28));
+      animation:fadeUp 0.9s cubic-bezier(0.22,1,0.36,1) 0.25s both;
+    }
+    .brand-sub {
+      font-size:38px; color:#f5d494; font-weight:500; letter-spacing:0.04em; margin-top:10px;
+      animation:fadeUp 0.9s cubic-bezier(0.22,1,0.36,1) 0.45s both;
+    }
+    .chips-row {
+      display:flex; gap:16px; margin-top:34px;
+      animation:fadeUp 0.9s cubic-bezier(0.22,1,0.36,1) 0.65s both;
+    }
+    .tech-foot {
+      margin-top:42px; font-size:18px; color:var(--text-3); letter-spacing:0.12em;
+      animation:fadeUp 0.9s cubic-bezier(0.22,1,0.36,1) 0.85s both;
+    }
+    canvas#orbitCanvas { position:fixed; inset:0; width:100%; height:100%; z-index:0; pointer-events:none; }
+    .fg { position:relative; z-index:2; display:flex; flex-direction:column; align-items:center; }
+  </style>
+</head>
+<body>
+  <div class="ambient"></div>
+  <canvas id="orbitCanvas"></canvas>
+  <div class="stage" style="padding:0;">
+    <div class="center-wrap">
+      <div class="fg">
+        <div class="pill enter-1" style="margin-bottom:20px;"><span class="dot"></span>Where Sound Becomes Light</div>
+        <div class="brand-title">Canto</div>
+        <div class="brand-sub">声音化作光影 · 实时声学桌面工作站</div>
+        <div class="chips-row">
+          <span class="badge-chip">14 套 2048-FFT 实时可视化</span>
+          <span class="badge-chip">30 段 EQ & 17 节点 DSP</span>
+          <span class="badge-chip">3D 空间唱片架 & 灵动岛</span>
+          <span class="badge-chip">AI 情绪雷达 & 隔空手势</span>
+        </div>
+        <div class="tech-foot">NEXT.JS 16 · REACT 19 · THREE.JS · WEB AUDIO API · ELECTRON 41</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tracks = window.__CANTO_MOTION_TRACKS__ || [];
+    const imgs = tracks.map((t) => { const im = new Image(); im.src = t.cover; return im; });
+    const c = document.getElementById("orbitCanvas");
+
+    const t0 = performance.now();
+    function loop() {
+      const t = (performance.now() - t0) / 1000;
+      c.width = window.innerWidth * 2;
+      c.height = window.innerHeight * 2;
+      const ctx = c.getContext("2d");
+      const w = c.width, h = c.height, cx = w / 2, cy = h / 2;
+      ctx.clearRect(0, 0, w, h);
+
+      // Subtle astrolabe rings
+      [0.24, 0.36, 0.48].forEach((r, idx) => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, h * r, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(255,255,255,${0.08 - idx * 0.02})`;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      });
+
+      // Orbit all 15 genuine D:\CloudMusic album covers gently around the Canto brand core
+      const n = imgs.length;
+      imgs.forEach((im, i) => {
+        const ang = (i / Math.max(1, n)) * Math.PI * 2 + t * 0.16;
+        const rx = w * (0.37 + 0.04 * (i % 2));
+        const ry = h * (0.35 + 0.04 * ((i + 1) % 2));
+        const px = cx + Math.cos(ang) * rx;
+        const py = cy + Math.sin(ang) * ry;
+        const size = 96 + Math.sin(ang) * 18;
+        ctx.save();
+        ctx.globalAlpha = 0.28 + 0.24 * (0.5 + 0.5 * Math.sin(ang));
+        ctx.beginPath();
+        ctx.roundRect(px - size / 2, py - size / 2, size, size, 18);
+        ctx.clip();
+        if (im.complete && im.naturalWidth > 0) {
+          ctx.drawImage(im, px - size / 2, py - size / 2, size, size);
+        }
+        ctx.restore();
+        ctx.beginPath();
+        ctx.roundRect(px - size / 2, py - size / 2, size, size, 18);
+        ctx.strokeStyle = "rgba(255,255,255,0.22)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      });
+
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

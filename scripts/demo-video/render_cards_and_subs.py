@@ -256,12 +256,12 @@ def _ass_time(seconds: float) -> str:
 
 
 def build_global_subtitles(timeline_offsets: list[dict[str, Any]]) -> Path:
-    """Merge per-chapter subtitle cues into one screen-scaled ASS file."""
+    """Merge per-chapter subtitle cues into one screen-scaled ASS file positioned safely at top-center."""
     w, h = config.WIDTH, config.HEIGHT
-    font_size_main = max(26, int(h * 0.026))
-    font_size_sub = max(20, int(h * 0.019))
-    margin_l = int(w * 0.045)
-    margin_v = int(h * 0.055)
+    font_size_main = max(24, int(h * 0.023))
+    font_size_sub = max(18, int(h * 0.017))
+    margin_lr = int(w * 0.08)
+    margin_v_top = max(18, int(h * 0.022))
 
     header = f"""[Script Info]
 Title: Canto Full Demo Subtitles
@@ -272,8 +272,8 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: CantoPill,Microsoft YaHei UI,{font_size_main},&H00FFFFFF,&H000000FF,&H20000000,&HB012141C,-1,0,0,0,100,100,0.5,0,3,10,0,1,{margin_l},{margin_l},{margin_v + font_size_sub + 14},1
-Style: CantoDetail,Microsoft YaHei UI,{font_size_sub},&H00DCE8FF,&H000000FF,&H20000000,&HB012141C,0,0,0,0,100,100,0.3,0,3,8,0,1,{margin_l},{margin_l},{margin_v},1
+Style: CantoPill,Microsoft YaHei UI,{font_size_main},&H00FFFFFF,&H000000FF,&H28000000,&HC410131C,-1,0,0,0,100,100,0.4,0,3,9,0,8,{margin_lr},{margin_lr},{margin_v_top},1
+Style: CantoDetail,Microsoft YaHei UI,{font_size_sub},&H00DCE8FF,&H000000FF,&H28000000,&HC410131C,0,0,0,0,100,100,0.2,0,3,7,0,8,{margin_lr},{margin_lr},{margin_v_top + font_size_main + 16},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -299,7 +299,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 
 def render_all_cards() -> dict[str, Path]:
-    paths: dict[str, Path] = {"intro": render_intro_card(), "outro": render_outro_card()}
+    paths: dict[str, Path] = {}
     for ch in config.CHAPTERS:
         if ch.card_before:
             paths[f"card_{ch.id}"] = render_chapter_card(ch)
