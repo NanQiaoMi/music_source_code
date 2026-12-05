@@ -66,6 +66,7 @@ vi.mock("@/store/recommendationStore", () => ({
   useRecommendationStore: (selector: (state: unknown) => unknown) =>
     selector({
       addNegativeFeedback: vi.fn(),
+      playHistory: [],
     }),
 }));
 
@@ -96,5 +97,19 @@ describe("DailyRecommendation", () => {
     expect(html).toContain('aria-hidden="true"');
     expect(html).toContain("max-h-0");
     expect(html).toContain("group-hover:max-h-64");
+  });
+
+  it("shows real batch composition instead of hard-coded calibration copy", async () => {
+    const { DailyRecommendation } = await import("./DailyRecommendation");
+
+    const html = renderToStaticMarkup(
+      <DailyRecommendation isOpen={true} onClose={() => undefined} />
+    );
+
+    expect(html).toContain('data-testid="recommendation-batch-composition"');
+    expect(html).toContain("近期没听过");
+    expect(html).not.toContain("Calibrated");
+    expect(html).not.toContain("Anti-Monopoly");
+    expect(html).not.toContain("声学能量");
   });
 });

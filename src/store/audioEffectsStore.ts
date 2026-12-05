@@ -3,7 +3,6 @@ import { persist } from "zustand/middleware";
 import { BUILT_IN_EFFECT_PRESETS, getBuiltInEffectPreset, morph } from "@/lib/audio/effectsPresets";
 import { getAudioEffectsManager } from "@/lib/audio/AudioEffectsManager";
 import {
-  DEFAULT_EFFECTS,
   EFFECT_SCENES,
   clamp01,
   cloneDefaultEffects,
@@ -114,19 +113,13 @@ export const useAudioEffectsStore = create<AudioEffectsState>()(
         set({ activeScene: null, xyX: 0.5, xyY: 0.5, effects: cloneDefaultEffects() });
       },
 
+      // 只在策展好的场景之间随机，避免「随机挑效果 + 随机强度」拼出难听的组合。
       randomize: () => {
-        const ids = Object.keys(DEFAULT_EFFECTS) as AudioEffectType[];
-        const picked = ids.sort(() => Math.random() - 0.5).slice(0, 3);
-        const config = Object.fromEntries(
-          picked.map((id) => [id, { enabled: true, intensity: 0.25 + Math.random() * 0.65 }])
-        ) as Partial<Record<AudioEffectType, { enabled: boolean; intensity: number }>>;
-        set((state) => ({
-          effects: applyEffectConfig(state.effects, config),
-          activeScene: null,
-          activePresetId: null,
-          xyX: Math.random(),
-          xyY: Math.random(),
-        }));
+        const { activeScene } = get();
+        const candidates = EFFECT_SCENES.filter((scene) => scene.id !== activeScene);
+        const pool = candidates.length > 0 ? candidates : EFFECT_SCENES;
+        const scene = pool[Math.floor(Math.random() * pool.length)];
+        if (scene) get().applyScene(scene.id);
       },
 
       shuffleIntensity: () => {

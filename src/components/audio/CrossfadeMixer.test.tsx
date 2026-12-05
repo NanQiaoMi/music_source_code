@@ -240,4 +240,25 @@ describe("CrossfadeMixer", () => {
 
     await act(async () => root.unmount());
   });
+
+  it("ignores legacy BPM entries that were never measured by a detector", async () => {
+    const { useCrossfadeStore } = await import("@/store/crossfadeStore");
+    useCrossfadeStore.setState((state) => ({
+      bpmDatabase: [
+        ...state.bpmDatabase,
+        { songId: "from-song", bpm: 137, confidence: 0.9, timestamp: Date.now() },
+      ],
+    }));
+    const { container, root } = await renderMixer();
+
+    expect(container.textContent).not.toContain("137");
+    expect(container.textContent).toContain("未检测");
+    expect(container.textContent).toContain("0 首已检测 BPM");
+    const analyze = Array.from(container.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("分析 BPM")
+    );
+    expect(analyze?.hasAttribute("disabled")).toBe(true);
+
+    await act(async () => root.unmount());
+  });
 });

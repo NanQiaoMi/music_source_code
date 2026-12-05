@@ -344,7 +344,7 @@ export function AudioEffectsPanel({ isOpen, onClose }: AudioEffectsPanelProps) {
                         className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] py-3 text-sm font-medium text-white disabled:opacity-40"
                       >
                         <Shuffle className="h-4 w-4" />
-                        Randomize
+                        随机场景
                       </button>
                       <button
                         onClick={shuffleIntensity}
