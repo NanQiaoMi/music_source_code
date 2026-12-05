@@ -245,8 +245,7 @@ textarea {
 
   /* Hidden scrollbar utility */
   .scrollbar-hide::-webkit-scrollbar,
-  .no-scrollbar::-webkit-scrollbar,
-  ::-webkit-scrollbar.no-scrollbar {
+  .no-scrollbar::-webkit-scrollbar {
     display: none !important;
     width: 0 !important;
     height: 0 !important;
@@ -444,4 +443,45 @@ textarea {
 
 .animate-caustic-shimmer {
   animation: caustic-shimmer 8s ease-in-out infinite;
+}
+
+/* 时钟冒号呼吸（原为 framer-motion 的 JS 帧驱动，改成 CSS 以便统一暂停） */
+@keyframes clock-colon-breathe {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+.animate-clock-colon {
+  animation: clock-colon-breathe 2s ease-in-out infinite;
+}
+
+/* ─── 空闲动效门控（useAmbientMotionGate） ─────────────────────────────
+   装饰性无限动画位于大面积模糊/毛玻璃层之下，每帧都会迫使整层重新模糊。
+   只暂停 animation-play-state：画面停在当前帧，恢复时接着转，不会跳变。
+   1) 非当前播放的黑胶永远静止（含播放中时其它卡片）；
+   2) 未播放 / 减弱动态效果 / 可视化视图遮挡时，暂停其余装饰动画。
+   需要纳入门控的新动画加 .ambient-motion 类即可。 */
+:root .vinyl-rotating-idle,
+:root .animate-conic-sweep-idle {
+  animation-play-state: paused !important;
+}
+
+html[data-ambient-motion="paused"]
+  :is(
+    .animate-orb-1,
+    .animate-orb-2,
+    .animate-orb-3,
+    .animate-orb-4,
+    .animate-caustic-shimmer,
+    .vinyl-rotating-active,
+    .animate-conic-sweep-active,
+    .animate-clock-colon,
+    .ambient-motion
+  ) {
+  animation-play-state: paused !important;
 }
