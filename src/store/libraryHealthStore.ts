@@ -278,7 +278,7 @@ export function generateHealthReport(songs: Song[]): HealthReport {
           "Add a cover to make library browsing easier."
         )
       );
-    } else if (song.cover.startsWith("data:image/") && song.cover.length > 1_000_000) {
+    } else if (song.cover?.startsWith("data:image/") && song.cover.length > 1_000_000) {
       issues.push(
         createIssue(
           song.id,
