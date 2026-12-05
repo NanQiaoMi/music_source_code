@@ -23,7 +23,7 @@
 | 2026-10-20 | [Handwritten Aesthetic Deepening](./2026-10-20-handwritten-aesthetic-deepening.md)                        | Done           | 真实手书调研后的美学深化：中性纸 + 纸边线性暗角、字形 sprite 墨水质感、逐字大小/基线/字距抖动、焦点簇 + 撕纸片/拍立得/页边小字、分段转场去双字叠化；1080p draw 1.5ms、dpr4 0 丢帧、确定性像素一致、119 tests 通过。研究见 handwriting-research.md（本地调研文档，未随仓库保留）。          |
 | 2026-10-21 | [Architecture & Performance Optimization Master Plan](./2026-10-21-architecture-performance-optimization.md) | Active | 整合 4 份审计（store/渲染/音频/构建）；10 个 P0；S0-S8 路线（约 60-65 个逻辑 PR / ~129 个执行子 PR）；性能预算与质量门禁；D1-D8 决策。状态：规划完成，未修改产品代码。 |
 | 2026-10-21 | [Architecture & Performance Execution Pack](./2026-10-21-arch-perf-execution/README.md) | Active | 9 份实现级阶段计划（S0-S8）+ 74 任务 TRACKING + D1-D8/Q01-Q23 决策记录；逐任务文件级步骤/测试/验收/回滚。状态：计划包完成，实施未开始；关键阻塞 Q01/Q02/Q04/Q05/Q07/Q10。 |
-| 2026-12-05 | [Canto 功能补全与去 AI 感重设计](./2026-12-05-canto-honesty-and-restraint-redesign.md) | Draft | 问题清单（搜索音源 / 曲库 / 推荐情感矩阵 / AI 感 15 条实例）、只做减法的设计规则、7 阶段 25 个 PR 与实机验收清单；待用户确认 §8 四个问题后实施。 |
+| 2026-12-05 | [Canto 功能补全与去 AI 感重设计](./2026-12-05-canto-honesty-and-restraint-redesign.md) | Active | 问题清单（搜索音源 / 曲库 / 推荐情感矩阵 / AI 感 15 条实例）、只做减法的设计规则、7 阶段 25 个 PR 与实机验收清单；2026-12-05 用户确认，强调色中性白、开屏不动、在线推荐默认开。 |
 
 ## Active Design Review
 
