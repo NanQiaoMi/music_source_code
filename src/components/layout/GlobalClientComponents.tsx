@@ -27,6 +27,7 @@ import { GestureController } from "@/components/interaction/GestureController";
 import { GestureFeedback } from "@/components/interaction/GestureFeedback";
 import { AILinerNotes } from "@/components/widgets/AILinerNotes";
 import { TopEdgeSearchTrigger } from "@/components/layout/TopEdgeSearchTrigger";
+import { CantoSplashScreen } from "@/components/layout/splash/CantoSplashScreen";
 import { PanelErrorBoundary } from "@/components/shared/PanelErrorBoundary";
 import { SourceManagementModal } from "@/components/sources/SourceManagementModal";
 import { GlassToastContainer } from "@/components/shared/GlassToast";
@@ -55,6 +56,8 @@ export function GlobalClientComponents() {
 
   return (
     <>
+      {/* 开屏：SSR 首帧即覆盖全屏，播完后自行卸载；是否播放由 <head> 引导脚本决定 */}
+      <CantoSplashScreen />
       <TopEdgeSearchTrigger />
       {isDataManagerRoute ? (
         <DataManagerPlayerDock />

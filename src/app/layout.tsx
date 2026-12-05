@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { GlobalClientComponents } from "@/components/layout/GlobalClientComponents";
 import { ThemeBootScript } from "@/components/layout/ThemeBootScript";
+import { CantoSplashBootScript } from "@/components/layout/splash/splashBoot";
 import { PanelErrorBoundary } from "@/components/shared/PanelErrorBoundary";
 
 export const metadata: Metadata = {
@@ -23,6 +24,7 @@ export default function RootLayout({
     <html lang="zh-CN" className="dark" suppressHydrationWarning>
       <head>
         <ThemeBootScript />
+        <CantoSplashBootScript />
       </head>
       <body className="w-screen h-screen overflow-hidden" suppressHydrationWarning>
         {/* 最后一道防线：任何未被面板级边界捕获的渲染错误都不再把整树卸载成白屏，
