@@ -359,7 +359,7 @@ export const GlassProgressBar: React.FC<GlassProgressBarProps> = memo(
               }}
             >
               {/* Subtle internal liquid shimmer sweep */}
-              <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent -translate-x-full animate-[shimmer_2.5s_infinite]" />
+              <div className="ambient-motion absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent -translate-x-full animate-[shimmer_2.5s_infinite]" />
             </div>
           </div>
 
