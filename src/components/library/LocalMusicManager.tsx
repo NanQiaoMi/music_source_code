@@ -23,6 +23,7 @@ import Image from "next/image";
 
 import type { MediaTagResult } from "jsmediatags";
 import { DIRECTORY_INPUT_PROPS } from "./directoryInputProps";
+import { createPlaceholderCover } from "@/utils/placeholderCover";
 
 // Supported audio formats
 const SUPPORTED_AUDIO_FORMATS = [".mp3", ".wav", ".flac", ".aac", ".ogg", ".m4a", ".wma", ".opus"];
@@ -59,13 +60,12 @@ export const LocalMusicManager: React.FC = () => {
         title: music.title,
         artist: music.artist,
         album: music.album,
-        cover:
-          music.coverData ||
-          "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=600&h=600&fit=crop",
+        cover: music.coverData || createPlaceholderCover(music.title, music.artist),
         audioUrl: `stored://${music.id}`, // Special protocol for stored files
         lyrics: music.lyrics, // Include lyrics from stored music
         duration: music.duration,
         source: "local",
+        addedAt: typeof music.addedAt === "number" ? music.addedAt : undefined,
       }));
 
       setLocalSongs(songList);
@@ -273,7 +273,7 @@ export const LocalMusicManager: React.FC = () => {
             album: storedMusic.album,
             cover:
               storedMusic.coverData ||
-              "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=600&h=600&fit=crop",
+              createPlaceholderCover(storedMusic.title, storedMusic.artist),
             audioUrl: `stored://${storedMusic.id}`,
             lyrics: lyricsContent,
             duration: storedMusic.duration,

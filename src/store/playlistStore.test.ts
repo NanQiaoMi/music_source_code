@@ -47,6 +47,8 @@ function resetPlaylistStore() {
     searchQuery: "",
     filteredSongs: [],
     selectedSongIds: new Set<string>(),
+    libraryLoadStatus: "idle",
+    libraryLoadError: null,
   });
 }
 
@@ -84,6 +86,56 @@ describe("playlistStore - initialization", () => {
     );
     expect(state.filteredSongs.map((song) => song.id)).toEqual(["stored-1"]);
     expect(state.recentPlayed.map((song) => song.id)).toEqual(["stored-1"]);
+  });
+
+  it("keeps the real addedAt from IndexedDB instead of inventing one", async () => {
+    vi.mocked(getAllStoredMusic).mockResolvedValue([
+      { ...createStoredMusic("a"), addedAt: 1_700_000_000_000 },
+      { ...createStoredMusic("b"), addedAt: 1_600_000_000_000 },
+    ]);
+
+    await usePlaylistStore.getState().initializePlaylist();
+
+    const byId = new Map(usePlaylistStore.getState().songs.map((song) => [song.id, song]));
+    expect(byId.get("a")?.addedAt).toBe(1_700_000_000_000);
+    expect(byId.get("b")?.addedAt).toBe(1_600_000_000_000);
+  });
+
+  it("uses an offline placeholder cover for stored songs without artwork", async () => {
+    vi.mocked(getAllStoredMusic).mockResolvedValue([createStoredMusic("no-cover")]);
+
+    await usePlaylistStore.getState().initializePlaylist();
+
+    const cover = usePlaylistStore.getState().songs[0].cover ?? "";
+    expect(cover.startsWith("data:image/svg+xml")).toBe(true);
+    expect(cover).not.toContain("unsplash");
+  });
+
+  it("gives demo songs a stable zero play count", async () => {
+    vi.mocked(getAllStoredMusic).mockResolvedValue([]);
+
+    await usePlaylistStore.getState().initializePlaylist();
+
+    expect(usePlaylistStore.getState().songs.every((song) => song.playCount === 0)).toBe(true);
+  });
+
+  it("does not fall back to demo songs when reading the library fails", async () => {
+    vi.mocked(getAllStoredMusic).mockRejectedValue(new Error("IDB blocked"));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await usePlaylistStore.getState().initializePlaylist();
+
+    const state = usePlaylistStore.getState();
+    expect(state.songs).toEqual([]);
+    expect(state.libraryLoadStatus).toBe("error");
+    expect(state.libraryLoadError).toBe("IDB blocked");
+    consoleError.mockRestore();
+
+    vi.mocked(getAllStoredMusic).mockResolvedValue([createStoredMusic("after-retry")]);
+    await usePlaylistStore.getState().initializePlaylist();
+    expect(usePlaylistStore.getState().libraryLoadStatus).toBe("ready");
+    expect(usePlaylistStore.getState().libraryLoadError).toBeNull();
+    expect(usePlaylistStore.getState().songs.map((song) => song.id)).toEqual(["after-retry"]);
   });
 });
 

@@ -4,6 +4,7 @@ import { associateLyricsWithAudioFiles } from "@/services/lyricsService";
 import { saveMusicFile, StoredMusic } from "@/services/localMusicStorage";
 
 import type { MediaTagResult } from "jsmediatags";
+import { createPlaceholderCover } from "@/utils/placeholderCover";
 
 export interface LocalImportResult {
   success: boolean;
@@ -125,8 +126,7 @@ async function processAudioFile(
     ]);
     let cover = metadata.cover;
     if (!cover && coverFile) cover = URL.createObjectURL(coverFile);
-    if (!cover)
-      cover = "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=600&h=600&fit=crop";
+    if (!cover) cover = createPlaceholderCover(metadata.title || file.name, metadata.artist || "");
 
     const id = generateSongId();
     const roundedDuration = Math.round(duration) || 180;

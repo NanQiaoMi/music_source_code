@@ -3,6 +3,7 @@ import { songsData, searchSongs, filterSongsByArtist, filterSongsByAlbum } from 
 import { getAllStoredMusic } from "@/services/localMusicStorage";
 import { getCoverFromCache, saveCoverToCache, deleteCoverFromCache } from "@/services/coverCache";
 import { Song } from "@/types/song";
+import { createPlaceholderCover } from "@/utils/placeholderCover";
 
 export type { Song };
 
@@ -13,6 +14,9 @@ export interface PlaylistState {
   searchQuery: string;
   filteredSongs: Song[];
   selectedSongIds: Set<string>;
+  /** 曲库（IndexedDB）读取状态；失败时不回落 demo，由界面给出错误条与重试。 */
+  libraryLoadStatus: "idle" | "loading" | "ready" | "error";
+  libraryLoadError: string | null;
 
   initializePlaylist: () => Promise<void>;
   addSong: (song: Song) => void;
@@ -41,35 +45,45 @@ export const usePlaylistStore = create<PlaylistState>((set, get) => ({
   searchQuery: "",
   filteredSongs: [],
   selectedSongIds: new Set<string>(),
+  libraryLoadStatus: "idle",
+  libraryLoadError: null,
 
   initializePlaylist: async () => {
     const songsDataLength = songsData.length;
     const demoSongs = songsData.map((song, index) => ({
       ...song,
       addedAt: Date.now() - (songsDataLength - index) * 86400000,
-      playCount: Math.floor(Math.random() * 20),
+      // demo 歌没有真实播放记录，固定 0，避免每次启动随机数污染统计与推荐。
+      playCount: 0,
     }));
 
-    let storedSongs: Song[] = [];
+    set({ libraryLoadStatus: "loading", libraryLoadError: null });
+
+    let storedSongs: Song[];
     try {
       const stored = await getAllStoredMusic();
-      storedSongs = stored.map((music, index) => ({
+      storedSongs = stored.map((music) => ({
         id: music.id,
         title: music.title,
         artist: music.artist,
         album: music.album,
-        cover:
-          music.coverData ||
-          "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=600&h=600&fit=crop",
+        cover: music.coverData || createPlaceholderCover(music.title, music.artist),
         audioUrl: `stored://${music.id}`,
         lyrics: music.lyrics,
         duration: music.duration,
         source: "local" as const,
-        addedAt: Date.now() - (stored.length - index) * 86400000,
+        // 用导入时写入 IndexedDB 的真实时间；极早期记录可能没有这个字段，宁可留空也不伪造。
+        addedAt: typeof music.addedAt === "number" ? music.addedAt : undefined,
         playCount: 0,
       }));
     } catch (error) {
       console.error("Error loading stored music:", error);
+      // 读取失败时不回落 demo：否则用户会以为自己的曲库被清空、被示例歌替换。
+      set({
+        libraryLoadStatus: "error",
+        libraryLoadError: error instanceof Error ? error.message : String(error),
+      });
+      return;
     }
 
     const allSongs = storedSongs.length > 0 ? storedSongs : demoSongs;
@@ -80,6 +94,8 @@ export const usePlaylistStore = create<PlaylistState>((set, get) => ({
       songs: allSongs,
       filteredSongs: allSongs,
       recentPlayed: allSongs,
+      libraryLoadStatus: "ready",
+      libraryLoadError: null,
     });
 
     // Background task: Update covers from cache asynchronously without blocking the main thread

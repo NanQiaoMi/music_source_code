@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { HealthIssueType, Song } from "@/types/song";
+import { isPlaceholderCover } from "@/utils/placeholderCover";
 
 export type LibraryIssueSeverity = "critical" | "warning" | "info";
 export type LibraryIssueAction = "remove" | "edit" | "rescan" | "ignore";
@@ -266,7 +267,7 @@ export function generateHealthReport(songs: Song[]): HealthReport {
       );
     }
 
-    if (!song.cover || song.cover === "/default-cover.png") {
+    if (!song.cover || song.cover === "/default-cover.png" || isPlaceholderCover(song.cover)) {
       missingCover.push(song.id);
       issues.push(
         createIssue(
