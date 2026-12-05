@@ -7,8 +7,7 @@
  * - half-open：只放行 **一个** 探测请求；成功 -> closed，失败 -> 重新 open。
  *
  * 与旧的 EndpointCircuitBreaker（阶梯式 cooling，仅调试 UI 使用）并存：
- * 那个没有三态、不可注入时钟，语义也不同，改它会连带改 44 行既有测试与
- * AppleAudioSourceInspector 的行为。统一留待 S7-1c。
+ * 那个没有三态、不可注入时钟，语义也不同，改它会连带改 44 行既有测试。统一留待 S7-1c。
  *
  * 纯模块：无 store / 无 React / 无全局定时器，时钟可注入，便于单测。
  */

@@ -72,7 +72,7 @@ src/
 │   ├── visualization/         # 当前挂载的 V7 可视化（14 effects）
 │   ├── emotion/               # 情感矩阵：EmotionMatrixView, EmotionVisualizer
 │   ├── lyrics/                # 歌词系统：FullscreenLyrics, LyricSettingsPanel, 搜索/导入/封面编辑
-│   ├── library/               # 音乐库管理：DataManager, SmartPlaylistPanel, BackupRestorePanel, 等
+│   ├── library/               # 音乐库管理：UnifiedDataManagerHub, SmartPlaylistPanel, BackupRestorePanel, 等
 │   ├── settings/              # 设置面板：SettingsPanel, AISettingsPanel, KeyboardShortcutsHelp, VisualSettings
 │   ├── features-v7/           # 特性开关面板：ABLoop, AudioEffects, HealthCheck, Recording, ProfessionalTools
 │   ├── interaction/           # 手势/语音/视觉：GestureController, FingerprintScanner, SpeechSynthesis

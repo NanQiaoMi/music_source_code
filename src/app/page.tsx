@@ -34,13 +34,6 @@ const VisualizationView = dynamic(
 );
 
 // Global Features & Feedback (Lazy Loaded)
-const FeatureButtonsContainer = dynamic(
-  () =>
-    import("@/components/features-v7/FeatureButtonsContainer").then(
-      (m) => m.FeatureButtonsContainer
-    ),
-  { ssr: false }
-);
 const DesktopLyrics = dynamic(
   () => import("@/components/features-v7/DesktopLyrics").then((m) => m.DesktopLyrics),
   { ssr: false }
@@ -124,7 +117,6 @@ export default function Home() {
       <DesktopLyrics />
       {currentView === "player" && (
         <PanelErrorBoundary panelName="Player HUD Overlay">
-          <FeatureButtonsContainer />
           <GlassRadarWidget />
           <MusicBackstory />
         </PanelErrorBoundary>
