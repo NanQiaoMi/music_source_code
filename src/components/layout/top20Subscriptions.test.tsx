@@ -4,7 +4,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Song } from "@/types/song";
 import type { EmotionPoint } from "@/types/emotion";
-import { AIToolbox } from "@/components/layout/AIToolbox";
 import {
   AudioQualityDisplay,
   HiResBadge,
@@ -16,13 +15,11 @@ import { PlayerSkinsPanel } from "@/components/player/PlayerSkinsPanel";
 import { QueuePanel } from "@/components/player/QueuePanel";
 import { SourceManagementModal } from "@/components/sources/SourceManagementModal";
 import { VisualizationSettingsPanel } from "@/components/visualization/VisualizationSettingsPanel";
-import { useAIStore } from "@/store/aiStore";
 import { useAudioStore } from "@/store/audioStore";
 import { useEmotionStore } from "@/store/emotionStore";
 import { useHiResStore } from "@/store/hiresStore";
 import { useQueueStore } from "@/store/queueStore";
 import { useSourceConfigStore } from "@/store/sourceConfigStore";
-import { usePanelStore } from "@/store/panelStore";
 import { useUIStore } from "@/store/uiStore";
 import { useUiShellStore } from "@/store/uiShellStore";
 import { useOfflineDownloadStore } from "@/store/useOfflineDownloadStore";
@@ -218,13 +215,6 @@ const subscriptionCases: SubscriptionCase[] = [
       useVisualSettingsStore.setState({
         customThemes: [...initialVisualSettingsState.customThemes],
       }),
-  },
-  {
-    name: "AIToolbox",
-    make: () => <AIToolbox />,
-    unrelated: () => useAIStore.setState({ configs: [...useAIStore.getState().configs] }),
-    related: () =>
-      usePanelStore.setState({ panels: { ...usePanelStore.getState().panels, aiSettings: true } }),
   },
 ];
 
