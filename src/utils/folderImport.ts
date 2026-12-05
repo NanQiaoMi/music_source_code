@@ -1,5 +1,6 @@
 import { Song } from "@/types/song";
 import { generateSongId } from "./songValidation";
+import { createPlaceholderCover } from "@/utils/placeholderCover";
 
 export interface FolderImportResult {
   success: boolean;
@@ -87,8 +88,7 @@ async function processAudioFile(file: File, coverFile?: File): Promise<Song | nu
   }
 
   // Create cover URL if image file provided
-  let coverUrl =
-    "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=600&h=600&fit=crop";
+  let coverUrl = createPlaceholderCover(metadata.title || file.name, metadata.artist || "");
   if (coverFile) {
     coverUrl = URL.createObjectURL(coverFile);
   }
@@ -206,8 +206,7 @@ export async function importSingleSong(
     return null;
   }
 
-  let coverUrl =
-    "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=600&h=600&fit=crop";
+  let coverUrl = createPlaceholderCover(metadata.title || audioFile.name, metadata.artist || "");
   if (metadata.cover) {
     coverUrl = URL.createObjectURL(metadata.cover);
   }

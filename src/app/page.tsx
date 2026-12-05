@@ -13,6 +13,7 @@ import dynamic from "next/dynamic";
 import { HomeView } from "@/components/layout/HomeView";
 import { Apple3DQueueDrawer } from "@/components/player/Apple3DQueueDrawer";
 import { PanelOrchestrator } from "@/components/layout/PanelOrchestrator";
+import { LibraryLoadErrorBanner } from "@/components/library/LibraryLoadErrorBanner";
 import { VisualTokens } from "@/components/layout/VisualTokens";
 import { PanelErrorBoundary } from "@/components/shared/PanelErrorBoundary";
 
@@ -134,6 +135,7 @@ export default function Home() {
 
       {/* ─── Feature Panels Orchestration ──────────────────────────── */}
       <PanelOrchestrator />
+      <LibraryLoadErrorBanner />
 
       {/* ─── Transition Overlay ───────────────────────────────────── */}
       {isTransitioning && (

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { HealthIssueType, Song } from "@/types/song";
+import { isMissingCover } from "@/utils/placeholderCover";
 
 export type LibraryIssueSeverity = "critical" | "warning" | "info";
 export type LibraryIssueAction = "remove" | "edit" | "rescan" | "ignore";
@@ -222,7 +223,6 @@ export function generateHealthReport(songs: Song[]): HealthReport {
   const missingMetadata: string[] = [];
   const missingCover: string[] = [];
   const missingLyrics: string[] = [];
-
   const seenMetadata: Record<string, string[]> = {};
 
   songs.forEach((song) => {
@@ -266,7 +266,7 @@ export function generateHealthReport(songs: Song[]): HealthReport {
       );
     }
 
-    if (!song.cover || song.cover === "/default-cover.png") {
+    if (isMissingCover(song.cover)) {
       missingCover.push(song.id);
       issues.push(
         createIssue(
@@ -278,7 +278,7 @@ export function generateHealthReport(songs: Song[]): HealthReport {
           "Add a cover to make library browsing easier."
         )
       );
-    } else if (song.cover.startsWith("data:image/") && song.cover.length > 1_000_000) {
+    } else if (song.cover?.startsWith("data:image/") && song.cover.length > 1_000_000) {
       issues.push(
         createIssue(
           song.id,
