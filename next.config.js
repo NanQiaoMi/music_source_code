@@ -7,6 +7,22 @@ const nextConfig = {
   typescript: {
     ignoreBuildErrors: false,
   },
+  // Turbopack (used by `npm run dev`) equivalents of the webpack() config below.
+  // Production builds still run `next build --webpack`; splitChunks is build-only.
+  serverExternalPackages: ["@xenova/transformers", "onnxruntime-node", "sharp"],
+  turbopack: {
+    // Pin the root so git worktrees nested in the main checkout don't pick the
+    // parent lockfile as workspace root (breaks the relative aliases below).
+    root: __dirname,
+    resolveAlias: {
+      // webpack: resolve.fallback = false (client + server)
+      "react-native-fs": "./scripts/empty-module.js",
+      // webpack: resolve.fallback = false; on the server these are externals
+      fs: { browser: "./scripts/empty-module.js" },
+      sharp: { browser: "./scripts/empty-module.js" },
+      "onnxruntime-node": { browser: "./scripts/empty-module.js" },
+    },
+  },
   webpack: (config, { isServer }) => {
     // ... webpack config (preserving existing)
     if (isServer) {
