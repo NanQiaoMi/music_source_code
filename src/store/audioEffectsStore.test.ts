@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BUILT_IN_EFFECT_PRESETS } from "@/lib/audio/effectsPresets";
-import { useAudioEffectsStore } from "./audioEffectsStore";
+import { EFFECT_SCENES, useAudioEffectsStore } from "./audioEffectsStore";
 
 vi.mock("@/lib/audio/AudioEffectsManager", () => ({
   getAudioEffectsManager: () => ({
@@ -62,5 +62,18 @@ describe("audioEffectsStore", () => {
 
     expect(useAudioEffectsStore.getState().activePresetId).toBeNull();
     expect(useAudioEffectsStore.getState().morphState).toBeNull();
+  });
+
+  it("randomize switches to a different curated scene instead of random effect mixes", () => {
+    const first = EFFECT_SCENES[0];
+    useAudioEffectsStore.getState().applyScene(first.id);
+
+    for (let i = 0; i < 10; i += 1) {
+      const before = useAudioEffectsStore.getState().activeScene;
+      useAudioEffectsStore.getState().randomize();
+      const after = useAudioEffectsStore.getState().activeScene;
+      expect(EFFECT_SCENES.map((scene) => scene.id)).toContain(after);
+      if (EFFECT_SCENES.length > 1) expect(after).not.toBe(before);
+    }
   });
 });

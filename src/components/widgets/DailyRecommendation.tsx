@@ -22,7 +22,6 @@ import {
   Sunset,
   Moon,
   Zap,
-  Activity,
   Headphones,
   ChevronLeft,
   ChevronRight,
@@ -92,6 +91,7 @@ export const DailyRecommendation: React.FC<DailyRecommendationProps> = ({ isOpen
   const listeningStats = useStatsAchievementsStore((state) => state.listeningStats);
   const addNegativeFeedback = useRecommendationStore((state) => state.addNegativeFeedback);
   const clearNegativeFeedback = useRecommendationStore((state) => state.clearNegativeFeedback);
+  const playHistory = useRecommendationStore((state) => state.playHistory);
   const isFavorite = useFavoritesStore((state) => state.isFavorite);
   const toggleFavorite = useFavoritesStore((state) => state.toggleFavorite);
 
@@ -127,6 +127,21 @@ export const DailyRecommendation: React.FC<DailyRecommendationProps> = ({ isOpen
   const totalDuration = useMemo(() => {
     return displayedSongs.reduce((acc, s) => acc + (s.duration || 0), 0);
   }, [displayedSongs]);
+
+  // 本批构成：只展示能从数据里算出来的东西（歌手数、没听过的首数），不写装饰性指标。
+  const batchComposition = useMemo(() => {
+    const playedIds = new Set([
+      ...playHistory.map((record) => record.songId),
+      ...history.map((song) => song.id),
+    ]);
+    const artists = new Set(
+      displayedSongs
+        .map((song) => song.artist?.trim())
+        .filter((artist): artist is string => !!artist)
+    );
+    const unplayed = displayedSongs.filter((song) => !playedIds.has(song.id)).length;
+    return { artistCount: artists.size, unplayedCount: unplayed };
+  }, [displayedSongs, history, playHistory]);
 
   const recommendationReasons = useMemo(() => {
     const topArtists = (listeningStats.topArtists || []).slice(0, 5).map((item) => item.artist);
@@ -913,38 +928,30 @@ export const DailyRecommendation: React.FC<DailyRecommendationProps> = ({ isOpen
                 </div>
               </div>
 
-              {/* ─── 🔲 BENTO BLOCK 4: AI 偏好能量组件 (Col-span 5) ─── */}
-              <div className="lg:col-span-5 rounded-[22px] border border-white/[0.12] bg-white/[0.03] p-4 shadow-[0_12px_32px_rgba(0,0,0,0.35),inset_0_1px_1px_rgba(255,255,255,0.12)] backdrop-blur-xl flex flex-col justify-between">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="p-1.5 rounded-xl bg-white/[0.08] border border-white/10">
-                      <Activity className="h-4 w-4 text-white/80" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-white">AI 声学能量与健康校准</div>
-                      <div className="text-[10.5px] text-white/50">
-                        Anti-Monopoly & Quality Shield
-                      </div>
-                    </div>
+              {/* 本批构成：全部来自当前推荐列表与播放历史的真实统计 */}
+              <div
+                data-testid="recommendation-batch-composition"
+                className="lg:col-span-5 rounded-[22px] border border-white/[0.12] bg-white/[0.03] p-4 flex flex-col justify-between"
+              >
+                <div className="text-xs font-semibold text-white">本批构成</div>
+                <dl className="mt-3 grid grid-cols-3 gap-2 text-white">
+                  <div>
+                    <dt className="text-[12px] text-white/50">首数</dt>
+                    <dd className="text-lg font-semibold tabular-nums">{displayedSongs.length}</dd>
                   </div>
-
-                  {/* 5 柱动态跳动微波形 */}
-                  <div className="flex items-end gap-[3px] h-5">
-                    <span className="w-1 bg-white/70 rounded-full animate-[bounce_1.1s_infinite_100ms] h-full" />
-                    <span className="w-1 bg-white/50 rounded-full animate-[bounce_1.1s_infinite_400ms] h-3" />
-                    <span className="w-1 bg-white/80 rounded-full animate-[bounce_1.1s_infinite_200ms] h-4.5" />
-                    <span className="w-1 bg-white/60 rounded-full animate-[bounce_1.1s_infinite_500ms] h-2.5" />
-                    <span className="w-1 bg-white/90 rounded-full animate-[bounce_1.1s_infinite_300ms] h-4" />
+                  <div>
+                    <dt className="text-[12px] text-white/50">歌手</dt>
+                    <dd className="text-lg font-semibold tabular-nums">
+                      {batchComposition.artistCount}
+                    </dd>
                   </div>
-                </div>
-
-                <div className="mt-3 pt-2.5 border-t border-white/[0.06] flex items-center justify-between text-[10.5px] text-white/50">
-                  <span className="flex items-center gap-1">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                    歌手防霸屏与杂音过滤已生效
-                  </span>
-                  <span className="font-mono text-white/70">100% Calibrated</span>
-                </div>
+                  <div>
+                    <dt className="text-[12px] text-white/50">近期没听过</dt>
+                    <dd className="text-lg font-semibold tabular-nums">
+                      {batchComposition.unplayedCount}
+                    </dd>
+                  </div>
+                </dl>
               </div>
             </div>
           )}

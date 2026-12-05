@@ -4,6 +4,7 @@ import React, { memo, useState, useCallback, useEffect } from "react";
 import { resolveAudioSourceBlob } from "@/lib/audio/audioSource";
 import { renderCrossfadePreview } from "@/lib/audio/crossfadeRenderer";
 import { canRenderCrossfadePreview, detect } from "@/lib/audio/processingCapabilities";
+import { isDetectedBPM } from "@/lib/audio/bpmInfo";
 import { useCrossfadeStore } from "@/store/crossfadeStore";
 import { usePlaylistStore } from "@/store/playlistStore";
 import { selectSongs } from "@/store/selectors/playlistSelectors";
@@ -38,9 +39,7 @@ interface CrossfadeSongRowProps {
   index: number;
   selected: boolean;
   bpm?: number;
-  analyzing: boolean;
   onToggle: (songId: string) => void;
-  onAnalyze: (songId: string) => void;
 }
 
 /** One BPM-analysis song row; scrolling only mounts the visible window (S4-6b). */
@@ -49,9 +48,7 @@ const CrossfadeSongRow = memo(function CrossfadeSongRow({
   index,
   selected,
   bpm,
-  analyzing,
   onToggle,
-  onAnalyze,
 }: CrossfadeSongRowProps) {
   return (
     <div
@@ -83,16 +80,7 @@ const CrossfadeSongRow = memo(function CrossfadeSongRow({
           <span className="text-gray-500 text-xs">BPM</span>
         </div>
       ) : (
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onAnalyze(song.id);
-          }}
-          disabled={analyzing}
-          className="px-2 py-1 text-xs bg-white/10 hover:bg-white/20 rounded transition-colors text-gray-300"
-        >
-          分析
-        </button>
+        <span className="text-xs text-gray-500">未检测</span>
       )}
     </div>
   );
@@ -108,7 +96,6 @@ const CrossfadeMixer: React.FC<CrossfadeMixerProps> = ({ isOpen, onClose }) => {
   const setSettings = useCrossfadeStore((state) => state.setSettings);
   const getBPMInfo = useCrossfadeStore((state) => state.getBPMInfo);
   const addToQueue = useCrossfadeStore((state) => state.addToQueue);
-  const addBPMInfo = useCrossfadeStore((state) => state.addBPMInfo);
   const updateQueueItemStatus = useCrossfadeStore((state) => state.updateQueueItemStatus);
   const incrementProcessed = useCrossfadeStore((state) => state.incrementProcessed);
   const removeFromQueue = useCrossfadeStore((state) => state.removeFromQueue);
@@ -119,7 +106,6 @@ const CrossfadeMixer: React.FC<CrossfadeMixerProps> = ({ isOpen, onClose }) => {
   const songs = usePlaylistStore(selectSongs);
   const [activeTab, setActiveTab] = useState<"analyze" | "queue" | "settings">("analyze");
   const [selectedSongs, setSelectedSongs] = useState<string[]>([]);
-  const [analyzing, setAnalyzing] = useState(false);
   const [previewBPM, setPreviewBPM] = useState<Record<string, number>>({});
   const capabilities = detect();
   const crossfadePreviewAvailable = canRenderCrossfadePreview(capabilities);
@@ -128,59 +114,12 @@ const CrossfadeMixer: React.FC<CrossfadeMixerProps> = ({ isOpen, onClose }) => {
     const bpmMap: Record<string, number> = {};
     songs.forEach((song) => {
       const info = getBPMInfo(song.id);
-      if (info) {
+      if (isDetectedBPM(info)) {
         bpmMap[song.id] = info.bpm;
       }
     });
     queueMicrotask(() => setPreviewBPM(bpmMap));
   }, [songs, bpmDatabase, getBPMInfo]);
-
-  const handleAnalyzeSong = useCallback(
-    async (songId: string) => {
-      setAnalyzing(true);
-      try {
-        const bpm = 100 + Math.random() * 80;
-        const bpmInfo = {
-          songId,
-          bpm: Math.round(bpm),
-          confidence: 0.7 + Math.random() * 0.3,
-          timestamp: Date.now(),
-        };
-
-        addBPMInfo(bpmInfo);
-
-        setPreviewBPM((prev) => ({
-          ...prev,
-          [songId]: Math.round(bpm),
-        }));
-      } catch (error) {
-        console.error("BPM analysis failed:", error);
-      }
-      setAnalyzing(false);
-    },
-    [addBPMInfo]
-  );
-
-  const handleAnalyzeSelected = useCallback(async () => {
-    setAnalyzing(true);
-    for (const songId of selectedSongs) {
-      const bpm = 100 + Math.random() * 80;
-      const bpmInfo = {
-        songId,
-        bpm: Math.round(bpm),
-        confidence: 0.7 + Math.random() * 0.3,
-        timestamp: Date.now(),
-      };
-
-      addBPMInfo(bpmInfo);
-
-      setPreviewBPM((prev) => ({
-        ...prev,
-        [songId]: Math.round(bpm),
-      }));
-    }
-    setAnalyzing(false);
-  }, [addBPMInfo, selectedSongs]);
 
   const handleFindPairs = useCallback(() => {
     const songsWithBPM = songs
@@ -220,12 +159,10 @@ const CrossfadeMixer: React.FC<CrossfadeMixerProps> = ({ isOpen, onClose }) => {
         index={index}
         selected={selectedSongs.includes(song.id)}
         bpm={previewBPM[song.id]}
-        analyzing={analyzing}
         onToggle={toggleSongSelection}
-        onAnalyze={handleAnalyzeSong}
       />
     ),
-    [selectedSongs, previewBPM, analyzing, toggleSongSelection, handleAnalyzeSong]
+    [selectedSongs, previewBPM, toggleSongSelection]
   );
 
   const handleStartMixing = useCallback(async () => {
@@ -417,8 +354,10 @@ const CrossfadeMixer: React.FC<CrossfadeMixerProps> = ({ isOpen, onClose }) => {
                         <span className="text-emerald-400 font-bold">{selectedSongs.length}</span>{" "}
                         首歌曲
                         <span className="mx-2">|</span>
-                        <span className="text-emerald-400 font-bold">{songs.length}</span> 首已分析
-                        BPM
+                        <span className="text-emerald-400 font-bold">
+                          {Object.keys(previewBPM).length}
+                        </span>{" "}
+                        首已检测 BPM
                       </div>
                       <div className="flex gap-2">
                         <button
@@ -434,12 +373,13 @@ const CrossfadeMixer: React.FC<CrossfadeMixerProps> = ({ isOpen, onClose }) => {
                           清除
                         </button>
                         <button
-                          onClick={handleAnalyzeSelected}
-                          disabled={selectedSongs.length === 0 || analyzing}
-                          className="px-4 py-1.5 text-xs bg-emerald-500 hover:bg-emerald-600 disabled:bg-gray-600 disabled:cursor-not-allowed rounded-lg transition-colors text-white font-medium flex items-center gap-2"
+                          type="button"
+                          disabled
+                          title="节拍检测正在重写，暂不可用"
+                          className="px-4 py-1.5 text-xs bg-gray-600 cursor-not-allowed rounded-lg text-white/70 font-medium flex items-center gap-2"
                         >
                           <Activity className="w-3 h-3" />
-                          {analyzing ? "分析中..." : "分析 BPM"}
+                          分析 BPM（暂不可用）
                         </button>
                         <button
                           onClick={handleFindPairs}
@@ -479,9 +419,7 @@ const CrossfadeMixer: React.FC<CrossfadeMixerProps> = ({ isOpen, onClose }) => {
                             index={index}
                             selected={selectedSongs.includes(song.id)}
                             bpm={previewBPM[song.id]}
-                            analyzing={analyzing}
                             onToggle={toggleSongSelection}
-                            onAnalyze={handleAnalyzeSong}
                           />
                         ))}
                       </div>

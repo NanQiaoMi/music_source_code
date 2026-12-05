@@ -1,14 +1,9 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { AudioEngine } from "@/lib/audio/AudioEngine";
+import type { BPMInfo } from "@/lib/audio/bpmInfo";
 
-export interface BPMInfo {
-  songId: string;
-  bpm: number;
-  key?: string;
-  confidence: number;
-  timestamp: number;
-}
+export type { BPMInfo };
 
 export interface CrossfadePreset {
   id: string;
