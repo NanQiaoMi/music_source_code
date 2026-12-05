@@ -258,6 +258,8 @@ UI 播放按钮 → useAudioPlayer.playSong()
 ```bash
 # 开发 / 构建 / 启动
 npm run dev              # Next dev，端口 3025（先 clean-port）
+npm run dev:clean        # 同上，但先清空 .next（缓存异常时用）
+npm run start:local      # 本地构建并启动正式版（评估流畅度用这个，dev 模式开销大）
 npm run dev:full         # 前端 + Python 后端
 npm run dev:electron     # 前端 + Electron
 npm run build            # 生产构建（webpack；约 115s 冷构建）
@@ -286,7 +288,7 @@ npm run build:backend:win  # PyInstaller（需 Python + 依赖）
 ./scripts/build-desktop-win.ps1 -Clean  # 桌面打包（当前会被 release guard 拦截）
 ```
 
-**注意**：`npm run dev` 会先 `clean .next`；不要与 `npm run build` 并行；`npm run build` 也会 clean。CI 顺序：tsc → eslint → test → build。
+**注意**：`npm run dev` 不再清空 `.next`（Next 16 的 dev 产物在 `.next/dev`，与 build 互不覆盖，保留 webpack 持久缓存以加快二次启动）；缓存异常时用 `npm run dev:clean`。`npm run build` 仍会 clean，会顺带清掉 dev 缓存；不要与 dev 并行。CI 顺序：tsc → eslint → test → build。
 
 ---
 
