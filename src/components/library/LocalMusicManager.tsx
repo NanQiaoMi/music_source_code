@@ -24,6 +24,7 @@ import Image from "next/image";
 import type { MediaTagResult } from "jsmediatags";
 import { DIRECTORY_INPUT_PROPS } from "./directoryInputProps";
 import { createPlaceholderCover } from "@/utils/placeholderCover";
+import { storedMusicToSong } from "@/utils/storedMusicToSong";
 
 // Supported audio formats
 const SUPPORTED_AUDIO_FORMATS = [".mp3", ".wav", ".flac", ".aac", ".ogg", ".m4a", ".wma", ".opus"];
@@ -55,18 +56,7 @@ export const LocalMusicManager: React.FC = () => {
     setIsLoading(true);
     try {
       const stored = await getAllStoredMusic();
-      const songList: Song[] = stored.map((music) => ({
-        id: music.id,
-        title: music.title,
-        artist: music.artist,
-        album: music.album,
-        cover: music.coverData || createPlaceholderCover(music.title, music.artist),
-        audioUrl: `stored://${music.id}`, // Special protocol for stored files
-        lyrics: music.lyrics, // Include lyrics from stored music
-        duration: music.duration,
-        source: "local",
-        addedAt: typeof music.addedAt === "number" ? music.addedAt : undefined,
-      }));
+      const songList: Song[] = stored.map(storedMusicToSong);
 
       setLocalSongs(songList);
 

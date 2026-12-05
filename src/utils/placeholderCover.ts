@@ -61,3 +61,8 @@ export function isPlaceholderCover(cover: string | undefined | null): boolean {
     cover.includes(PLACEHOLDER_MARKER)
   );
 }
+
+/** 封面是否「实际缺失」：为空、旧的默认图，或本地占位图。 */
+export function isMissingCover(cover: string | undefined | null): boolean {
+  return !cover || cover === "/default-cover.png" || isPlaceholderCover(cover);
+}

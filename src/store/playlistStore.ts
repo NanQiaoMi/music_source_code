@@ -3,7 +3,7 @@ import { songsData, searchSongs, filterSongsByArtist, filterSongsByAlbum } from 
 import { getAllStoredMusic } from "@/services/localMusicStorage";
 import { getCoverFromCache, saveCoverToCache, deleteCoverFromCache } from "@/services/coverCache";
 import { Song } from "@/types/song";
-import { createPlaceholderCover } from "@/utils/placeholderCover";
+import { describeLoadError, storedMusicToSong } from "@/utils/storedMusicToSong";
 
 export type { Song };
 
@@ -53,36 +53,18 @@ export const usePlaylistStore = create<PlaylistState>((set, get) => ({
     const demoSongs = songsData.map((song, index) => ({
       ...song,
       addedAt: Date.now() - (songsDataLength - index) * 86400000,
-      // demo 歌没有真实播放记录，固定 0，避免每次启动随机数污染统计与推荐。
-      playCount: 0,
+      playCount: 0, // demo 歌没有真实播放记录；以前每次启动随机，污染统计与推荐
     }));
 
     set({ libraryLoadStatus: "loading", libraryLoadError: null });
-
     let storedSongs: Song[];
     try {
       const stored = await getAllStoredMusic();
-      storedSongs = stored.map((music) => ({
-        id: music.id,
-        title: music.title,
-        artist: music.artist,
-        album: music.album,
-        cover: music.coverData || createPlaceholderCover(music.title, music.artist),
-        audioUrl: `stored://${music.id}`,
-        lyrics: music.lyrics,
-        duration: music.duration,
-        source: "local" as const,
-        // 用导入时写入 IndexedDB 的真实时间；极早期记录可能没有这个字段，宁可留空也不伪造。
-        addedAt: typeof music.addedAt === "number" ? music.addedAt : undefined,
-        playCount: 0,
-      }));
+      storedSongs = stored.map(storedMusicToSong);
     } catch (error) {
       console.error("Error loading stored music:", error);
       // 读取失败时不回落 demo：否则用户会以为自己的曲库被清空、被示例歌替换。
-      set({
-        libraryLoadStatus: "error",
-        libraryLoadError: error instanceof Error ? error.message : String(error),
-      });
+      set({ libraryLoadStatus: "error", libraryLoadError: describeLoadError(error) });
       return;
     }
 
