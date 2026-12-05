@@ -1,0 +1,644 @@
+/*
+ * Canto 开屏 —— 构成主义版式。
+ *
+ * 约定：
+ * - 所有元素的基础样式 = 终态构图；关键帧只描述「从哪里来」（from），fill-mode: both。
+ *   所以 reduced-motion / 静态半屏 / 动画被关掉时，看到的都是同一张完整构图。
+ * - 时序全部来自 TS（splashTimeline.ts）写入的 --t / --len；短版把 --skip 设为
+ *   正数，所有 delay 整体前移，关键帧本身不写死时间。
+ * - 运动只用 transform / opacity（另有极少量小元素用 clip-path / stroke-dashoffset），
+ *   每个要做两段动画的元素都拆成嵌套的两层，避免同一属性上的动画互相覆盖。
+ */
+
+.root {
+  --paper: #f5f1e8;
+  --ink: #191715;
+  --terra: #d97757;
+  --hair: rgb(25 23 21 / 0.14);
+  --font-geo:
+    "Futura", "Futura PT", "Avenir Next", "Century Gothic", "Jost", "Helvetica Neue", Arial,
+    sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", "IBM Plex Mono", Menlo, Consolas, monospace;
+  --ease-snap: cubic-bezier(0.2, 0.9, 0.1, 1);
+  --ease-draw: cubic-bezier(0.65, 0, 0.25, 1);
+  --ease-lock: cubic-bezier(0.3, 1.45, 0.45, 1);
+
+  /* 版面变量：宽屏值由组件从 splashComposition.ts 注入（--*-wide） */
+  --ox: var(--ox-wide);
+  --oy: 50vh;
+  --s: var(--s-wide);
+  --u: calc(var(--s) / 100);
+  --wm-x: var(--wm-x-wide);
+  --rule-y: var(--oy);
+  --wm-size: calc(var(--s) * 0.3);
+  --skip: var(--canto-splash-skip, 0ms);
+
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  color-scheme: light;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  font-family: var(--font-geo);
+  contain: strict;
+}
+
+/* 引导脚本判定不播（桌面歌词 / 数据管理窗口）：首帧就不出现，组件随后卸载 */
+:global(html[data-canto-splash="off"]) .root {
+  display: none;
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+}
+
+/* ---------- 通用时序 ---------- */
+
+.cue {
+  animation-duration: var(--len, 300ms);
+  animation-delay: calc(var(--t, 0ms) - var(--skip));
+  animation-fill-mode: both;
+  animation-timing-function: var(--ease-snap);
+}
+
+.static .cue {
+  animation: none;
+}
+
+/* ---------- 外框、角标、元信息 ---------- */
+
+.corner {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-color: var(--ink);
+  border-style: solid;
+  border-width: 0;
+  opacity: 0.7;
+  animation-name: fadeIn;
+}
+
+.cornerTL {
+  left: 3vw;
+  top: 3vh;
+  border-left-width: 1px;
+  border-top-width: 1px;
+}
+
+.cornerTR {
+  right: 3vw;
+  top: 3vh;
+  border-right-width: 1px;
+  border-top-width: 1px;
+}
+
+.cornerBL {
+  left: 3vw;
+  bottom: 3vh;
+  border-left-width: 1px;
+  border-bottom-width: 1px;
+}
+
+.cornerBR {
+  right: 3vw;
+  bottom: 3vh;
+  border-right-width: 1px;
+  border-bottom-width: 1px;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+.meta {
+  position: absolute;
+  right: 6vw;
+  top: 6vh;
+  animation-name: fadeIn;
+}
+
+.steps {
+  position: absolute;
+  left: 6vw;
+  top: 6vh;
+  display: flex;
+  gap: 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stepMark {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.stepFill {
+  position: absolute;
+  inset: 0;
+  background: var(--terra);
+  animation-name: scaleIn;
+}
+
+.stepLabel {
+  animation-name: stepOn;
+}
+
+.skipHint {
+  position: absolute;
+  left: 6vw;
+  bottom: 6vh;
+  opacity: 0.45;
+  animation-name: hintIn;
+}
+
+/* ---------- 网格与基准轴（终态退为盲印） ---------- */
+
+.ghost {
+  position: absolute;
+  inset: 0;
+  opacity: 0.45;
+  animation-name: ghostOut;
+  animation-timing-function: ease-out;
+}
+
+.gridLine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--hair);
+  transform-origin: 50% 0;
+  animation-name: drawY;
+  animation-timing-function: var(--ease-draw);
+}
+
+.axisH {
+  position: absolute;
+  left: 6vw;
+  right: 6vw;
+  top: var(--oy);
+  height: 1px;
+  background: var(--ink);
+  opacity: 0.55;
+  transform-origin: 0 50%;
+  animation-name: drawX;
+  animation-timing-function: var(--ease-draw);
+}
+
+.axisV {
+  position: absolute;
+  left: var(--ox);
+  top: 6vh;
+  bottom: 6vh;
+  width: 1px;
+  background: var(--ink);
+  opacity: 0.55;
+  transform-origin: 50% 50%;
+  animation-name: drawY;
+  animation-timing-function: var(--ease-draw);
+}
+
+/* ---------- 徽标层 ---------- */
+
+.emblem {
+  position: absolute;
+  left: calc(var(--ox) - var(--s) * 0.56);
+  top: calc(var(--oy) - var(--s) * 0.5);
+  width: var(--s);
+  height: var(--s);
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.riseIn {
+  animation-name: riseIn;
+}
+
+.slideIn {
+  animation-name: slideIn;
+  animation-timing-function: var(--ease-draw);
+}
+
+.fadeIn {
+  animation-name: fadeIn;
+}
+
+.vanish {
+  opacity: 0;
+  animation-name: fadeOut;
+  animation-timing-function: linear;
+}
+
+.blip {
+  opacity: 0;
+  animation-name: blip;
+  animation-timing-function: linear;
+}
+
+.grow {
+  animation-name: grow;
+}
+
+.draw {
+  stroke-dashoffset: 0;
+  animation-name: drawStroke;
+  animation-timing-function: var(--ease-draw);
+}
+
+.reticle {
+  position: absolute;
+  left: calc(var(--u) * 51.5);
+  top: calc(var(--u) * 45.5);
+  width: calc(var(--u) * 9);
+  height: calc(var(--u) * 9);
+}
+
+.reticleRing {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  animation-name: popIn;
+}
+
+.lockMark {
+  position: absolute;
+  width: calc(var(--u) * 5);
+  height: calc(var(--u) * 5);
+}
+
+.lockMark::before,
+.lockMark::after {
+  content: "";
+  position: absolute;
+  background: var(--ink);
+}
+
+.lockMark::before {
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+}
+
+.lockMark::after {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+}
+
+.slot {
+  position: absolute;
+}
+
+.square {
+  position: absolute;
+  inset: 0;
+  background: var(--terra);
+  opacity: 0;
+  animation-name: squareOut;
+  animation-timing-function: var(--ease-lock);
+}
+
+.twistIn {
+  animation-name: twistIn;
+  animation-timing-function: var(--ease-lock);
+}
+
+/* ---------- 斜杠 → 下划线 ---------- */
+
+.bar {
+  position: absolute;
+  left: var(--wm-x);
+  top: calc(var(--rule-y) - var(--u) * var(--bar-thick) / 2);
+  width: calc(var(--u) * var(--bar-len));
+  height: calc(var(--u) * var(--bar-thick));
+  transform-origin: 0 50%;
+  transform: scaleX(var(--bar-scale));
+  animation-name: barMorph;
+  animation-timing-function: var(--ease-draw);
+}
+
+.barInner {
+  width: 100%;
+  height: 100%;
+  background: var(--terra);
+  transform-origin: 0 50%;
+  animation-name: scaleInX;
+}
+
+/* ---------- 字标与说明 ---------- */
+
+.wordmark {
+  position: absolute;
+  left: var(--wm-x);
+  top: calc(var(--rule-y) - var(--u) * var(--bar-thick));
+  transform: translateY(-100%);
+  /* 只裁底边：字母从基准线下方升起，上方与两侧不裁 */
+  clip-path: inset(-50% -50% 0 -50%);
+  font-size: var(--wm-size);
+  font-weight: 500;
+  line-height: 0.76;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+}
+
+.letter {
+  display: inline-block;
+  animation-name: letterRise;
+}
+
+.caption {
+  position: absolute;
+  left: var(--wm-x);
+  top: calc(var(--rule-y) + var(--u) * 4);
+  white-space: nowrap;
+  animation-name: wipe;
+  animation-timing-function: var(--ease-draw);
+}
+
+/* ---------- 退场 ---------- */
+
+.fading {
+  animation: rootFade var(--fade-ms) ease-out both;
+}
+
+.splitting {
+  background: transparent;
+}
+
+.half {
+  position: absolute;
+  inset: 0;
+  background: var(--paper);
+  animation-duration: var(--split-ms);
+  animation-timing-function: cubic-bezier(0.76, 0, 0.24, 1);
+  animation-fill-mode: both;
+}
+
+.halfTop {
+  clip-path: inset(0 0 calc(100% - var(--oy)) 0);
+  animation-name: splitUp;
+}
+
+.halfBottom {
+  clip-path: inset(var(--oy) 0 0 0);
+  animation-name: splitDown;
+}
+
+/* ---------- 窄屏：上下构图 ---------- */
+
+@media (max-width: 767px) {
+  .root {
+    /* 徽标可见范围 x≈5..78（中心约 41.7），O 在 56：右移 14 单位让徽标视觉居中 */
+    --ox: calc(50vw + var(--u) * 14);
+    --oy: 40vh;
+    --s: clamp(160px, min(62vw, 40vh), 360px);
+    --rule-y: calc(var(--oy) + var(--s) * 0.78);
+    --wm-x: calc(50vw - var(--u) * var(--bar-underline) / 2);
+    --wm-size: calc(var(--s) * 0.26);
+  }
+
+  .wordmark {
+    left: 50vw;
+    transform: translate(-50%, -100%);
+    /* 字距尾巴会让视觉中心偏左，补回半个字距 */
+    padding-left: 0.14em;
+  }
+
+  .caption {
+    left: 50vw;
+    transform: translateX(-50%);
+  }
+
+  .meta {
+    display: none;
+  }
+
+  .steps {
+    gap: 12px;
+  }
+}
+
+/* ---------- 减少动态效果：直接给终态构图，只保留整体淡出 ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .cue {
+    animation: none !important;
+  }
+
+  .half {
+    animation: none !important;
+  }
+}
+
+/* ---------- 关键帧：只写 from，to = 基础样式 ---------- */
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fadeOut {
+  from {
+    opacity: 1;
+  }
+}
+
+@keyframes hintIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ghostOut {
+  from {
+    opacity: 1;
+  }
+}
+
+@keyframes drawX {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes drawY {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes scaleIn {
+  from {
+    transform: scale(0);
+  }
+}
+
+@keyframes scaleInX {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes stepOn {
+  from {
+    opacity: 0.28;
+  }
+}
+
+@keyframes riseIn {
+  from {
+    opacity: 0;
+    transform: translate(calc(var(--u) * var(--dx, 0)), calc(var(--u) * var(--dy, 0)));
+  }
+}
+
+@keyframes slideIn {
+  from {
+    transform: translate(calc(var(--u) * var(--dx, 0)), calc(var(--u) * var(--dy, 0)));
+  }
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+@keyframes blip {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+
+  20% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  70% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+@keyframes grow {
+  from {
+    opacity: 0;
+    transform: scale(0);
+  }
+
+  30% {
+    opacity: 1;
+  }
+}
+
+@keyframes drawStroke {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes squareOut {
+  from {
+    opacity: 1;
+    transform: rotate(0deg) scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: rotate(45deg) scale(1.2);
+  }
+}
+
+@keyframes twistIn {
+  from {
+    opacity: 0;
+    transform: rotate(-45deg) scale(0.5);
+  }
+}
+
+@keyframes barMorph {
+  from {
+    transform: translate(
+        calc(var(--ox) - var(--wm-x) + var(--u) * var(--bar-dx)),
+        calc(var(--oy) - var(--rule-y) + var(--u) * var(--bar-dy))
+      )
+      rotate(var(--bar-angle)) scaleX(1);
+  }
+
+  to {
+    transform: translate(0, 0) rotate(0deg) scaleX(var(--bar-scale));
+  }
+}
+
+@keyframes letterRise {
+  from {
+    transform: translate(calc(var(--i) * 0.2em), 110%);
+  }
+}
+
+@keyframes wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes rootFade {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes splitUp {
+  to {
+    transform: translateY(-100%);
+  }
+}
+
+@keyframes splitDown {
+  to {
+    transform: translateY(100%);
+  }
+}

@@ -84,13 +84,9 @@ export const AppleDateTime: React.FC = () => {
           {time.hours}
         </span>
 
-        <motion.span
-          animate={{ opacity: [0.2, 0.7, 0.2] }}
-          transition={{ repeat: Infinity, duration: 2, ease: "easeInOut" }}
-          className="text-[64px] font-thin text-white/40 mx-2 select-none"
-        >
+        <span className="animate-clock-colon text-[64px] font-thin text-white/40 mx-2 select-none">
           :
-        </motion.span>
+        </span>
 
         <span className="text-[76px] font-extralight text-white/90 drop-shadow-[0_4px_24px_rgba(255,255,255,0.15)]">
           {time.minutes}
